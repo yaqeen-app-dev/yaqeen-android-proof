@@ -85,11 +85,20 @@ home_back_hint() {
   # 47700174270) missed the hint on API 34, so that form is gone. API 30 is slower and missed it once
   # in 47681346254, so a miss waits out the 2.5s toast and tries once or twice more.
   for _a in 1 2 3; do
-    adb shell input keyevent KEYCODE_BACK
-    for _h in 1 2 3 4 5 6 7 8; do
-      sleep 0.3
-      if has_text 'اضغط رجوع'; then _ok=1; break; fi
-    done
+    if [ "$_a" = 2 ]; then
+      # Second form: press and dump in one device shell. It caught the hint on API 30 where the host
+      # form missed it (run 47703354968); the host form catches it on API 34 where this one missed.
+      rm -f artifacts/w.xml
+      adb shell 'input keyevent KEYCODE_BACK; for i in 1 2 3 4 5 6; do uiautomator dump /sdcard/w.xml >/dev/null 2>&1; grep -q "اضغط رجوع" /sdcard/w.xml && break; done' >/dev/null 2>&1
+      adb pull /sdcard/w.xml artifacts/w.xml >/dev/null 2>&1
+      grep -q 'اضغط رجوع' artifacts/w.xml 2>/dev/null && _ok=1
+    else
+      adb shell input keyevent KEYCODE_BACK
+      for _h in 1 2 3 4 5 6 7 8; do
+        sleep 0.3
+        if has_text 'اضغط رجوع'; then _ok=1; break; fi
+      done
+    fi
     [ "$_ok" = 1 ] && break
     sleep 3
   done
