@@ -79,18 +79,20 @@ ensure_app() { adb shell pidof $PKG >/dev/null 2>&1 || { echo "app was not runni
 home_back_hint() {
   tap_text 'الرئيسية' || return 1
   sleep 3
-  adb shell input keyevent KEYCODE_BACK
   _ok=0
-  # The hint lives in the page and each dump costs about a second, so the old 8 x 0.3s window could
-  # close before the first dump finished on API 30. Poll for up to ~15s. Do NOT press BACK again
-  # here: the next check (back_home_second_press_exits) needs the second press to be the exit.
-  # The hint is short-lived, so poll back to back with no extra sleep (run 47687562119 missed it
-  # with a 1s pause between dumps, on both API levels).
-  for _h in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
-    if has_text 'اضغط رجوع'; then _ok=1; break; fi
+  # The hint is a 2.5s toast and each separate adb round trip (press, then dump) costs seconds on the
+  # slow API 30 image, so the toast was gone before the dump ran (runs 47687562119, 47691053985).
+  # Press BACK and start the dump inside ONE adb shell command so the dump begins within ~100ms.
+  # A missed attempt waits out the toast (and the 2.5s double-press window) and tries again.
+  for _a in 1 2 3; do
+    rm -f artifacts/w.xml
+    adb shell 'input keyevent KEYCODE_BACK; uiautomator dump /sdcard/w.xml' >/dev/null 2>&1
+    adb pull /sdcard/w.xml artifacts/w.xml >/dev/null 2>&1
+    if grep -q 'اضغط رجوع' artifacts/w.xml 2>/dev/null; then _ok=1; break; fi
+    sleep 4
   done
   adb exec-out screencap -p > artifacts/back-home-hint.png
-  echo "hint_seen=$_ok" >> artifacts/back-hint.txt
+  echo "hint_seen=$_ok attempts=$_a" >> artifacts/back-hint.txt
   [ "$_ok" = 1 ]
 }
 home_back_twice_exits() {
