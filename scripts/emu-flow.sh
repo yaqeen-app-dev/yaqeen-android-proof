@@ -86,7 +86,9 @@ home_back_hint() {
   # A missed attempt waits out the toast (and the 2.5s double-press window) and tries again.
   for _a in 1 2 3; do
     rm -f artifacts/w.xml
-    adb shell 'input keyevent KEYCODE_BACK; uiautomator dump /sdcard/w.xml' >/dev/null 2>&1
+    # Loop on the device itself: no adb round trip between dumps, so the 2.5s toast is caught
+    # whichever API level is slower (the single dump missed it on API 34, run 47697009844).
+    adb shell 'input keyevent KEYCODE_BACK; for i in 1 2 3 4 5 6; do uiautomator dump /sdcard/w.xml >/dev/null 2>&1; grep -q "اضغط رجوع" /sdcard/w.xml && break; done' >/dev/null 2>&1
     adb pull /sdcard/w.xml artifacts/w.xml >/dev/null 2>&1
     if grep -q 'اضغط رجوع' artifacts/w.xml 2>/dev/null; then _ok=1; break; fi
     sleep 4
@@ -380,7 +382,8 @@ alarm_count() { adb shell dumpsys alarm 2>/dev/null | grep -c 'com.yaqeen.app' |
 reschedule() {
   node scripts/cdp-eval.mjs 9223 "window.__yaqeenGo({name:'prayer'}), true" >/dev/null 2>&1
   sleep 2
-  tap_text 'إعادة جدولة التنبيهات' || return 1
+  # the button sits below the fold on the prayer screen, so scroll to it rather than only tapping visible text
+  scroll_tap 'إعادة جدولة التنبيهات' || return 1
   sleep 8
 }
 reminder_row() {
