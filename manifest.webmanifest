@@ -1,0 +1,73 @@
+{
+  "name": "يقين | Yaqeen",
+  "short_name": "يقين",
+  "description": "قرآن ومواقيت صلاة وقبلة وأذكار — يعمل بدون إنترنت",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0a07",
+  "theme_color": "#0b0a07",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "ورد اليوم",
+      "short_name": "ورد اليوم",
+      "url": "./#daily",
+      "icons": [
+        {
+          "src": "logo.jpg",
+          "sizes": "512x512"
+        }
+      ]
+    },
+    {
+      "name": "الأذكار",
+      "short_name": "الأذكار",
+      "url": "./#adhkar",
+      "icons": [
+        {
+          "src": "logo.jpg",
+          "sizes": "512x512"
+        }
+      ]
+    },
+    {
+      "name": "القرآن",
+      "short_name": "القرآن",
+      "url": "./#quran",
+      "icons": [
+        {
+          "src": "logo.jpg",
+          "sizes": "512x512"
+        }
+      ]
+    },
+    {
+      "name": "الصلاة",
+      "short_name": "الصلاة",
+      "url": "./#prayer",
+      "icons": [
+        {
+          "src": "logo.jpg",
+          "sizes": "512x512"
+        }
+      ]
+    }
+  ]
+}

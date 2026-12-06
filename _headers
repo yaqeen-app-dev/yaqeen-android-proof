@@ -1,0 +1,8 @@
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Cross-Origin-Opener-Policy: same-origin
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: geolocation=(self), camera=(self), microphone=(self)
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: https://cdn.mp3quran.net https://everyayah.com https://download.quranicaudio.com https://audio.qurancdn.com https://hyzpqafzqhnabddbpsuh.supabase.co; connect-src 'self' https://www.mp3quran.net https://everyayah.com https://cdn.jsdelivr.net https://world.openfoodfacts.org https://overpass-api.de https://overpass.kumi.systems https://*.supabase.co wss://*.supabase.co; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
