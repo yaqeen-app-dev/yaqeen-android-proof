@@ -69,10 +69,17 @@ PY
 # The marker is written only once the app is proven signed in, so it means something later.
 CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { localStorage.setItem('yq.update_probe','A'); return localStorage.getItem('yq.update_probe'); })()" > artifacts/marker-set.txt 2>&1 || true
 cat artifacts/marker-set.txt
+# Chromium commits recent localStorage writes to disk lazily, so the install that followed killed
+# the process before the marker was flushed (run 47653934318) while the session, written minutes
+# earlier, survived. A reload forces the commit; the marker still reading A after it is on disk.
+CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { location.reload(); return 'reloading'; })()" > /dev/null 2>&1 || true
+sleep 8
+probe > artifacts/mark-after-reload.json 2>&1 || true
+cat artifacts/mark-after-reload.json
 probe > artifacts/mark.json 2>&1 || true
 python3 - <<'PY' && pass marker_written_on_A || fail marker_written_on_A
 import json
-try: m = json.load(open('artifacts/mark.json'))
+try: m = json.load(open('artifacts/mark-after-reload.json'))
 except Exception: raise SystemExit(1)
 raise SystemExit(0 if m.get('probe') == 'A' and m.get('shell') else 1)
 PY
@@ -80,6 +87,7 @@ PY
 if adb install -r "$B" > artifacts/install-b.txt 2>&1; then pass install_B_over_A; else fail install_B_over_A; cat artifacts/install-b.txt; fi
 launch
 if forward; then pass devtools_on_B; else fail devtools_on_B; fi
+cp -f artifacts/mark-after-reload.json artifacts/mark.json
 probe > artifacts/verify.json 2>&1 || true
 cat artifacts/verify.json
 adb exec-out screencap -p > artifacts/after-update.png
