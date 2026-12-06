@@ -66,16 +66,48 @@ if (clicked.value !== true) {
   process.exit(5);
 }
 
+// A brand-new account lands on the recovery-code card before the app opens, and that card is not
+// the app: the first flow run (47644385450) stopped there and every later check failed on the card
+// instead of on a screen. So signing in is only done once the shell is actually up.
+const dismissRecovery = async () => {
+  for (let i = 0; i < 4; i++) {
+    const r = await evaluate(
+      "(() => { const b = [...document.querySelectorAll('button')].find(x => !x.disabled && /حفظته|Saved it/.test(x.textContent)); if (!b) return false; b.click(); return true; })()",
+    );
+    if (r.value === true) return true;
+    await sleep(1500);
+  }
+  return false;
+};
+
+let wallGone = false;
 for (let i = 0; i < 20; i++) {
   await sleep(1500);
   const state = await evaluate("(() => ({ wall: !!document.querySelector('#yq-user'), text: (document.body.innerText || '').slice(0, 200) }))()");
   const v = state.value || {};
-  if (!v.wall) {
-    console.log(`SIGNED IN after ${i + 1} checks: ${String(v.text).replace(/\s+/g, ' ').slice(0, 80)}`);
+  if (!v.wall) { wallGone = true; break; }
+}
+if (!wallGone) {
+  console.error('still on the wall after 30s');
+  ws.close();
+  process.exit(6);
+}
+if (await dismissRecovery()) console.log('dismissed the recovery-code card');
+// The shell is up when the bottom bar is there: that is what every later check needs.
+for (let i = 0; i < 12; i++) {
+  const shell = await evaluate(
+    "(() => { const t = document.body.innerText || ''; return !document.querySelector('#yq-user') && !/احفظه الآن/.test(t) && /الرئيسية|مواقيت|Quran|Home/.test(t); })()",
+  );
+  if (shell.value === true) {
+    const txt = await evaluate("(document.body.innerText || '').slice(0, 120)");
+    console.log(`SIGNED IN and the app shell is up: ${String(txt.value).replace(/\s+/g, ' ').slice(0, 80)}`);
     ws.close();
     process.exit(0);
   }
+  await dismissRecovery();
+  await sleep(1500);
 }
-console.error('still on the wall after 30s');
+const stuck = await evaluate("(document.body.innerText || '').slice(0, 200)");
+console.error(`signed in but the app shell never came up: ${String(stuck.value).replace(/\s+/g, ' ').slice(0, 140)}`);
 ws.close();
-process.exit(6);
+process.exit(7);

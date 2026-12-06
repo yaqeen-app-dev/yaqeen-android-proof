@@ -96,6 +96,8 @@ cp artifacts/w.xml artifacts/flow-after-skip.xml
 # The account wall has no bypass, so every screen check below needs a real sign-in first.
 # Credentials come from the repository secrets (the same is_test account the browser suite uses).
 step sign_in sh scripts/emu-signin.sh
+# A new account shows the recovery-code card before the app opens; it is not a screen failure.
+for _r in 1 2 3; do has_text 'احفظه الآن' && { tap_text 'حفظته' >/dev/null 2>&1; sleep 3; } || break; done
 step signed_in_home_visible eval "sleep 2; dump; grep -q 'الرئيسية' artifacts/w.xml || grep -q 'مواقيت' artifacts/w.xml"
 
 # ---- hardware Back (delivery list, 7:41): deep screen must stay in the app, home must
