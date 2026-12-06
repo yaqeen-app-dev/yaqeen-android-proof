@@ -30,8 +30,19 @@ PY
   adb shell input tap $XY; sleep 2; return 0
 }
 has_text() { dump; grep -q "$1" artifacts/w.xml; }
+# Android shows a native permission dialog the first time the app asks for the microphone, and on
+# API 34 it landed on top of the tour: seven checks in run 47653936333 failed reading that dialog
+# ("Allow يقين to record audio?") instead of the screen. Dismiss any such dialog before every step.
+kill_dialogs() {
+  dump
+  if grep -q 'record audio' artifacts/w.xml 2>/dev/null; then
+    tap_text 'Don' >/dev/null 2>&1 || adb shell input keyevent KEYCODE_BACK
+    sleep 1
+  fi
+}
 step() { # name, command...
   N=$1; shift
+  kill_dialogs
   if "$@"; then echo "PASS $N" >> "$OUT"; else
     echo "FAIL $N" >> "$OUT"
     # Leave the reason in the artifact: whatever text was on screen when it failed.
