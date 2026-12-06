@@ -115,7 +115,7 @@ home_back_twice_exits() {
   sleep 2
   ! adb shell dumpsys activity activities | grep mResumedActivity | grep -q com.yaqeen.app
 }
-scroll_tap() { for _j in 1 2 3 4 5 6 7 8; do tap_text "$1" && return 0; adb shell input swipe 540 1500 540 700 400; sleep 1; done; return 1; }
+scroll_tap() { for _j in $(seq 1 "${2:-8}"); do tap_text "$1" && return 0; adb shell input swipe 540 1500 540 700 400; sleep 1; done; return 1; }
 
 more_then() { # open the More tab (retry if the tap landed elsewhere), then scroll to and open the named row
   for a in 1 2 3; do
@@ -392,7 +392,7 @@ reschedule() {
   node scripts/cdp-eval.mjs 9223 "window.__yaqeenGo({name:'prayer'}), true" >/dev/null 2>&1
   sleep 2
   # the button sits below the fold on the prayer screen, so scroll to it rather than only tapping visible text
-  scroll_tap 'إعادة جدولة التنبيهات' || { cp artifacts/w.xml artifacts/reschedule-fail.xml; adb exec-out screencap -p > artifacts/reschedule-fail.png; return 1; }
+  scroll_tap 'إعادة جدولة التنبيهات' 30 || { cp artifacts/w.xml artifacts/reschedule-fail.xml; adb exec-out screencap -p > artifacts/reschedule-fail.png; return 1; }
   sleep 8
 }
 reminder_row() {
