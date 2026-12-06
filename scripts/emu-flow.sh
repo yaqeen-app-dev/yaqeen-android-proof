@@ -383,7 +383,7 @@ reschedule() {
   node scripts/cdp-eval.mjs 9223 "window.__yaqeenGo({name:'prayer'}), true" >/dev/null 2>&1
   sleep 2
   # the button sits below the fold on the prayer screen, so scroll to it rather than only tapping visible text
-  scroll_tap 'إعادة جدولة التنبيهات' || return 1
+  scroll_tap 'إعادة جدولة التنبيهات' || { cp artifacts/w.xml artifacts/reschedule-fail.xml; adb exec-out screencap -p > artifacts/reschedule-fail.png; return 1; }
   sleep 8
 }
 reminder_row() {
