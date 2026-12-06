@@ -1,0 +1,41 @@
+# yaqeen-android-proof
+
+The release APK of the Yaqeen Android build, plus the emulator test flow that exercises it on a
+real Android runtime. **This repository contains no app source code and no credentials.**
+
+## What is here
+
+| Path | What it is |
+|---|---|
+| `app-release.apk` | The release build under test. Signed with a throwaway CI key, so it installs on a device or emulator but is not a Play upload. |
+| `bundle.txt` | The web bundle hash inside that APK, tying it to the build it came from. |
+| `scripts/emu-smoke.sh` | Entry point. Installs the APK, launches it, checks for crashes and ANRs, then runs the flow. |
+| `scripts/emu-flow.sh` | The screen-by-screen checks. Writes one verdict per row. |
+| `scripts/emu-signin.sh`, `scripts/cdp-*.{js,mjs}` | Sign-in and in-app inspection over the WebView devtools socket. Node built-ins only, no npm install. |
+| `.github/workflows/android-emulator.yml` | Runs all of it on free runners for API 34 and API 30. |
+
+## Run it
+
+GitHub: Actions -> `android-emulator` -> Run workflow. Both API levels run in parallel.
+
+Locally, with an emulator booted and `adb` on PATH:
+
+```sh
+EMU_APK=app-release.apk sh scripts/emu-smoke.sh
+```
+
+## What it produces
+
+Everything lands in `artifacts/` and is uploaded as a workflow artifact:
+
+- `flow.txt` - one line per check, `PASS`/`FAIL` with the row id. The job fails when any line is `FAIL`.
+- `01-launch.png`, `02-after-tap.png`, `03-resume.png`, `04-after-monkey.png` - screenshots per stage.
+- `ui1.xml`, `logcat.txt`, `exit-info.txt`, `processes.txt` - the device's own account of the run.
+- the per-row screenshots and dumps the flow writes.
+
+A row that was never reached does not appear as `PASS`. A missing line is not a pass.
+
+## Sign-in
+
+The app has no bypass of its account wall, so the flow signs in through the app's own form using
+`YQ_E2E_USER` and `YQ_E2E_PASS` from the environment. No credential is stored in this repository.
