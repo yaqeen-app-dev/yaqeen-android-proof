@@ -37,6 +37,15 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           "${BT}aapt" dump badging app-release.apk | grep -E "^package|sdkVersion|targetSdkVersion" || true
 
+      - name: Provision a throwaway account for this run
+        run: |
+          node scripts/ci-account.mjs create --out "$RUNNER_TEMP/ci-account.json" > /dev/null
+          U=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/ci-account.json'))['username'])")
+          P=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/ci-account.json'))['password'])")
+          echo "::add-mask::$P"
+          { echo "YQ_E2E_USER=$U"; echo "YQ_E2E_PASS=$P"; } >> "$GITHUB_ENV"
+          echo "provisioned $U"
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -47,8 +56,6 @@ jobs:
         env:
           EMU_APK: app-release.apk
           EMU_QUICK: ${{ matrix.api == 30 && '1' || '' }}
-          YQ_E2E_USER: ${{ secrets.YQ_E2E_USER }}
-          YQ_E2E_PASS: ${{ secrets.YQ_E2E_PASS }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
@@ -88,3 +95,7 @@ jobs:
           name: emulator-api${{ matrix.api }}-artifacts
           path: artifacts/
           retention-days: 14
+
+      - name: Delete the throwaway account
+        if: always()
+        run: node scripts/ci-account.mjs delete --in "$RUNNER_TEMP/ci-account.json" || true
