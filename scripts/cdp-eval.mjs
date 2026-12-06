@@ -47,7 +47,7 @@ const waitForSeam = async (tries) => {
   }
   return false;
 };
-let ready = await waitForSeam(12);
+let ready = process.env.CDP_NO_SEAM === '1' ? true : await waitForSeam(12);
 // The test seam is only installed when the page was opened with ?tour=1. The APK's WebView loads
 // index.html without it, so every script that drives the app failed with
 // "__yaqeenGo is not a function" (run 47645947868, three checks). Load the same page with the

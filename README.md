@@ -39,3 +39,12 @@ A row that was never reached does not appear as `PASS`. A missing line is not a 
 
 The app has no bypass of its account wall, so the flow signs in through the app's own form using
 `YQ_E2E_USER` and `YQ_E2E_PASS` from the environment. No credential is stored in this repository.
+
+## Update in place (signature and data proof)
+
+`update-A.apk` and `update-B.apk` are the same app at two different commits, both signed with the
+project's single stable key. `.github/workflows/update-in-place.yml` installs A, signs in through the
+app's own form, writes a marker into the app's storage, installs B over A with `adb install -r`, and
+then checks that the app still opens signed in, the marker is still there, and the running bundle is
+the new one. Android refuses `install -r` across different signers, so a green run is the proof that
+the family's installed app can be updated without uninstalling it.
