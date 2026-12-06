@@ -82,7 +82,7 @@ home_back_twice_exits() {
   sleep 1
   adb shell input keyevent KEYCODE_BACK
   sleep 2
-  adb shell dumpsys activity activities | grep mResumedActivity | grep -v com.yaqeen.app | grep -q .
+  ! adb shell dumpsys activity activities | grep mResumedActivity | grep -q com.yaqeen.app
 }
 scroll_tap() { for _j in 1 2 3 4 5 6 7 8; do tap_text "$1" && return 0; adb shell input swipe 540 1500 540 700 400; sleep 1; done; return 1; }
 
@@ -149,7 +149,7 @@ if [ "${EMU_ONLY:-}" = alarm ]; then
   echo "EMU_ONLY=alarm: skipping the feature tour, straight to the native alarm chain" >> artifacts/flow-debug.txt
 else
   step home_screen has_text 'الرئيسية'
-  step prayer_times_listed eval "tap_text '☾ الصلاة' && sleep 4 && has_text 'الفجر'; cp artifacts/w.xml artifacts/flow-prayer.xml; has_text 'الفجر'"
+  step prayer_times_listed eval "tap_text 'الصلاة' && sleep 4 && has_text 'الفجر'; cp artifacts/w.xml artifacts/flow-prayer.xml; has_text 'الفجر'"
   # Layout on the real device: the header tagline must not sit under the character image, and the
 # date must be its own line, not glued to the city sentence (both seen on the API 30 screenshot).
 SOCK_L=$(sock_now); [ -n "$SOCK_L" ] && adb forward tcp:9223 localabstract:$SOCK_L >/dev/null 2>&1

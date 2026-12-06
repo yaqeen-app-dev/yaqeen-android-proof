@@ -1,9 +1,9 @@
 #!/bin/sh
-# Proves that a build signed with the stable key installs over the previous one, keeping the
-# account and its data. Installs build A, signs in through the app's own form, writes a marker into
-# the app's own storage, then installs build B over A with `adb install -r`. Android refuses that
-# install outright if the two builds have different signers, so a successful install is the
-# signature proof; the checks after it are the data-survival proof.
+# Proves that a build signed with the stable key installs over the previous one, keeping the account
+# and its data. Installs build A, signs in through the app's own form, writes a marker into the app's
+# storage, then installs build B over A with `adb install -r`. Android refuses that install when the
+# two builds have different signers, so a successful install is the signature proof; the checks after
+# it are the data-survival proof, and they only count when the app really was signed in before.
 set -u
 mkdir -p artifacts
 OUT=artifacts/update.txt; : > "$OUT"
@@ -16,35 +16,67 @@ say() { echo "$*" | tee -a "$OUT"; }
 pass() { say "PASS $1"; }
 fail() { say "FAIL $1"; }
 
+dump() { for _i in 1 2 3; do rm -f artifacts/w.xml; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb pull /sdcard/w.xml artifacts/w.xml >/dev/null 2>&1 && [ -s artifacts/w.xml ] && return 0; sleep 2; done; : > artifacts/w.xml; }
+has_text() { dump; grep -q "$1" artifacts/w.xml; }
+tap_text() {
+  dump
+  python3 - "$1" <<'PY' > artifacts/xy.txt
+import sys,re
+t=sys.argv[1]; x=open('artifacts/w.xml',encoding='utf-8').read()
+best=None
+for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x):
+    if t in m.group(1) or t in m.group(2):
+        a,b,c,d=map(int,m.groups()[2:])
+        if d-b<20 or (b+d)//2>2380: continue
+        area=(c-a)*(d-b)
+        if best is None or area<best[0]: best=(area,(a+c)//2,(b+d)//2)
+if best: print(best[1],best[2])
+PY
+  XY=$(cat artifacts/xy.txt)
+  [ -z "$XY" ] && return 1
+  adb shell input tap $XY; sleep 2; return 0
+}
 sock() { P=$(adb shell pidof $PKG | tr -d '\r'); adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r'; }
 forward() { S=$(sock); [ -n "$S" ] && adb forward tcp:9223 localabstract:$S >/dev/null 2>&1 && return 0; return 1; }
 launch() { adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 12; }
-probe() { CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { const s = document.querySelector('script[src*=\"assets/index-\"]'); return { probe: localStorage.getItem('yq.update_probe'), bundle: s ? s.src.split('/').pop() : '', wall: !!document.querySelector('#yq-user') }; })()"; }
+# Signed in means the app shell is up: the bottom bar with الرئيسية, and no username field.
+probe() { CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { const s = document.querySelector('script[src*=\"assets/index-\"]'); const t = document.body.innerText || ''; return { probe: localStorage.getItem('yq.update_probe'), bundle: s ? s.src.split('/').pop() : '', wall: !!document.querySelector('#yq-user'), shell: /الرئيسية/.test(t) }; })()"; }
+# First run: onboarding stands between a fresh install and the sign-in wall. Walk past it the way a
+# person does, and stop only when the wall is actually on screen.
+to_signin() {
+  for _i in 1 2 3 4 5 6 7 8 9 10; do
+    if has_text 'id="yq-user"' || grep -q 'yq-user' artifacts/w.xml; then return 0; fi
+    tap_text 'تخطي' >/dev/null 2>&1 || adb shell input swipe 500 1500 500 600
+    sleep 3
+  done
+  grep -q 'yq-user' artifacts/w.xml
+}
 
 adb uninstall $PKG >/dev/null 2>&1
 if adb install -r "$A" > artifacts/install-a.txt 2>&1; then pass install_A; else fail install_A; fi
 launch
-# onboarding, if it shows
-for _i in 1 2 3 4 5 6; do
-  adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1
-  adb pull /sdcard/w.xml artifacts/onboard.xml >/dev/null 2>&1
-  grep -q 'تخطي' artifacts/onboard.xml 2>/dev/null || break
-  adb shell input swipe 500 1500 500 600; sleep 3
-done
+if to_signin; then pass reached_signin_on_A; else fail reached_signin_on_A; fi
 if sh scripts/emu-signin.sh > artifacts/signin-a.log 2>&1; then pass sign_in_on_A; else fail sign_in_on_A; cat artifacts/signin-a.log; fi
 if forward; then pass devtools_on_A; else fail devtools_on_A; fi
 probe > artifacts/mark.json 2>&1 || true
 cat artifacts/mark.json
 python3 - <<'PY' && pass marker_written_on_A || fail marker_written_on_A
 import json
-try:
-    m = json.load(open('artifacts/mark.json'))
-except Exception:
-    raise SystemExit(1)
-raise SystemExit(0 if m.get('probe') == 'A' and not m.get('wall') and m.get('bundle') else 1)
+try: m = json.load(open('artifacts/mark.json'))
+except Exception: raise SystemExit(1)
+raise SystemExit(0 if m.get('shell') and not m.get('wall') and m.get('bundle') else 1)
+PY
+# The marker is written only once the app is proven signed in, so it means something later.
+CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { localStorage.setItem('yq.update_probe','A'); return localStorage.getItem('yq.update_probe'); })()" > artifacts/marker-set.txt 2>&1 || true
+cat artifacts/marker-set.txt
+probe > artifacts/mark.json 2>&1 || true
+python3 - <<'PY' && pass marker_written_on_A || fail marker_written_on_A
+import json
+try: m = json.load(open('artifacts/mark.json'))
+except Exception: raise SystemExit(1)
+raise SystemExit(0 if m.get('probe') == 'A' and m.get('shell') else 1)
 PY
 
-# The install that only works with the same signer.
 if adb install -r "$B" > artifacts/install-b.txt 2>&1; then pass install_B_over_A; else fail install_B_over_A; cat artifacts/install-b.txt; fi
 launch
 if forward; then pass devtools_on_B; else fail devtools_on_B; fi
@@ -54,16 +86,14 @@ adb exec-out screencap -p > artifacts/after-update.png
 python3 - <<'PY'
 import json
 def load(p):
-    try:
-        return json.load(open(p))
-    except Exception:
-        return {}
+    try: return json.load(open(p))
+    except Exception: return {}
 m, v = load('artifacts/mark.json'), load('artifacts/verify.json')
 checks = [
-    ('still_signed_in_after_update', v.get('wall') is False),
+    ('signed_in_before_update', m.get('shell') is True and m.get('wall') is False),
+    ('still_signed_in_after_update', v.get('shell') is True and v.get('wall') is False),
     ('marker_survived_update', v.get('probe') == 'A'),
     ('new_bundle_running', bool(v.get('bundle')) and v.get('bundle') != m.get('bundle')),
-    ('bundle_changed_from_A', v.get('bundle') != m.get('bundle')),
 ]
 with open('artifacts/update.txt', 'a') as f:
     for name, ok in checks:
