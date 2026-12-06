@@ -39,10 +39,26 @@ const send = (expression) =>
 // Wait for the app to be mounted before running a check. Right after a restart the WebView serves the
 // page before React has run, so scripts failed with "__yaqeenGo is not a function" and the checks that
 // depended on them (settings seam, journal after restart, the five-tab audit) failed for no app reason.
-for (let i = 0; i < 60; i++) {
-  const probe = await send('typeof window.__yaqeenTest');
-  if (probe.result?.result?.value === 'object') break;
-  await new Promise((r) => setTimeout(r, 500));
+const waitForSeam = async (tries) => {
+  for (let i = 0; i < tries; i++) {
+    const probe = await send('typeof window.__yaqeenTest');
+    if (probe.result?.result?.value === 'object') return true;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return false;
+};
+let ready = await waitForSeam(12);
+// The test seam is only installed when the page was opened with ?tour=1. The APK's WebView loads
+// index.html without it, so every script that drives the app failed with
+// "__yaqeenGo is not a function" (run 47645947868, three checks). Load the same page with the
+// flag once and wait again; the signed-in session survives the reload in localStorage.
+if (!ready) {
+  await send(`(() => { const u = new URL(location.href); if (!u.searchParams.has('tour')) { u.searchParams.set('tour', '1'); location.replace(u.toString()); return 'reload'; } return 'already'; })()`);
+  ready = await waitForSeam(60);
+}
+if (!ready) {
+  console.error('test seam did not appear (page has no ?tour=1)');
+  process.exit(4);
 }
 
 const m = await send(expr);
