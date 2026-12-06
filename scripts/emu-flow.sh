@@ -57,6 +57,33 @@ restart_app() { adb shell am force-stop $PKG; sleep 1; adb shell am start -n $PK
 ensure_app() { adb shell pidof $PKG >/dev/null 2>&1 || { echo "app was not running, restarting" >> artifacts/flow-debug.txt; restart_app; }; }
 
 # Navigation helpers live outside the tour block so an alarm-only run has them too.
+# Back on the home screen. The hint is a toast that lives 2.5s, so it is read from the
+# uiautomator dump (the WebView exposes its text) instead of through the DevTools seam: that seam
+# only exists when the page was opened with ?tour=1, and reaching for it reloaded the page and
+# wiped the toast (run 47648574277). The exit check asks whether the app still owns the
+# foreground activity, because exitApp() finishes the activity while the process can linger.
+home_back_hint() {
+  tap_text 'الرئيسية' || return 1
+  sleep 3
+  adb shell input keyevent KEYCODE_BACK
+  _ok=0
+  for _h in 1 2 3 4 5 6 7 8; do
+    sleep 0.3
+    if has_text 'اضغط رجوع'; then _ok=1; break; fi
+  done
+  adb exec-out screencap -p > artifacts/back-home-hint.png
+  echo "hint_seen=$_ok" >> artifacts/back-hint.txt
+  [ "$_ok" = 1 ]
+}
+home_back_twice_exits() {
+  tap_text 'الرئيسية' || return 1
+  sleep 3
+  adb shell input keyevent KEYCODE_BACK
+  sleep 1
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  adb shell dumpsys activity activities | grep mResumedActivity | grep -v com.yaqeen.app | grep -q .
+}
 scroll_tap() { for _j in 1 2 3 4 5 6 7 8; do tap_text "$1" && return 0; adb shell input swipe 540 1500 540 700 400; sleep 1; done; return 1; }
 
 more_then() { # open the More tab (retry if the tap landed elsewhere), then scroll to and open the named row
@@ -108,12 +135,12 @@ step back_deep_stays_in_app eval "more_then 'مسجدي: مواعيد الجما
 step back_deep_returns_to_more eval "dump; grep -q 'الأقسام' artifacts/w.xml"
 # The toast lives 2.5s. On the API 30 emulator the WebView paints it late, so reading at 0.4s
 # missed it (run 47645947868). Poll for up to 2s instead of sampling once.
-step back_home_shows_hint eval "tap_text 'الرئيسية' && sleep 3 && adb shell input keyevent KEYCODE_BACK; for _h in 1 2 3 4 5 6; do sleep 0.4; node scripts/cdp-eval.mjs 9223 \"document.body.innerText.includes('اضغط رجوع')\" > artifacts/back-hint.txt 2>&1; grep -q true artifacts/back-hint.txt && break; done; adb exec-out screencap -p > artifacts/back-home-hint.png; grep -q true artifacts/back-hint.txt"
+step back_home_shows_hint home_back_hint
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 4
 # The app's hint window is 2.5s, so a 0.3s gap is still inside it; but the first press is handled
 # in JS and a slow WebView had not recorded it before the second arrived, so the app stayed up.
 # 1.0s keeps both presses inside the window and gives the first one time to register.
-step back_home_second_press_exits eval "tap_text 'الرئيسية' && sleep 3 && adb shell input keyevent KEYCODE_BACK; sleep 1.0; adb shell input keyevent KEYCODE_BACK; sleep 3; ! adb shell pidof $PKG | grep -q ."
+step back_home_second_press_exits home_back_twice_exits
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 6
 
 
