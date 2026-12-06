@@ -7,7 +7,7 @@ real Android runtime. **This repository contains no app source code and no crede
 
 | Path | What it is |
 |---|---|
-| `app-release.apk` | The release build under test. **Test-only build:** signed with a throwaway key generated inside the CI job, so it installs on a device or emulator but it is NOT the family build, cannot upgrade over any other build, and must never be handed to a user. |
+| `app-release.apk` | The release build under test. **Test-only build:** signed with the project's upload key (SHA-256 `31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93`, documented in `docs/signing.md` in the source repo), so it installs over an earlier build signed with the same key. That is what the `update-in-place` run tests. It is NOT the family build and must never be handed to a user. |
 | `bundle.txt` | The web bundle hash inside that APK, tying it to the build it came from. |
 | `scripts/emu-smoke.sh` | Entry point. Installs the APK, launches it, checks for crashes and ANRs, then runs the flow. |
 | `scripts/emu-flow.sh` | The screen-by-screen checks. Writes one verdict per row. |
