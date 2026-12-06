@@ -84,9 +84,10 @@ home_back_hint() {
   # The hint lives in the page and each dump costs about a second, so the old 8 x 0.3s window could
   # close before the first dump finished on API 30. Poll for up to ~15s. Do NOT press BACK again
   # here: the next check (back_home_second_press_exits) needs the second press to be the exit.
-  for _h in 1 2 3 4 5 6 7 8 9 10; do
+  # The hint is short-lived, so poll back to back with no extra sleep (run 47687562119 missed it
+  # with a 1s pause between dumps, on both API levels).
+  for _h in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
     if has_text 'اضغط رجوع'; then _ok=1; break; fi
-    sleep 1
   done
   adb exec-out screencap -p > artifacts/back-home-hint.png
   echo "hint_seen=$_ok" >> artifacts/back-hint.txt
