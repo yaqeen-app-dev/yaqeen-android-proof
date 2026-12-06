@@ -30,6 +30,9 @@ PY
   adb shell input tap $XY; sleep 2; return 0
 }
 has_text() { dump; grep -q "$1" artifacts/w.xml; }
+# Poll for text for up to ~20s. A single fixed sleep is what made prayer_tags_screen pass on API 34
+# and fail on the slower API 30 image in the same run, on the same bundle.
+wait_text() { for _w in 1 2 3 4 5 6 7 8 9 10; do has_text "$1" && return 0; sleep 2; done; return 1; }
 # Android shows a native permission dialog the first time the app asks for the microphone, and on
 # API 34 it landed on top of the tour: seven checks in run 47653936333 failed reading that dialog
 # ("Allow يقين to record audio?") instead of the screen. Dismiss any such dialog before every step.
@@ -78,9 +81,12 @@ home_back_hint() {
   sleep 3
   adb shell input keyevent KEYCODE_BACK
   _ok=0
-  for _h in 1 2 3 4 5 6 7 8; do
-    sleep 0.3
+  # The hint lives in the page and each dump costs about a second, so the old 8 x 0.3s window could
+  # close before the first dump finished on API 30. Poll for up to ~15s. Do NOT press BACK again
+  # here: the next check (back_home_second_press_exits) needs the second press to be the exit.
+  for _h in 1 2 3 4 5 6 7 8 9 10; do
     if has_text 'اضغط رجوع'; then _ok=1; break; fi
+    sleep 1
   done
   adb exec-out screencap -p > artifacts/back-home-hint.png
   echo "hint_seen=$_ok" >> artifacts/back-hint.txt
@@ -198,13 +204,19 @@ PYZ
       sleep 2
       dump
     fi
+    # The explanation sits under the field and on a small screen it is below the fold, so look for it
+    # and scroll a little at a time instead of failing on a dump that never showed that row.
+    for _z in 1 2 3 4 5 6; do
+      grep -q 'لا يمكن أن يكون سالباً' artifacts/w.xml && break
+      adb shell input swipe 540 1500 540 950 300; sleep 1; dump
+    done
     cp artifacts/w.xml artifacts/zakat-negative.xml
     adb exec-out screencap -p > artifacts/zakat-negative.png
     grep -q 'لا يمكن أن يكون سالباً' artifacts/w.xml
   }
   step zakat_negative_explained zakat_negative
   # ---- rows 213, 206, 9: prayer context tags, the mutashabihat lookup, reciter licence wording ----
-  step prayer_tags_screen eval "more_then 'متابعة الصلاة' && sleep 3 && has_text 'وسوم صلوات اليوم'"
+  step prayer_tags_screen eval "more_then 'متابعة الصلاة' && wait_text 'وسوم صلوات اليوم'"
   # The tag proof reads the app's own state after clicking the real buttons: a pill that looks pressed
   # while nothing was stored was exactly the failure this row is about.
   SOCK_T=$(sock_now); [ -n "$SOCK_T" ] && adb forward tcp:9225 localabstract:$SOCK_T >/dev/null 2>&1
