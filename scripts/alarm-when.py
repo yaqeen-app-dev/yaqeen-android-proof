@@ -12,7 +12,7 @@ stamps = set()
 for line in text.splitlines():
     if 'com.yaqeen.app' not in line:
         continue
-    for m in re.finditer(r'(?:when |origWhen=)(\d{13})', line):
+    for m in re.finditer(r'(?:[wW]hen[ =])(\d{13})', line):
         stamps.add(int(m.group(1)))
 future = sorted(s for s in stamps if s > now_ms)
 if future:

@@ -115,7 +115,7 @@ home_back_twice_exits() {
   sleep 2
   ! adb shell dumpsys activity activities | grep mResumedActivity | grep -q com.yaqeen.app
 }
-scroll_tap() { for _j in $(seq 1 "${2:-8}"); do tap_text "$1" && return 0; adb shell input swipe 540 1500 540 700 400; sleep 1; done; return 1; }
+scroll_tap() { for _j in $(seq 1 "${2:-24}"); do tap_text "$1" && return 0; adb shell input swipe 540 1500 540 700 400; sleep 1; done; return 1; }
 
 more_then() { # open the More tab (retry if the tap landed elsewhere), then scroll to and open the named row
   for a in 1 2 3; do
