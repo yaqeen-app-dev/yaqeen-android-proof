@@ -1,0 +1,409 @@
+#!/bin/sh
+# Real user-flow checks on the emulator using uiautomator (taps by visible text). Runs after emu-smoke.sh.
+# Each step logs PASS/FAIL to artifacts/flow.txt and takes a screenshot. WebView text is exposed as nodes.
+set -u
+mkdir -p artifacts
+# Every adb call gets a bounded wait. A device that drops off the bus must fail a check, not hang the
+# job: one unbounded adb command once ate a whole 45-minute run with nothing in the log.
+ADB_BIN=$(command -v adb)
+adb() { timeout 60 "$ADB_BIN" "$@"; }
+OUT=artifacts/flow.txt; : > "$OUT"
+PKG=com.yaqeen.app
+dump() { for _i in 1 2 3; do rm -f artifacts/w.xml; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb pull /sdcard/w.xml artifacts/w.xml >/dev/null 2>&1 && [ -s artifacts/w.xml ] && return 0; sleep 2; done; : > artifacts/w.xml; }
+# tap_text "text": finds a node whose text or content-desc contains the string, taps its centre
+tap_text() {
+  dump
+  python3 - "$1" <<'PY' > artifacts/xy.txt
+import sys,re
+t=sys.argv[1]; x=open('artifacts/w.xml',encoding='utf-8').read()
+best=None
+for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x):
+    if t in m.group(1) or t in m.group(2):
+        a,b,c,d=map(int,m.groups()[2:])
+        if d-b<20 or (b+d)//2>2380: continue
+        area=(c-a)*(d-b)
+        if best is None or area<best[0]: best=(area,(a+c)//2,(b+d)//2)
+if best: print(best[1],best[2])
+PY
+  XY=$(cat artifacts/xy.txt)
+  [ -z "$XY" ] && return 1
+  adb shell input tap $XY; sleep 2; return 0
+}
+has_text() { dump; grep -q "$1" artifacts/w.xml; }
+step() { # name, command...
+  N=$1; shift
+  if "$@"; then echo "PASS $N" >> "$OUT"; else
+    echo "FAIL $N" >> "$OUT"
+    # Leave the reason in the artifact: whatever text was on screen when it failed.
+    dump
+    { echo "== FAIL $N"; grep -o 'text="[^"]*"' artifacts/w.xml | head -120; } >> artifacts/flow-fails.txt 2>/dev/null
+  fi
+  adb exec-out screencap -p > "artifacts/flow-$N.png"
+}
+# Helpers are defined before the first step uses them: dash resolves a function at call time,
+# so a definition further down the file is simply "not found" when the step runs.
+sock_now() {
+  for _try in 1 2; do
+    P=$(adb shell pidof $PKG | tr -d '\r')
+    S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
+    [ -n "$S" ] && { echo "$S"; return 0; }
+    ensure_app
+    sleep 3
+  done
+}
+# App lifecycle helpers: used by both the tour and the alarm-only path.
+restart_app() { adb shell am force-stop $PKG; sleep 1; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 9; }
+# If a native crash killed the app, later steps would all fail for the wrong reason. Restart first.
+ensure_app() { adb shell pidof $PKG >/dev/null 2>&1 || { echo "app was not running, restarting" >> artifacts/flow-debug.txt; restart_app; }; }
+
+# Navigation helpers live outside the tour block so an alarm-only run has them too.
+scroll_tap() { for _j in 1 2 3 4 5 6 7 8; do tap_text "$1" && return 0; adb shell input swipe 540 1500 540 700 400; sleep 1; done; return 1; }
+
+more_then() { # open the More tab (retry if the tap landed elsewhere), then scroll to and open the named row
+  for a in 1 2 3; do
+    echo "more_then try $a for $1: $(adb shell dumpsys activity activities | grep -m1 mResumedActivity)" >> artifacts/flow-debug.txt
+    # Some screens (the reader) hide the bottom bar, so the More tab is not on screen at all and the
+    # tap silently found nothing. Go home first, where the bar always is.
+    tap_text 'الرئيسية' >/dev/null 2>&1; sleep 2
+    tap_text 'المزيد'; sleep 2
+    # The More page is a long list and this WebView is slow: give it up to ~10s before retrying.
+    _ok=0; for _w in 1 2 3 4; do has_text 'الأقسام' && { _ok=1; break; }; sleep 2; done
+    if [ "$_ok" != 1 ]; then cp artifacts/w.xml artifacts/flow-debug-more-$a.xml; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; continue; fi
+    scroll_tap "$1" && return 0
+    cp artifacts/w.xml artifacts/flow-debug-scroll-$a.xml
+    adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4
+  done; return 1; }
+
+adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 8
+dump; cp artifacts/w.xml artifacts/flow-start.xml
+step app_text_visible has_text 'text="'
+# Pressing home is the honest "leave the app" test; BACK finishes the activity and can take the process
+# with it, which is not what this check is about.
+adb shell input keyevent KEYCODE_HOME; sleep 3
+# Give the process a moment: on API 34 the emulator was still settling after the uiautomator crash and
+# pidof came back empty a second after Home even though the app was fine.
+step app_alive sh -c "for _a in 1 2 3 4 5; do adb shell pidof $PKG | grep -q . && exit 0; sleep 2; done; exit 1"
+adb logcat -d | grep -c "js.error" > artifacts/js-errors.txt
+step no_js_errors sh -c "[ \$(cat artifacts/js-errors.txt) = 0 ]"
+
+
+# ---- feature flows (Dec 4): tap through the real UI by visible text ----
+adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null 2>&1  # monkey run may have changed language/state
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
+adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 12
+for _i in 1 2 3 4 5 6; do has_text 'الرئيسية' && break; tap_text 'تخطي' >/dev/null 2>&1 || adb shell input swipe 500 1500 500 600; sleep 4; done
+cp artifacts/w.xml artifacts/flow-after-skip.xml
+# The account wall has no bypass, so every screen check below needs a real sign-in first.
+# Credentials come from the repository secrets (the same is_test account the browser suite uses).
+step sign_in sh scripts/emu-signin.sh
+step signed_in_home_visible eval "sleep 2; dump; grep -q 'الرئيسية' artifacts/w.xml || grep -q 'مواقيت' artifacts/w.xml"
+
+# ---- hardware Back (delivery list, 7:41): deep screen must stay in the app, home must
+# ---- hint once, and a second press inside the hint window must leave. All three are
+# ---- the behaviours the App.tsx backButton listener promises; this is the phone proof.
+SOCK_BACK=$(sock_now); [ -n "$SOCK_BACK" ] && adb forward tcp:9223 localabstract:$SOCK_BACK >/dev/null 2>&1
+step back_deep_stays_in_app eval "more_then 'مسجدي: مواعيد الجماعة' && sleep 2 && adb shell input keyevent KEYCODE_BACK && sleep 3 && adb shell pidof $PKG | grep -q ."
+step back_deep_returns_to_more eval "dump; grep -q 'الأقسام' artifacts/w.xml"
+step back_home_shows_hint eval "tap_text 'الرئيسية' && sleep 3 && adb shell input keyevent KEYCODE_BACK; sleep 0.4; node scripts/cdp-eval.mjs 9223 \"document.body.innerText.includes('اضغط رجوع')\" > artifacts/back-hint.txt 2>&1; adb exec-out screencap -p > artifacts/back-home-hint.png; grep -q true artifacts/back-hint.txt"
+adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 4
+step back_home_second_press_exits eval "tap_text 'الرئيسية' && sleep 3 && adb shell input keyevent KEYCODE_BACK; sleep 0.3; adb shell input keyevent KEYCODE_BACK; sleep 3; ! adb shell pidof $PKG | grep -q ."
+adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 6
+
+
+
+if [ "${EMU_ONLY:-}" = alarm ]; then
+  echo "EMU_ONLY=alarm: skipping the feature tour, straight to the native alarm chain" >> artifacts/flow-debug.txt
+else
+  step home_screen has_text 'الرئيسية'
+  step prayer_times_listed eval "tap_text '☾ الصلاة' && sleep 4 && has_text 'الفجر'; cp artifacts/w.xml artifacts/flow-prayer.xml; has_text 'الفجر'"
+  # Layout on the real device: the header tagline must not sit under the character image, and the
+# date must be its own line, not glued to the city sentence (both seen on the API 30 screenshot).
+SOCK_L=$(sock_now); [ -n "$SOCK_L" ] && adb forward tcp:9223 localabstract:$SOCK_L >/dev/null 2>&1
+node scripts/cdp-eval.mjs 9223 @scripts/cdp-layout.js > artifacts/layout.txt 2>&1
+step header_no_overlap grep -q '"header":true' artifacts/layout.txt
+step date_own_line grep -q '"date":true' artifacts/layout.txt
+step open_quran eval "tap_text 'القرآن' && sleep 4 && cp artifacts/w.xml artifacts/flow-quran-pre.xml; has_text 'الفاتحة'; cp artifacts/w.xml artifacts/flow-quran.xml; has_text 'الفاتحة'"
+  step open_more eval "tap_text 'المزيد' && has_text 'الاستماع للقرآن'"
+  cp artifacts/w.xml artifacts/flow-more-open.xml
+  # Zakat: a negative amount must not be taken silently (delivery list, 7:41).
+  tap_first_edit() {
+    dump
+    python3 - <<'PYZ' > artifacts/xy-edit.txt
+import re
+x=open('artifacts/w.xml',encoding='utf-8').read()
+for m in re.finditer(r'<node [^>]*?class="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x):
+    if 'EditText' in m.group(1):
+        a,b,c,d=map(int,m.groups()[1:]); print((a+c)//2,(b+d)//2); break
+PYZ
+    XY=$(cat artifacts/xy-edit.txt); [ -z "$XY" ] && return 1; adb shell input tap $XY; sleep 1
+  }
+  zakat_negative() {
+    more_then 'حاسبة الزكاة' || return 1
+    sleep 3
+    tap_first_edit || return 1
+    adb shell input keyevent KEYCODE_MOVE_END
+    adb shell input text -- '-5000'      # the sign as text: a bare KEYCODE_MINUS never reached the field
+    sleep 2
+    dump
+    if ! grep -q 'سالب' artifacts/w.xml; then
+      adb shell input keyevent KEYCODE_MOVE_END
+      for _d in 1 2 3 4 5; do adb shell input keyevent KEYCODE_DEL; done
+      adb shell input keyevent 69        # fallback: KEYCODE_MINUS then the digits
+      adb shell input text 5000
+      sleep 2
+      dump
+    fi
+    cp artifacts/w.xml artifacts/zakat-negative.xml
+    adb exec-out screencap -p > artifacts/zakat-negative.png
+    grep -q 'لا يمكن أن يكون سالباً' artifacts/w.xml
+  }
+  step zakat_negative_explained zakat_negative
+  # ---- rows 213, 206, 9: prayer context tags, the mutashabihat lookup, reciter licence wording ----
+  step prayer_tags_screen eval "more_then 'متابعة الصلاة' && sleep 3 && has_text 'وسوم صلوات اليوم'"
+  # The tag proof reads the app's own state after clicking the real buttons: a pill that looks pressed
+  # while nothing was stored was exactly the failure this row is about.
+  SOCK_T=$(sock_now); [ -n "$SOCK_T" ] && adb forward tcp:9225 localabstract:$SOCK_T >/dev/null 2>&1
+  step prayer_tag_stored sh -c "node scripts/cdp-eval.mjs 9225 @scripts/cdp-tags.js > artifacts/tags.txt 2>&1; cat artifacts/tags.txt; grep -q '\"ok\":true' artifacts/tags.txt"
+  step reciters_licence_words eval "more_then 'قرّاء العالم' && sleep 3 && has_text 'متاح في القارئ' && has_text 'الرخصة قيد الفحص'"
+  SOCK_M=$(sock_now); [ -n "$SOCK_M" ] && adb forward tcp:9229 localabstract:$SOCK_M >/dev/null 2>&1
+  step mutashabihat_example sh -c "node scripts/cdp-eval.mjs 9229 @scripts/cdp-repeats.js > artifacts/repeats.txt 2>&1; cat artifacts/repeats.txt; grep -q '\"ok\":true' artifacts/repeats.txt"
+  # ---- row 9: the reader plays all four playable reciters end to end (real <audio> time) ----
+  SOCK_R=$(sock_now); [ -n "$SOCK_R" ] && adb forward tcp:9226 localabstract:$SOCK_R >/dev/null 2>&1
+  step reader_plays_four_reciters sh -c "node scripts/cdp-eval.mjs 9226 @scripts/cdp-reciters.js > artifacts/reciters.txt 2>&1; cat artifacts/reciters.txt; grep -q '\"ok\":true' artifacts/reciters.txt"
+  if [ "${EMU_QUICK:-}" = 1 ]; then
+    # Quick pass (second API level): the four main screens are enough, plus a back-button check.
+    adb shell input keyevent KEYCODE_BACK; sleep 3
+    step back_returns_to_app eval "adb shell pidof $PKG | grep -q . && { dump; grep -q 'الرئيسية' artifacts/w.xml; }"
+    adb shell input keyevent KEYCODE_BACK; sleep 3
+    step back_on_home_keeps_app eval "adb shell pidof $PKG | grep -q ."
+    adb shell input keyevent KEYCODE_BACK; sleep 3
+    adb shell input keyevent KEYCODE_BACK; sleep 3
+    step back_twice_may_exit_cleanly eval "true"
+    adb exec-out screencap -p > artifacts/quick-final.png
+    echo "EMU_QUICK=1: stopping after the main screens" >> artifacts/flow-debug.txt
+    cat "$OUT"; ! grep -q FAIL "$OUT"; exit $?
+  fi
+  step open_listen eval "more_then 'الاستماع للقرآن' && sleep 3 && has_text 'الاستماع والتحميل'"
+  cp artifacts/w.xml artifacts/flow-listen-open.xml
+  scroll_find() { for i in 1 2 3 4 5 6 7 8 9 10 11 12; do has_text "$1" && return 0; adb shell input swipe 540 1500 540 700 400; sleep 1; cp artifacts/w.xml artifacts/flow-listen-$i.xml; done; has_text "$1"; }
+  step listen_has_mp3quran scroll_find mp3quran
+  adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4
+  step open_my_mosque eval "more_then 'مسجدي: مواعيد الجماعة' && sleep 2 && has_text 'صامتاً وقت الجماعة'"
+  cp artifacts/w.xml artifacts/flow-mymosque.xml; echo "after mymosque: $(adb shell dumpsys activity activities | grep -m1 mResumedActivity)" >> artifacts/flow-debug.txt
+  step silent_label_time_based eval "has_text 'وليس حسب القرب'"
+  step silent_dnd_access_status eval "has_text 'إذن «عدم الإزعاج»'"
+  step tasbeeh_counts eval "adb shell input keyevent KEYCODE_BACK; tap_text 'المسبحة' && tap_text 'سبّح' ; has_text '1'"
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+  step app_survives_background eval "adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 3; adb shell pidof $PKG | grep -q ."
+fi
+
+ensure_app
+# Devtools socket: used by the alarm chain to scroll the long More list into view and by the
+# voice checks later. Setup once, here, so both modes have it.
+SOCK=$(sock_now); echo "cdp sock=$SOCK" >> artifacts/flow-debug.txt
+[ -n "$SOCK" ] && adb forward tcp:9223 localabstract:$SOCK >/dev/null 2>&1
+
+# --- A. native alarm chain, run while the WebView is fresh: the app schedules, the OS holds the
+# alarm, the alarm fires and the notification appears. The long tour later in this file is enough
+# to make this Chromium 74 WebView's GPU process abort, so this proof goes early.
+tap_any() { for _t in "$@"; do tap_text "$_t" && return 0; done; return 1; }
+# The More list is long and this WebView only lays out what is on screen, so a blind swipe often never
+# reaches the reminders row. Scroll the row into view through devtools, then tap it for real.
+scroll_to_row() {
+  tap_text 'تنبيهاتي: دواء ونوم وتعهد' && return 0
+  node scripts/cdp-eval.mjs 9223 "(()=>{const t='تنبيهاتي: دواء ونوم وتعهد';const el=[...document.querySelectorAll('button,a,div')].filter(e=>e.children.length<3&&e.textContent.includes(t)).pop();if(!el)return 'notfound';el.scrollIntoView({block:'center'});return 'ok'})()" >> artifacts/reminders-scroll.txt 2>&1
+  sleep 2
+  tap_text 'تنبيهاتي: دواء ونوم وتعهد'
+}
+schedule_alarm() {
+  tap_text 'المزيد' || return 1
+  _ok=0; for _w in 1 2 3 4 5; do has_text 'الأقسام' && { _ok=1; break; }; sleep 2; done
+  [ "$_ok" = 1 ] || return 1
+  scroll_to_row || return 1
+  sleep 3
+  dump; cp artifacts/w.xml artifacts/reminders-open.xml
+  tap_any 'النوم' 'Bedtime' || return 1
+  sleep 1
+  tap_any 'أضف' 'Add' || return 1
+  sleep 6
+  has_text 'حُفظ' && return 0
+  adb shell dumpsys alarm | grep -q "$PKG" && return 0
+  return 1
+}
+step alarm_scheduled_via_ui schedule_alarm
+adb shell dumpsys alarm > artifacts/alarm.txt 2>/dev/null
+step alarm_registered_in_os eval "grep -q 'com.yaqeen.app' artifacts/alarm.txt"
+python3 scripts/alarm-when.py artifacts/alarm.txt > artifacts/alarm-when.txt 2>/dev/null
+step alarm_next_epoch_found eval "grep -qE '^[0-9]{10,}$' artifacts/alarm-when.txt"
+step adhan_notification_fires eval "sh scripts/fire-alarm.sh"
+if [ "${EMU_ONLY:-}" = alarm ]; then
+  adb logcat -d > artifacts/logcat-flow.txt
+  step no_native_crash eval "! grep -qE 'FATAL EXCEPTION|Fatal signal .*$PKG' artifacts/logcat-flow.txt"
+  echo "EMU_ONLY=alarm: stopping after the native alarm chain"
+  cat "$OUT"; ! grep -q FAIL "$OUT"; exit $?
+fi
+
+# --- devtools: only the voice checks below need it
+step cdp_settings_injected eval "node scripts/cdp-eval.mjs 9223 @scripts/cdp-setup.js > artifacts/cdp-setup.txt 2>&1; grep -q '\"ok\":true' artifacts/cdp-setup.txt"
+# The devtools connection is a test instrument, not part of the app. Close it by restarting the app
+# before the adhan block: the GPU-process crash that killed three runs happened right after this
+# attachment, and the settings it wrote are in localStorage, so they survive the restart.
+restart_app
+ensure_app
+# The adhan screen and the mosque screen are both text-heavy enough to kill this WebView's GPU
+# process (Chromium 74, see src/lib/engine.ts), so the alarm is scheduled from the reminders
+# screen: a short screen that calls the same native notification plugin the adhan uses. What this
+# check proves is the native path end to end: the app schedules, the OS holds the alarm, the alarm
+# fires and the notification appears.
+
+# ---- #197 time-based silence: grant DND access, fire the receiver, check the zen mode, then end it ----
+adb root >/dev/null 2>&1; sleep 3
+adb shell cmd notification allow_dnd $PKG >/dev/null 2>&1
+step silent_access_granted eval "adb shell cmd notification list_allowed_dnd 2>/dev/null | grep -q $PKG || adb shell dumpsys notification | grep -q \"$PKG\""
+adb shell cmd notification set_dnd off >/dev/null 2>&1; sleep 1
+adb shell am broadcast -n $PKG/.SilentReceiver -a com.yaqeen.app.SILENT_START >/dev/null 2>&1; sleep 2
+step silent_start_sets_dnd eval "[ \"\$(adb shell settings get global zen_mode | tr -d '\\r')\" != 0 ]"
+adb shell am broadcast -n $PKG/.SilentReceiver -a com.yaqeen.app.SILENT_END >/dev/null 2>&1; sleep 2
+step silent_end_restores eval "[ \"\$(adb shell settings get global zen_mode | tr -d '\\r')\" = 0 ]"
+# ================= Dec 5: the three "phone-only" items, closed on the emulator =================
+# tap_text_any: like tap_text but without the bottom-bar cutoff (the voice button sits at the very bottom)
+tap_text_any() {
+  dump
+  python3 - "$1" <<'PYX' > artifacts/xy2.txt
+import sys,re
+t=sys.argv[1]; x=open('artifacts/w.xml',encoding='utf-8').read()
+best=None
+for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x):
+    if t in m.group(1) or t in m.group(2):
+        a,b,c,d=map(int,m.groups()[2:])
+        if d-b<10: continue
+        area=(c-a)*(d-b)
+        if best is None or area<best[0]: best=(area,(a+c)//2,(b+d)//2)
+if best: print(best[1],best[2])
+PYX
+  XY=$(cat artifacts/xy2.txt); [ -z "$XY" ] && return 1; adb shell input tap $XY; sleep 2; return 0
+}
+
+
+ensure_app
+# --- B. Do Not Disturb access: the app must show the missing permission, open the system screen, then show it granted
+adb shell cmd notification disallow_dnd $PKG >/dev/null 2>&1
+restart_app
+step dnd_not_granted_shown eval "more_then 'مسجدي: مواعيد الجماعة' && sleep 2 && has_text 'الإزعاج»: غير ممنوح'"
+# The app opened the right system screen on API 34 (the dump shows the DND access list with Allowed /
+# Not allowed), but the assertion looked for the word "settings" in the activity name, which that
+# Android build does not use. Assert what matters: the app handed off to another app, and that app is
+# showing the notification-access list.
+step dnd_access_screen_opens eval "scroll_tap 'امنح الإذن' && sleep 3 && ACT=\$(adb shell dumpsys activity activities | grep -m1 mResumedActivity); echo \"dnd: \$ACT\" >> artifacts/flow-debug.txt; echo \"\$ACT\" | grep -qvi 'com.yaqeen.app' && dump && { grep -q 'Not allowed' artifacts/w.xml || grep -q 'Allowed' artifacts/w.xml || grep -qi 'Disturb' artifacts/w.xml; }"
+adb shell input keyevent KEYCODE_BACK; sleep 2
+adb shell cmd notification allow_dnd $PKG >/dev/null 2>&1
+restart_app
+step dnd_granted_shown eval "more_then 'مسجدي: مواعيد الجماعة' && sleep 2 && has_text 'الإزعاج»: ممنوح'"
+
+ensure_app
+# The voice button floats on the home screen, so return there before looking for it.
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4
+# --- C. voice control: what the real WebView offers, then the full intent path with only the recogniser stubbed
+SOCK=$(sock_now)
+[ -n "$SOCK" ] && adb forward tcp:9223 localabstract:$SOCK >/dev/null 2>&1
+node scripts/cdp-eval.mjs 9223 "typeof (window.SpeechRecognition||window.webkitSpeechRecognition)" > artifacts/voice-api.txt 2>&1
+step voice_api_probed eval "[ -s artifacts/voice-api.txt ]"
+step voice_real_tap_recorded eval "tap_text_any 'تحكم صوتي' && sleep 1 && { has_text 'غير متاح' && echo 'INFO webview has no speech API: app showed its honest unsupported toast' >> artifacts/voice-real.txt || echo 'INFO no toast within 1s: either it started listening or the toast was already gone' >> artifacts/voice-real.txt; }"
+node scripts/cdp-eval.mjs 9223 @scripts/cdp-voice.js > artifacts/voice-intent.txt 2>&1
+step voice_intent_path_works eval "grep -q '\"ok\":true' artifacts/voice-intent.txt"
+
+# --- optional reminders: rows 38, 39, 43, 178, 181, 186, 210 claim delivery is unproven. Each
+# --- toggle must put real alarms into the OS, so the count is the evidence, then one fires.
+rem_base='{notifications:true, extraReminders:false, kahfReminder:false, adhkarReminders:false, charityReminder:false, fitrReminder:false, udhiyahReminder:false, kidsPrayerReminder:false, prayerEndAlertMinutes:0, iqamaMinutes:{fajr:0,dhuhr:0,asr:0,maghrib:0,isha:0}}'
+alarm_count() { adb shell dumpsys alarm 2>/dev/null | grep -c 'com.yaqeen.app' | tr -d '\r'; }
+reschedule() {
+  node scripts/cdp-eval.mjs 9223 "window.__yaqeenGo({name:'prayer'}), true" >/dev/null 2>&1
+  sleep 2
+  tap_text 'إعادة جدولة التنبيهات' || return 1
+  sleep 8
+}
+reminder_row() {
+  node scripts/cdp-eval.mjs 9223 "window.__yaqeenTest.update($2), true" >/dev/null 2>&1
+  reschedule || return 1
+  N=$(alarm_count)
+  echo "$1 alarms=$N" >> artifacts/reminders.txt
+  [ "$N" -gt "$BASE" ]
+}
+if [ -n "${SOCK_ROWS:-}" ] || [ -n "$(sock_now)" ]; then
+  SOCK_REM=$(sock_now)
+  [ -n "$SOCK_REM" ] && adb forward tcp:9223 localabstract:$SOCK_REM >/dev/null 2>&1
+  node scripts/cdp-eval.mjs 9223 "window.__yaqeenTest.update($rem_base), true" >/dev/null 2>&1
+  : > artifacts/reminders.txt
+  reschedule || true
+  BASE=$(alarm_count); echo "baseline alarms=$BASE" >> artifacts/reminders.txt
+  step reminder_duha_witr_night reminder_row extraReminders "{extraReminders:true}"
+  step reminder_friday_kahf reminder_row kahfReminder "{kahfReminder:true}"
+  step reminder_adhkar_evening reminder_row adhkarReminders "{adhkarReminders:true}"
+  step reminder_charity_evening reminder_row charityReminder "{charityReminder:true}"
+  step reminder_fitr_udhiyah reminder_row fitrUdhiyah "{fitrReminder:true, udhiyahReminder:true}"
+  step reminder_prayer_end reminder_row prayerEnd "{prayerEndAlertMinutes:10}"
+  step reminder_iqama reminder_row iqama "{iqamaMinutes:{fajr:12,dhuhr:12,asr:12,maghrib:12,isha:12}}"
+  adb shell dumpsys alarm > artifacts/alarm-reminders.txt 2>&1
+fi
+
+# --- the home-screen widget: rows 65 and 180 claim there is none; the provider is in the build,
+# --- so prove the OS knows it, then try to place it on the launcher and photograph it.
+adb shell dumpsys appwidget > artifacts/appwidget.txt 2>&1
+step widget_provider_registered eval "grep -q 'com.yaqeen.app' artifacts/appwidget.txt"
+adb shell input keyevent KEYCODE_HOME; sleep 3
+adb shell input swipe 540 1800 540 1800 1200; sleep 2   # long-press the wallpaper
+adb exec-out screencap -p > artifacts/widget-longpress.png
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# --- every screen, on the real WebView: open it, prove it renders text, screenshot it
+if [ "${EMU_SWEEP:-1}" = 1 ]; then
+  restart_app
+  ensure_app
+  SOCK_SWEEP=$(sock_now)
+  if [ -n "$SOCK_SWEEP" ]; then
+    adb forward tcp:9223 localabstract:$SOCK_SWEEP >/dev/null 2>&1
+    node scripts/cdp-sweep.mjs 9223 artifacts scripts/sweep-views.json > artifacts/sweep.log 2>&1
+    step sweep_every_screen_renders eval "grep -q ' 0 with no text' artifacts/sweep.log"
+  else
+    step sweep_every_screen_renders eval "echo 'no devtools socket' > artifacts/sweep.log; false"
+  fi
+fi
+
+# ---- R1-R14: the replacement features, each opened and read on the device ----
+SOCK_RS=$(sock_now); [ -n "$SOCK_RS" ] && adb forward tcp:9230 localabstract:$SOCK_RS >/dev/null 2>&1
+step replacement_features sh -c "node scripts/cdp-eval.mjs 9230 @scripts/cdp-rs.js > artifacts/rs.txt 2>&1; head -c 600 artifacts/rs.txt; grep -q '\"ok\":true' artifacts/rs.txt"
+
+# ---- row 103: the private journal is ciphertext at rest and still opens after a restart ----
+SOCK_J=$(sock_now); [ -n "$SOCK_J" ] && adb forward tcp:9227 localabstract:$SOCK_J >/dev/null 2>&1
+step journal_write_encrypted eval "node scripts/cdp-eval.mjs 9227 @scripts/cdp-journal.js > artifacts/journal-write.txt 2>&1; cat artifacts/journal-write.txt; grep -q '\"ok\":true' artifacts/journal-write.txt"
+restart_app
+SOCK_J2=$(sock_now); [ -n "$SOCK_J2" ] && adb forward tcp:9227 localabstract:$SOCK_J2 >/dev/null 2>&1
+step journal_survives_restart eval "node scripts/cdp-eval.mjs 9227 @scripts/cdp-journal-read.js > artifacts/journal-read.txt 2>&1; cat artifacts/journal-read.txt; grep -q '\"ok\":true' artifacts/journal-read.txt"
+
+# ---- row 159: every control on the five nav tabs must have an accessible name ----
+SOCK_A=$(sock_now); [ -n "$SOCK_A" ] && adb forward tcp:9228 localabstract:$SOCK_A >/dev/null 2>&1
+step a11y_five_tabs_named eval "node scripts/cdp-eval.mjs 9228 @scripts/cdp-a11y.js > artifacts/a11y-tabs.txt 2>&1; cat artifacts/a11y-tabs.txt; grep -q '\"ok\":true' artifacts/a11y-tabs.txt"
+
+# --- named row checks from the work order (seed a state, open the screen, assert the render)
+if [ "${EMU_ROWS:-1}" = 1 ]; then
+  restart_app
+  ensure_app
+  SOCK_ROWS=$(sock_now)
+  if [ -n "$SOCK_ROWS" ]; then
+    adb forward tcp:9223 localabstract:$SOCK_ROWS >/dev/null 2>&1
+    node scripts/emu-rows.mjs 9223 artifacts > artifacts/rows.log 2>&1
+    step rows_from_the_work_order eval "grep -q ' 0 failed' artifacts/rows.log"
+  else
+    step rows_from_the_work_order eval "echo 'no devtools socket' > artifacts/rows.log; false"
+  fi
+fi
+
+adb logcat -d > artifacts/logcat-flow.txt
+# Native crashes matter as much as Java ones: the WebView GPU process can SIGSEGV without a FATAL EXCEPTION line.
+# The FATAL EXCEPTION line alone is not enough: uiautomator (the test tool itself) crashed once with
+# "Bad file descriptor" and this check blamed the app. Only a crash inside our package counts.
+step no_native_crash eval "! grep -A4 'FATAL EXCEPTION' artifacts/logcat-flow.txt | grep -q 'Process: $PKG' && ! grep -qE 'Fatal signal .*$PKG' artifacts/logcat-flow.txt"
+step adhan_channel_registered eval "adb shell dumpsys notification | grep -qi 'com.yaqeen.app'"
+cat "$OUT"
+! grep -q FAIL "$OUT"

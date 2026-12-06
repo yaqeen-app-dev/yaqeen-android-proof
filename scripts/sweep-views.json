@@ -1,0 +1,306 @@
+[
+{
+"name": "home"
+},
+{
+"name": "quran"
+},
+{
+"name": "reader",
+"surah": 1
+},
+{
+"name": "prayer"
+},
+{
+"name": "qibla"
+},
+{
+"name": "adhkar",
+"category": 1
+},
+{
+"name": "settings"
+},
+{
+"name": "more"
+},
+{
+"name": "search"
+},
+{
+"name": "favorites"
+},
+{
+"name": "tasbih"
+},
+{
+"name": "cards"
+},
+{
+"name": "mosques"
+},
+{
+"name": "voicesteps"
+},
+{
+"name": "kidscards"
+},
+{
+"name": "seerahquiz"
+},
+{
+"name": "hadithquiz"
+},
+{
+"name": "namesquiz"
+},
+{
+"name": "coursequiz"
+},
+{
+"name": "wordquiz"
+},
+{
+"name": "familyduas"
+},
+{
+"name": "breathing"
+},
+{
+"name": "reflect"
+},
+{
+"name": "repeats"
+},
+{
+"name": "qaida"
+},
+{
+"name": "calligraphy"
+},
+{
+"name": "mymosque"
+},
+{
+"name": "dhikrstrip"
+},
+{
+"name": "sajdah"
+},
+{
+"name": "qlab"
+},
+{
+"name": "pfigure"
+},
+{
+"name": "howto",
+"seq": "salah"
+},
+{
+"name": "qnumbers"
+},
+{
+"name": "quranindex"
+},
+{
+"name": "cosmos"
+},
+{
+"name": "histmosques"
+},
+{
+"name": "yearsummary"
+},
+{
+"name": "notifcentre"
+},
+{
+"name": "duascheduler"
+},
+{
+"name": "tracking"
+},
+{
+"name": "khatma"
+},
+{
+"name": "tahfeez"
+},
+{
+"name": "daily"
+},
+{
+"name": "account"
+},
+{
+"name": "audio",
+"surah": 1
+},
+{
+"name": "zakat"
+},
+{
+"name": "peace"
+},
+{
+"name": "kids"
+},
+{
+"name": "habits"
+},
+{
+"name": "newmuslim"
+},
+{
+"name": "khushu"
+},
+{
+"name": "rulings"
+},
+{
+"name": "garden"
+},
+{
+"name": "ramadan"
+},
+{
+"name": "kaaba"
+},
+{
+"name": "seerahmap"
+},
+{
+"name": "hadith"
+},
+{
+"name": "mirath"
+},
+{
+"name": "offline"
+},
+{
+"name": "stocks"
+},
+{
+"name": "ask"
+},
+{
+"name": "kids-stories"
+},
+{
+"name": "lectures"
+},
+{
+"name": "recite-check"
+},
+{
+"name": "reciters"
+},
+{
+"name": "mushaf3d"
+},
+{
+"name": "tours"
+},
+{
+"name": "tajweed"
+},
+{
+"name": "dua-wall"
+},
+{
+"name": "group-khatma"
+},
+{
+"name": "hijri"
+},
+{
+"name": "notebook"
+},
+{
+"name": "sadaqah"
+},
+{
+"name": "selftest"
+},
+{
+"name": "halal"
+},
+{
+"name": "journal"
+},
+{
+"name": "debts"
+},
+{
+"name": "travel-food"
+},
+{
+"name": "youth"
+},
+{
+"name": "freedom"
+},
+{
+"name": "wellbeing"
+},
+{
+"name": "practice"
+},
+{
+"name": "ideas"
+},
+{
+"name": "halaqa"
+},
+{
+"name": "crecite"
+},
+{
+"name": "family"
+},
+{
+"name": "occasions"
+},
+{
+"name": "worldkhatma"
+},
+{
+"name": "translations"
+},
+{
+"name": "travelruling"
+},
+{
+"name": "prayermeaning"
+},
+{
+"name": "women"
+},
+{
+"name": "budget"
+},
+{
+"name": "reminders"
+},
+{
+"name": "together"
+},
+{
+"name": "help"
+},
+{
+"name": "guides"
+},
+{
+"name": "admin"
+},
+{
+"name": "helpcentre"
+},
+{
+"name": "ethics"
+}
+]

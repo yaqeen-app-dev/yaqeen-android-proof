@@ -1,0 +1,92 @@
+// Walk every screen inside the app's real WebView on the emulator, through the Chrome
+// DevTools protocol: open each view, wait for it to render, record how much text it put
+// on screen, and save a screenshot. A screen that renders nothing is a failure, not a
+// pass, so the run fails when any view comes back empty.
+// Usage: node scripts/cdp-sweep.mjs <port> <outDir> <specs.json>
+import fs from 'node:fs';
+
+const [port, outDir, specPath] = process.argv.slice(2);
+if (!port || !outDir || !specPath) {
+  console.error('usage: node scripts/cdp-sweep.mjs <port> <outDir> <specs.json>');
+  process.exit(1);
+}
+const specs = JSON.parse(fs.readFileSync(specPath, 'utf8'));
+fs.mkdirSync(outDir, { recursive: true });
+
+const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+const page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+if (!page) {
+  console.error('no page target; saw:', list.map((t) => `${t.type}:${t.url}`).join(' | '));
+  process.exit(2);
+}
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((ok, bad) => {
+  ws.onopen = ok;
+  ws.onerror = () => bad(new Error('websocket failed'));
+});
+let seq = 0;
+const pending = new Map();
+ws.onmessage = (ev) => {
+  const m = JSON.parse(ev.data);
+  if (m.id && pending.has(m.id)) {
+    pending.get(m.id)(m);
+    pending.delete(m.id);
+  }
+};
+const send = (method, params = {}) =>
+  new Promise((ok) => {
+    const id = ++seq;
+    pending.set(id, ok);
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+const evaluate = async (expression) => {
+  const m = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+  if (m.result?.exceptionDetails) return { error: m.result.exceptionDetails.exception?.description || m.result.exceptionDetails.text };
+  return { value: m.result?.result?.value };
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// The app exposes its router when the page carries ?tour=1: the same router the UI uses.
+await evaluate("location.search = '?tour=1'");
+await sleep(4000);
+const seam = await evaluate('typeof window.__yaqeenGo');
+if (seam.value !== 'function') {
+  console.error('tour seam missing:', JSON.stringify(seam));
+  process.exit(3);
+}
+await send('Page.enable');
+
+const results = [];
+for (const spec of specs) {
+  const view = typeof spec === 'string' ? { name: spec } : spec;
+  const label = `${view.name}${view.surah ? `-${view.surah}` : ''}`.replace(/[^a-zA-Z0-9-]/g, '');
+  const go = await evaluate(`window.__yaqeenGo(${JSON.stringify(view)}), true`);
+  await sleep(900);
+  const info = await evaluate(
+    "(() => { const t = document.body.innerText || ''; const els = [...document.querySelectorAll('button,a,input,select,textarea,[role=button]')]; const bad = els.filter((e) => { const txt = (e.innerText || '').trim(); const lab = e.getAttribute('aria-label') || e.getAttribute('title') || e.getAttribute('placeholder') || e.getAttribute('alt') || ''; return !txt && !lab; }); return { len: t.length, head: t.replace(/\\s+/g, ' ').slice(0, 120), interactive: els.length, unlabeled: bad.length }; })()",
+  );
+  const cap = await send('Page.captureScreenshot', { format: 'png' });
+  let shot = false;
+  if (cap.result?.data) {
+    fs.writeFileSync(`${outDir}/view-${label}.png`, Buffer.from(cap.result.data, 'base64'));
+    shot = true;
+  }
+  const row = {
+    view: label,
+    len: info.value?.len ?? 0,
+    head: info.value?.head ?? String(info.error || ''),
+    interactive: info.value?.interactive ?? 0,
+    unlabeled: info.value?.unlabeled ?? 0,
+    shot,
+    error: go.error || null,
+  };
+  results.push(row);
+  process.stdout.write(`VIEW ${label} len=${row.len} interactive=${row.interactive} unlabeled=${row.unlabeled} shot=${shot}\n`);
+}
+fs.writeFileSync(`${outDir}/sweep.json`, JSON.stringify(results, null, 1));
+const unlabeled = results.reduce((n, r) => n + r.unlabeled, 0);
+console.log(`A11Y ${unlabeled} interactive controls without an accessible name across ${results.length} screens`);
+const bad = results.filter((r) => !r.len || r.len < 40);
+console.log(`SWEEP ${results.length} views, ${bad.length} with no text${bad.length ? `: ${bad.map((b) => b.view).join(', ')}` : ''}`);
+ws.close();
+process.exit(bad.length ? 1 : 0);
