@@ -7,7 +7,7 @@ real Android runtime. **This repository contains no app source code and no crede
 
 | Path | What it is |
 |---|---|
-| `app-release.apk` | The release build under test. Signed with a throwaway CI key, so it installs on a device or emulator but is not a Play upload. |
+| `app-release.apk` | The release build under test. **Test-only build:** signed with a throwaway key generated inside the CI job, so it installs on a device or emulator but it is NOT the family build, cannot upgrade over any other build, and must never be handed to a user. |
 | `bundle.txt` | The web bundle hash inside that APK, tying it to the build it came from. |
 | `scripts/emu-smoke.sh` | Entry point. Installs the APK, launches it, checks for crashes and ANRs, then runs the flow. |
 | `scripts/emu-flow.sh` | The screen-by-screen checks. Writes one verdict per row. |
