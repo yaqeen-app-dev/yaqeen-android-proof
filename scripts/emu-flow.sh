@@ -80,18 +80,18 @@ home_back_hint() {
   tap_text 'الرئيسية' || return 1
   sleep 3
   _ok=0
-  # The hint is a 2.5s toast and each separate adb round trip (press, then dump) costs seconds on the
-  # slow API 30 image, so the toast was gone before the dump ran (runs 47687562119, 47691053985).
-  # Press BACK and start the dump inside ONE adb shell command so the dump begins within ~100ms.
-  # A missed attempt waits out the toast (and the 2.5s double-press window) and tries again.
+  # Press BACK from the host, then read the screen dump back to back. This is the form that passed on
+  # API 34 in runs 47662867220 and 47681346254. Pressing and dumping in one device shell (run
+  # 47700174270) missed the hint on API 34, so that form is gone. API 30 is slower and missed it once
+  # in 47681346254, so a miss waits out the 2.5s toast and tries once or twice more.
   for _a in 1 2 3; do
-    rm -f artifacts/w.xml
-    # Loop on the device itself: no adb round trip between dumps, so the 2.5s toast is caught
-    # whichever API level is slower (the single dump missed it on API 34, run 47697009844).
-    adb shell 'input keyevent KEYCODE_BACK; for i in 1 2 3 4 5 6; do uiautomator dump /sdcard/w.xml >/dev/null 2>&1; grep -q "اضغط رجوع" /sdcard/w.xml && break; done' >/dev/null 2>&1
-    adb pull /sdcard/w.xml artifacts/w.xml >/dev/null 2>&1
-    if grep -q 'اضغط رجوع' artifacts/w.xml 2>/dev/null; then _ok=1; break; fi
-    sleep 4
+    adb shell input keyevent KEYCODE_BACK
+    for _h in 1 2 3 4 5 6 7 8; do
+      sleep 0.3
+      if has_text 'اضغط رجوع'; then _ok=1; break; fi
+    done
+    [ "$_ok" = 1 ] && break
+    sleep 3
   done
   adb exec-out screencap -p > artifacts/back-home-hint.png
   echo "hint_seen=$_ok attempts=$_a" >> artifacts/back-hint.txt
