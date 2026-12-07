@@ -104,9 +104,9 @@ step signed_in_home_visible eval "sleep 2; dump; grep -q 'الرئيسية' arti
 SOCK_BACK=$(sock_now); [ -n "$SOCK_BACK" ] && adb forward tcp:9223 localabstract:$SOCK_BACK >/dev/null 2>&1
 step back_deep_stays_in_app eval "more_then 'مسجدي: مواعيد الجماعة' && sleep 2 && adb shell input keyevent KEYCODE_BACK && sleep 3 && adb shell pidof $PKG | grep -q ."
 step back_deep_returns_to_more eval "dump; grep -q 'الأقسام' artifacts/w.xml"
-step back_home_shows_hint eval "tap_text 'الرئيسية' && sleep 3 && adb shell input keyevent KEYCODE_BACK; sleep 0.4; node scripts/cdp-eval.mjs 9223 \"document.body.innerText.includes('اضغط رجوع')\" > artifacts/back-hint.txt 2>&1; adb exec-out screencap -p > artifacts/back-home-hint.png; grep -q true artifacts/back-hint.txt"
+step back_home_shows_hint eval "tap_text 'الرئيسية' && sleep 2 && tap_text 'الرئيسية'; sleep 2 && adb shell input keyevent KEYCODE_BACK; sleep 1.5; node scripts/cdp-eval.mjs 9223 \"(document.body.innerText||'')\" > artifacts/back-hint.txt 2>&1; adb exec-out screencap -p > artifacts/back-home-hint.png; grep -q 'اضغط رجوع' artifacts/back-hint.txt"
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 4
-step back_home_second_press_exits eval "tap_text 'الرئيسية' && sleep 3 && adb shell input keyevent KEYCODE_BACK; sleep 0.3; adb shell input keyevent KEYCODE_BACK; sleep 3; ! adb shell pidof $PKG | grep -q ."
+step back_home_second_press_exits eval "tap_text 'الرئيسية' && sleep 2 && tap_text 'الرئيسية'; sleep 2 && adb shell input keyevent KEYCODE_BACK; sleep 1.2; adb shell input keyevent KEYCODE_BACK; sleep 4; ! adb shell pidof $PKG | grep -q ."
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 6
 
 
