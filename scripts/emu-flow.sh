@@ -319,9 +319,15 @@ rem_base='{notifications:true, extraReminders:false, kahfReminder:false, adhkarR
 alarm_count() { adb shell dumpsys alarm 2>/dev/null | grep -c 'com.yaqeen.app' | tr -d '\r'; }
 reschedule() {
   node scripts/cdp-eval.mjs 9223 "window.__yaqeenGo({name:'prayer'}), true" >/dev/null 2>&1
-  sleep 2
-  scroll_tap 'إعادة جدولة التنبيهات' || return 1
-  sleep 8
+  sleep 3
+  # The button only reads "reschedule" once notifications are on. If the settings write has not settled,
+  # the screen still offers to enable them instead, and a check that only knows one label fails for a
+  # reason that has nothing to do with the app. Take whichever button the screen actually shows.
+  if scroll_tap 'إعادة جدولة التنبيهات'; then sleep 8; return 0; fi
+  if scroll_tap 'تمكين الإشعارات'; then sleep 8; return 0; fi
+  dump
+  { echo "== reschedule: neither button found on the prayer screen"; grep -o 'text="[^"]*"' artifacts/w.xml | head -40; } >> artifacts/flow-fails.txt 2>/dev/null
+  return 1
 }
 reminder_row() {
   node scripts/cdp-eval.mjs 9223 "window.__yaqeenTest.update($2), true" >/dev/null 2>&1
