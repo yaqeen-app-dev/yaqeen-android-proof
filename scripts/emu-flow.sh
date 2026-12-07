@@ -418,7 +418,10 @@ reminder_row() {
   # clobbered N is why those rows showed up as "PASS 388" instead of a name.
   node scripts/cdp-eval.mjs 9223 "window.__yaqeenTest.update(Object.assign($rem_base, $2)), true" >/dev/null 2>&1
   reschedule || return 1
+  # Scheduling a week of alerts takes a while on the emulator, and the first row read the count before
+  # it finished (extraReminders showed +0 in run 47742395804). Wait until the count stops changing.
   _N=$(alarm_count)
+  for _w in 1 2 3 4 5 6 7 8; do sleep 4; _M=$(alarm_count); [ "$_M" = "$_N" ] && break; _N=$_M; done
   echo "$1 alarms=$_N base=$BASE" >> artifacts/reminders.txt
   [ "$_N" -gt "$BASE" ]
 }
