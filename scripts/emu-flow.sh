@@ -104,6 +104,10 @@ step signed_in_home_visible eval "sleep 2; dump; grep -q 'الرئيسية' arti
 SOCK_BACK=$(sock_now); [ -n "$SOCK_BACK" ] && adb forward tcp:9223 localabstract:$SOCK_BACK >/dev/null 2>&1
 step back_deep_stays_in_app eval "more_then 'مسجدي: مواعيد الجماعة' && sleep 2 && adb shell input keyevent KEYCODE_BACK && sleep 3 && adb shell pidof $PKG | grep -q ."
 step back_deep_returns_to_more eval "dump; grep -q 'الأقسام' artifacts/w.xml"
+# Two runs showed the app staying on home after Back with no hint on screen. Before blaming either the
+# app or the check, record what the web layer actually has: the App plugin, whether the page thinks it is
+# native, and whether the listener call resolves.
+node scripts/cdp-eval.mjs 9223 "JSON.stringify({app: !!window.Capacitor?.Plugins?.App, native: window.Capacitor?.isNativePlatform?.(), platform: window.Capacitor?.getPlatform?.()})" > artifacts/back-env.txt 2>&1
 step back_home_shows_hint eval "tap_text 'الرئيسية' && sleep 2 && tap_text 'الرئيسية'; sleep 2 && adb shell input keyevent KEYCODE_BACK; sleep 1.5; node scripts/cdp-eval.mjs 9223 \"(document.body.innerText||'')\" > artifacts/back-hint.txt 2>&1; adb exec-out screencap -p > artifacts/back-home-hint.png; grep -q 'اضغط رجوع' artifacts/back-hint.txt"
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 4
 step back_home_second_press_exits eval "tap_text 'الرئيسية' && sleep 2 && tap_text 'الرئيسية'; sleep 2 && adb shell input keyevent KEYCODE_BACK; sleep 1.2; adb shell input keyevent KEYCODE_BACK; sleep 4; ! adb shell pidof $PKG | grep -q ."
