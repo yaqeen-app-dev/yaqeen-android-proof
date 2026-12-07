@@ -373,6 +373,15 @@ PYX
 
 
 ensure_app
+# --- A2. Exact alarms: with the permission denied the Prayer screen must say so and offer the system screen.
+# Android 13+ only (API 30 has no such permission, and the check is skipped there).
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
+  adb shell appops set $PKG SCHEDULE_EXACT_ALARM deny >/dev/null 2>&1
+  step exact_alarm_notice_shown eval "tap_text 'الصلاة' && wait_text 'أذن التنبيه الدقيق'"
+  step exact_alarm_button_opens_settings eval "scroll_tap 'فتح إعدادات المنبهات والتذكيرات' && sleep 3 && ACT=\$(adb shell dumpsys activity activities | grep -m1 -i 'ResumedActivity'); echo \"exact: \$ACT\" >> artifacts/flow-debug.txt; echo \"\$ACT\" | grep -qvi 'com.yaqeen.app'"
+  adb shell input keyevent KEYCODE_BACK; sleep 2
+  adb shell appops set $PKG SCHEDULE_EXACT_ALARM allow >/dev/null 2>&1
+fi
 # --- B. Do Not Disturb access: the app must show the missing permission, open the system screen, then show it granted
 adb shell cmd notification disallow_dnd $PKG >/dev/null 2>&1
 restart_app
