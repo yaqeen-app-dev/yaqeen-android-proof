@@ -39,7 +39,11 @@ sleep "$WAIT"
 
 timeout 40 adb shell dumpsys notification --noredact > artifacts/notif-after-fire.txt 2>/dev/null
 timeout 25 adb shell settings put global auto_time 1 >/dev/null 2>&1
-POSTED=$(grep -c 'pkg=com.yaqeen.app' artifacts/notif-after-fire.txt 2>/dev/null || echo 0)
+# grep -c prints 0 and exits 1 when it finds nothing, so "|| echo 0" appended a second line and the
+# test below died with "Illegal number: 0". That alone failed this check in run 47862656675 and in
+# 47816248599, where the notification had in fact been posted on the adhan channel.
+POSTED=$(grep -c 'pkg=com.yaqeen.app' artifacts/notif-after-fire.txt 2>/dev/null)
+POSTED=${POSTED:-0}
 echo "notifications from the app after the clock shift: $POSTED"
 grep -n 'pkg=com.yaqeen.app' artifacts/notif-after-fire.txt 2>/dev/null | head -3
 [ "$POSTED" -gt 0 ]
