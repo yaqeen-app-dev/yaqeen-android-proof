@@ -7,6 +7,11 @@ name: update-in-place
 # differ, so the install itself is the signature proof.
 on:
   workflow_dispatch:
+  # Every new APK committed here is installed over the previous build automatically: a fix after the
+  # 10th has to arrive as a normal update, and that only holds if this stays green release by release.
+  push:
+    branches: [main]
+    paths: ['app-release.apk']
 
 jobs:
   update:
@@ -18,8 +23,8 @@ jobs:
 
       - name: Show what will be installed
         run: |
-          ls -l update-A.apk update-B.apk
-          sha256sum update-A.apk update-B.apk
+          ls -l update-A.apk app-release.apk
+          sha256sum update-A.apk app-release.apk
 
       - name: Provision a throwaway account for this run
         run: |
@@ -52,7 +57,7 @@ jobs:
           disable-animations: true
           script: |
             mkdir -p artifacts
-            timeout 3300 sh scripts/update-in-place.sh 2>&1 | tee artifacts/script.log
+            EMU_APK_A=update-A.apk EMU_APK_B=app-release.apk timeout 3300 sh scripts/update-in-place.sh 2>&1 | tee artifacts/script.log
             exit 0
 
       - name: Fail the job when any update check failed

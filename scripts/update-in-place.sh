@@ -11,7 +11,7 @@ ADB_BIN=$(command -v adb)
 adb() { timeout 90 "$ADB_BIN" "$@"; }
 PKG=com.yaqeen.app
 A=${EMU_APK_A:-update-A.apk}
-B=${EMU_APK_B:-update-B.apk}
+B=${EMU_APK_B:-app-release.apk}
 say() { echo "$*" | tee -a "$OUT"; }
 pass() { say "PASS $1"; }
 fail() { say "FAIL $1"; }
