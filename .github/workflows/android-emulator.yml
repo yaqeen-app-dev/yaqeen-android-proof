@@ -14,11 +14,16 @@ on:
         description: 'Run the microphone job on a Play-services image (1 yes, 0 no)'
         default: '1'
         required: false
+      speech_only:
+        description: 'Skip the two main emulator jobs (1 yes, 0 no)'
+        default: '0'
+        required: false
 
 jobs:
   emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 80
+    if: ${{ inputs.speech_only != '1' }}
     strategy:
       fail-fast: false
       matrix:
@@ -149,6 +154,16 @@ jobs:
             sleep 15
             adb shell dumpsys package com.yaqeen.app | grep -iE 'versionName|RECORD_AUDIO' > artifacts/speech-install.txt 2>&1
             timeout 1200 stdbuf -oL sh scripts/speech-flow.sh 2>&1 | tee artifacts/speech-script.log
+
+      # Same gate as the main jobs: a run with failing checks must not look green.
+      - name: Fail the job when any speech check failed
+        if: always()
+        run: |
+          f=artifacts/flow.txt
+          if [ ! -f "$f" ]; then echo "no flow.txt: the speech flow never wrote a result"; exit 1; fi
+          cat "$f"
+          n=$(grep -c '^FAIL' "$f" || true)
+          if [ "$n" != "0" ]; then echo "$n speech checks failed"; exit 1; fi
 
       - uses: actions/upload-artifact@v4
         if: always()
