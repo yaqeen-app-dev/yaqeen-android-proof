@@ -387,6 +387,22 @@ fi
 # ---- R1-R14: the replacement features, each opened and read on the device ----
 SOCK_RS=$(sock_now); [ -n "$SOCK_RS" ] && adb forward tcp:9230 localabstract:$SOCK_RS >/dev/null 2>&1
 step replacement_features sh -c "node scripts/cdp-eval.mjs 9230 @scripts/cdp-rs.js > artifacts/rs.txt 2>&1; head -c 600 artifacts/rs.txt; grep -q '\"ok\":true' artifacts/rs.txt"
+# each approved replacement feature gets its own result line, read from the device run above
+step replacement_sajdah_places eval "grep -o '\"R1\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
+step replacement_quran_index_juz_manzil eval "grep -o '\"R2\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
+step replacement_revelation_order eval "grep -o '\"R3\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
+step replacement_quran_in_numbers eval "grep -o '\"R4\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
+step replacement_surahs_by_length eval "grep -o '\"R5\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
+step replacement_frequent_words eval "grep -o '\"R6\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
+step replacement_word_allah_per_surah eval "grep -o '\"R7\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
+step replacement_longest_shortest_verses eval "grep -o '\"R8\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
+step replacement_words_per_juz eval "grep -o '\"R9\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
+step replacement_reading_time_planner eval "grep -o '\"R10\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
+step replacement_verse_ending_letter eval "grep -o '\"R11\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
+step replacement_surah_size_classes eval "grep -o '\"R12\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
+step replacement_compare_two_surahs eval "grep -o '\"R13\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
+step replacement_first_last_verse eval "grep -o '\"R14\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
+
 
 # ---- row 103: the private journal is ciphertext at rest and still opens after a restart ----
 SOCK_J=$(sock_now); [ -n "$SOCK_J" ] && adb forward tcp:9227 localabstract:$SOCK_J >/dev/null 2>&1
