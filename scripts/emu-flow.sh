@@ -368,6 +368,9 @@ if [ "${EMU_SWEEP:-1}" = 1 ]; then
     # each screen must also put its own text on screen, not just any text: every view carries a
     # phrase only that view shows, so a screen that silently renders the wrong one fails here.
     step sweep_screens_show_their_own_content eval "grep -q ' 0 missing expected text' artifacts/sweep.log"
+    # and the phrases the ledger rows themselves need: each feature phrase is asserted on the
+    # screen that feature lives on, so the row's proof is a line in this log.
+    step sweep_rows_show_their_own_text eval "grep -q ' 0 row phrases missing' artifacts/sweep.log"
   else
     step sweep_every_screen_renders eval "echo 'no devtools socket' > artifacts/sweep.log; false"
   fi

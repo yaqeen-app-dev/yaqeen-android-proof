@@ -59,7 +59,8 @@ await send('Page.enable');
 const results = [];
 for (const spec of specs) {
   const raw = typeof spec === 'string' ? { name: spec } : spec;
-  const { expect: want, ...view } = raw;
+  const { expect: want, also, ...view } = raw;
+  const alsoWant = Array.isArray(also) ? also : [];
   const label = `${view.name}${view.surah ? `-${view.surah}` : ''}`.replace(/[^a-zA-Z0-9-]/g, '');
   const go = await evaluate(`window.__yaqeenGo(${JSON.stringify(view)}), true`);
   await sleep(900);
@@ -81,10 +82,12 @@ for (const spec of specs) {
     shot,
     expect: want || null,
     expectOk: want ? String(info.value?.text || '').includes(want) : null,
+    also: alsoWant,
+    alsoMiss: alsoWant.filter((p) => !String(info.value?.text || '').includes(p)),
     error: go.error || null,
   };
   results.push(row);
-  process.stdout.write(`VIEW ${label} len=${row.len} interactive=${row.interactive} unlabeled=${row.unlabeled} shot=${shot} expect=${want ? (row.expectOk ? 'ok' : 'MISS') : '-'}\n`);
+  process.stdout.write(`VIEW ${label} len=${row.len} interactive=${row.interactive} unlabeled=${row.unlabeled} shot=${shot} expect=${want ? (row.expectOk ? 'ok' : 'MISS') : '-'} also=${alsoWant.length ? `${alsoWant.length - row.alsoMiss.length}/${alsoWant.length}` : '-'}\n`);
 }
 fs.writeFileSync(`${outDir}/sweep.json`, JSON.stringify(results, null, 1));
 const unlabeled = results.reduce((n, r) => n + r.unlabeled, 0);
@@ -93,5 +96,8 @@ const bad = results.filter((r) => !r.len || r.len < 40);
 const miss = results.filter((r) => r.expect && !r.expectOk);
 console.log(`SWEEP ${results.length} views, ${bad.length} with no text${bad.length ? `: ${bad.map((b) => b.view).join(', ')}` : ''}`);
 console.log(`CONTENT ${results.filter((r) => r.expect).length} views checked against their own text, ${miss.length} missing expected text${miss.length ? `: ${miss.map((b) => b.view).join(', ')}` : ''}`);
+const rowPhrases = results.reduce((n, r) => n + r.also.length, 0);
+const rowMiss = results.flatMap((r) => r.alsoMiss.map((p) => `${r.view}:${p}`));
+console.log(`ROWS ${rowPhrases} feature phrases asserted on their own screen, ${rowMiss.length} row phrases missing${rowMiss.length ? `: ${rowMiss.join(', ')}` : ''}`);
 ws.close();
-process.exit(bad.length || miss.length ? 1 : 0);
+process.exit(bad.length || miss.length || rowMiss.length ? 1 : 0);
