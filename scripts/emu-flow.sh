@@ -343,6 +343,14 @@ reschedule() {
   if scroll_tap 'إعادة جدولة التنبيهات'; then echo "tap reschedule: ok" >> artifacts/reschedule-debug.txt; sleep 8; return 0; else echo "tap reschedule: not found (rc=$?)" >> artifacts/reschedule-debug.txt; fi
   if scroll_tap 'تمكين الإشعارات'; then echo "tap enable: ok" >> artifacts/reschedule-debug.txt; sleep 8; return 0; else echo "tap enable: not found (rc=$?)" >> artifacts/reschedule-debug.txt; fi
   node scripts/cdp-eval.mjs 9223 "JSON.stringify({view: (document.body.innerText||'').slice(0,1200)})" >> artifacts/reschedule-debug.txt 2>&1
+  # Run 47801160261 showed the prayer screen rendered with no reschedule button anywhere in the
+  # hierarchy after eight blind swipes. The button sits below the fold and this WebView only lays out
+  # what is on screen, so ask the page to scroll it into view, then tap it for real.
+  for _lbl in 'إعادة جدولة التنبيهات' 'تمكين الإشعارات'; do
+    node scripts/cdp-eval.mjs 9223 "(()=>{const t='$_lbl';const el=[...document.querySelectorAll('button,a,div')].filter(e=>e.children.length<3&&e.textContent.trim().includes(t)).pop();if(!el)return 'notfound';el.scrollIntoView({block:'center'});return 'ok'})()" >> artifacts/reschedule-debug.txt 2>&1
+    sleep 2
+    if tap_text "$_lbl"; then echo "tap $_lbl: ok after scrollIntoView" >> artifacts/reschedule-debug.txt; sleep 8; return 0; fi
+  done
   dump
   { echo "== reschedule: neither button found on the prayer screen"; grep -o 'text="[^"]*"' artifacts/w.xml | head -40; } >> artifacts/flow-fails.txt 2>/dev/null
   return 1
