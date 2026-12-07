@@ -22,7 +22,11 @@ for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>
         a,b,c,d=map(int,m.groups()[2:])
         if d-b<20 or (b+d)//2>2380: continue
         area=(c-a)*(d-b)
-        if best is None or area<best[0]: best=(area,(a+c)//2,(b+d)//2)
+        if best is None or area<best[0]: best=(area,(a+c)//2,(b+d)//2,m.group(1) or m.group(2))
+# Every tap is recorded with the node it actually hit: when a tap lands on the wrong screen, this is
+# the only record of what it found, and without it a mis-navigation has no cause at all.
+open('artifacts/tap-debug.txt','a',encoding='utf-8').write(
+    'wanted=%r hit=%r bounds=%s\n' % (t, best[3] if best else None, best[:3] if best else None))
 if best: print(best[1],best[2])
 PY
   XY=$(cat artifacts/xy.txt)
