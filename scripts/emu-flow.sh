@@ -148,6 +148,8 @@ step no_js_errors sh -c "[ \$(cat artifacts/js-errors.txt) = 0 ]"
 # ---- feature flows (Dec 4): tap through the real UI by visible text ----
 adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null 2>&1  # monkey run may have changed language/state
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
+# Android 13+ does not give a new install exact alarms: without them the adhan alarms register with a one-hour window (run 47716227888, dumpsys window=+1h) and cannot fire on time. A person grants this under Alarms & reminders; do the same here, so the fire test measures the alarm and not the missing permission.
+adb shell appops set $PKG SCHEDULE_EXACT_ALARM allow >/dev/null 2>&1
 adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 12
 for _i in 1 2 3 4 5 6; do has_text 'الرئيسية' && break; tap_text 'تخطي' >/dev/null 2>&1 || adb shell input swipe 500 1500 500 600; sleep 4; done
 cp artifacts/w.xml artifacts/flow-after-skip.xml
