@@ -537,7 +537,7 @@ step word_highlight_moves_during_playback sh -c "node scripts/cdp-eval.mjs 9236 
 # ---- the version the user sees: it must be the version the package was built with ----
 # One number from one place (package.json). set-version.mjs writes gradle from it; this proves the
 # third place, the label in Settings, so the two can never drift apart again.
-step settings_shows_app_version eval "more_then 'حجم الخط والإعدادات' && sh scripts/version-check.sh"
+step settings_shows_app_version eval "more_then 'حجم الخط والإعدادات'; sh scripts/version-check.sh"
 
 # ---- row 241: the first-run setup, on a device that has never opened the app ----
 # This runs last on purpose: it wipes the app's data, so nothing after it may need the session.
