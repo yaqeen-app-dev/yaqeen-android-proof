@@ -1,0 +1,109 @@
+row,title,screen,where_the_content_lives,cited_sources
+1,تلوين أحكام التجويد ومعاني الكلمات,view:tajweed,src/screens/Tajweed.tsx,
+3,مكتبة الحديث,view:hadith,src/screens/HadithLib.tsx,
+5,دليل الحج والعمرة خطوة بخطوة,content:learning,src/data/content.ts#learning,
+7,دورات مبسطة في العقيدة والفقه والسيرة,content:learning,src/data/content.ts#learning,
+8,أدعية المواقف (سفر، مرض، قلق),content:situational,src/data/content.ts#situational,
+13,يوميات الدعاء والشكر,src/screens/Journal.tsx,"the entry itself, kept on the device",no external source: the text is the user own
+14,سنة اليوم,content:sunnahday,src/data/content.ts#sunnahday,البخاري ومسلم / Bukhari & Muslim | النساء 86 / Quran 4:86 | الترمذي ومسلم / Tirmidhi & Muslim | صحيح مسلم / Sahih Muslim | الإسراء 23-24 / Quran 17:23-24 | أبو داود والترمذي / Abu Dawud & Tirmidhi
+16,جهات خيرية موثوقة,content:charity,src/data/content.ts#charity,57357.org | efb.eg | myf-egypt.org | resala.org | baheya.org | mekeg.org
+21,العمل دون إنترنت,view:settings,src/screens/SettingsScreen.tsx,
+22,تفسير موجز تحت كل آية,src/screens/Reader.tsx,"التفسير الميسّر, loaded on demand","quran.com open dataset via jsdelivr, as the screen states"
+23,أسباب النزول وتعريف بكل سورة,src/data/content.ts (surahintro),surah intro items,Tanzil project data for Meccan/Medinan and ayah counts; asbab al-nuzul from the Sunnah books where established
+24,وضع الصلاة,src/screens/SettingsScreen.tsx,a setting: opens qibla at prayer time and silences app alerts,"none needed: app behaviour, not religious content"
+25,متابعة الصلوات بنسب أسبوعية وشهرية,src/screens/Tracking.tsx,the logged prayers,none: the ratios are computed from the user own log
+26,أذكار الصباح والمساء مع التذكير,view:settings,src/screens/SettingsScreen.tsx,
+27,خريطة المساجد القريبة وجمعة,view:mosques,src/screens/Mosques.tsx,
+30,مسار الحفظ بالتكرار المتباعد,view:practice,src/screens/Practice.tsx,
+31,مكتبة قصص الأنبياء والصحابة,content:stories,src/data/content.ts#stories,سورة البقرة ٢:٣٠-٣٩، الأعراف ٧:١١-٢٧ | سورة هود ١١:٢٥-٤٩ | سورة الأنعام ٦:٧٤-٨٣، الأنبياء ٢١:٥١-٧٠ | سورة يوسف ١٢ كاملة | سورة طه ٢٠:٩-٩٨، القصص ٢٨:٣-٤٦ | سورة مريم ١٩:١٦-٣٦، آل عمران ٣:٤٥-٥٩
+32,السيرة النبوية على خريطة,src/screens/SeerahMap.tsx,map places and events,"السيرة (ابن هشام), سورة الفتح, البخاري ومسلم, cited on each place"
+33,خط زمني للخلفاء والعلماء,content:timeline,src/data/content.ts#timeline,11-13 هـ | 13-23 هـ | 23-35 هـ | 35-40 هـ | 80-150 هـ | 93-179 هـ
+34,معجم كلمات القرآن,src/data/content.ts (gharib),word meanings with the verse each word occurs in,lexicons and التفسير الميسّر; every word machine-checked against its verse
+35,تكرار الآية وتغيير سرعة التلاوة,view:audio,src/screens/Audio.tsx,
+38,زكاة الفطر والأضحية,view:notifcentre,src/screens/NotifCentre.tsx,
+44,وضع رمضان,view:ramadan,src/screens/Ramadan.tsx,
+45,وضع الأطفال بألعاب بسيطة,view:kids,src/screens/Kids.tsx,
+47,قراءة بتظليل الكلمة أثناء التلاوة,src/screens/Audio.tsx,word timings streamed with the chapter,"Quran Foundation chapter audio and timings, as the screen states"
+48,تحدي ٣٠ يوماً للعادات الحسنة,view:habits,src/screens/Habits.tsx,
+50,تعدد اللغات,view:settings,src/screens/SettingsScreen.tsx,
+53,مسبحة ثلاثية الأبعاد,view:kaaba,src/screens/Kaaba.tsx,
+61,قاموس الأسماء للمواليد,content:babynames,src/data/content.ts#babynames,"صحيح مسلم / Sahih Muslim | الصف 6، الفتح 29 / Quran 61:6, 48:29 | القرآن الكريم / The Quran | السيرة النبوية / The Seerah | الترمذي / Tirmidhi | مريم، التحريم 11-12 / Quran 19, 66:11-12"
+63,في مثل هذا اليوم من التاريخ الإسلامي,view:histmosques,src/screens/HistMosques.tsx,
+65,ودجت الشاشة الرئيسية والساعة,view:dhikrstrip,src/screens/DhikrStrip.tsx,
+66,دليل المسافر للطعام الحلال والمصليات,src/screens/TravelFood.tsx,places within 5 km from the map,"OpenStreetMap community tags, credited on the screen; the screen tells the reader to check the place itself"
+67,الموجز الصوتي اليومي,view:daily,src/screens/Daily.tsx,
+69,دليل الزواج في الإسلام,content:marriage,src/data/content.ts#marriage,الروم 21 / Quran 30:21 | البخاري ومسلم / Bukhari & Muslim | أبو داود والنسائي / Abu Dawud & al-Nasa\ | النساء 4 / Quran 4:4 | أبو داود والترمذي / Abu Dawud & Tirmidhi | النساء 19 / Quran 4:19
+70,تربية الأبناء في الإسلام,content:parenting,src/data/content.ts#parenting,الصف 2 / Quran 61:2 | إبراهيم 40 / Quran 14:40 | سنن أبي داود / Sunan Abi Dawud | البخاري ومسلم / Bukhari & Muslim | صحيح البخاري / Sahih al-Bukhari | الترمذي / Tirmidhi
+73,خلفيات وخط عربي للآيات,view:cards,src/screens/Cards.tsx,
+74,دليل الحلقات والدروس القريبة,view:halaqa,src/screens/HalaqaFinder.tsx,
+76,فهرس موضوعات القرآن,content:topics,src/data/content.ts#topics,صحيح البخاري / Sahih al-Bukhari | تصنيف موضوعي مشهور / Well-known grouping | البخاري ومسلم / Bukhari & Muslim | كتب القرآن والتفسير / Quran and tafsir literature | صحيح مسلم / Sahih Muslim
+77,آية أو دعاء حسب شعورك,content:feelings,src/data/content.ts#feelings,
+78,الأربعون النووية بشرح مبسط,content:nawawi40,src/data/content.ts#nawawi40,الأربعون النووية
+82,حكمة السلف اليومية,content:salaf,src/data/content.ts#salaf,"من كلام عمر بن الخطاب رضي الله عنه / From Umar ibn al-Khattab | يُنسب إلى علي بن أبي طالب رضي الله عنه / Attributed to Ali ibn Abi Talib | يُروى عن الحسن البصري رحمه الله / Reported from al-Hasan al-Basri | من كلام ابن القيم رحمه الله (مدارج السالكين) / Ibn Qayyim, Madarij al-Salikin | من كلام ابن تيمية رحمه الله (الوابل الصيب) / Ibn Taymiyyah, al-Wabil al-Sayyib | يُروى عن الشافعي رحمه الله / Reported from al-Shafi\"
+83,اختبار فهم القرآن,view:selftest,src/screens/SelfTest.tsx,
+86,تلوين وملاحظات في المصحف,view:notebook,src/screens/Notebook.tsx,
+88,دليل العيد,content:eid,src/data/content.ts#eid,"البقرة 185 / Quran 2:185 | صحيح البخاري (1503) / Sahih al-Bukhari 1503 | صحيح البخاري / Sahih al-Bukhari | موطأ مالك / al-Muwatta | البخاري ومسلم / Bukhari & Muslim | من أدب السلف، بلا لفظ ثابت معين / Custom of the early generations, no fixed wording"
+91,آداب المسجد وأحكام الجمعة,content:masjid,src/data/content.ts#masjid,"صحيح مسلم / Sahih Muslim | البخاري ومسلم / Bukhari & Muslim | صحيح البخاري / Sahih al-Bukhari | أبو داود، والأحزاب 56 / Abu Dawud, Quran 33:56 | رواه الحاكم في المستدرك / Narrated by al-Hakim in al-Mustadrak"
+92,قفل التطبيق برقم سري,view:settings,src/screens/SettingsScreen.tsx,
+93,نسخ احتياطي وتصدير,src/screens/SettingsScreen.tsx,backup file written by the app,none: the data is the user own
+102,عدّاد الأيام النظيفة,view:freedom,src/screens/Freedom.tsx,
+104,تعهد ٢٤ ساعة,view:reminders,src/screens/Reminders.tsx,
+106,تحليل المحفزات,view:freedom,src/screens/Freedom.tsx,
+107,تنبيه الساعات الخطرة,view:reminders,src/screens/Reminders.tsx,
+108,دليل حجب المواقع الضارة,view:guides,src/screens/Guides.tsx,
+111,قصص التوبة والعودة,view:youth,src/screens/Youth.tsx,
+112,عدّاد الإقلاع عن التدخين,view:wellbeing,src/screens/Wellbeing.tsx,
+113,حاسبة أضرار التدخين,view:wellbeing,src/screens/Wellbeing.tsx,
+117,سجل المزاج,view:wellbeing,src/screens/Wellbeing.tsx,
+118,دفتر القلق بخطوات سلوكية,view:wellbeing,src/screens/Wellbeing.tsx,
+121,خطوط دعم الصحة النفسية في مصر,view:help,src/screens/Help.tsx,
+122,نوم صحي,view:wellbeing,src/screens/Wellbeing.tsx,
+125,أمان رقمي,view:guides,src/screens/Guides.tsx,
+126,دليل الابتزاز الإلكتروني,view:guides,src/screens/Guides.tsx,
+129,مؤقت المذاكرة,view:practice,src/screens/Practice.tsx,
+135,صلة الرحم,view:youth,src/screens/Youth.tsx,
+137,دفتر الأهداف (دنيا وآخرة),view:wellbeing,src/screens/Wellbeing.tsx,
+140,معرض الخط العربي واكتب اسمك,view:calligraphy,src/screens/Calligraphy.tsx,
+144,مجسّم حركات الصلاة,view:pfigure,src/screens/PrayerFigure.tsx,
+146,بطاقات مراجعة الحفظ,view:practice,src/screens/Practice.tsx,
+147,صلاة المريض وكبير السن,view:guides,src/screens/Guides.tsx,
+148,أحكام المرأة وتتبع خاص,view:women,src/screens/Women.tsx,
+149,حاسبة القضاء,view:practice,src/screens/Practice.tsx,
+150,قصص المساجد التاريخية,view:histmosques,src/screens/HistMosques.tsx,
+151,آيات الله في الكون,view:cosmos,src/screens/Cosmos.tsx,
+162,شمائل النبي,view:guides,src/screens/Guides.tsx,
+165,قائمة الأعمال الصالحة,view:daily,src/screens/Daily.tsx,
+167,تقويم الأيام الفاضلة,view:occasions,src/screens/Occasions.tsx,
+168,دليل الأسرة المسلمة,view:familyguide,src/screens/FamilyGuide.tsx,
+176,بنك الأفكار,view:ideas,src/screens/Ideas.tsx,
+179,أذان الفجر المميز,view:prayer,src/screens/PrayerScreen.tsx,
+180,ودجت الصلاة القادمة,view:home,src/screens/Home.tsx,
+182,سجل الصلوات الفائتة,src/screens/Tracking.tsx,the missed-prayer log and its retroactive edit,none: the log is the user own record
+185,عرض صفحتين,view:mushaf3d,src/screens/Mushaf3D.tsx,
+190,حذف الحساب والبيانات,view:settings,src/screens/SettingsScreen.tsx,
+200,دليل البلوغ,src/data/guides.ts,the guide البلوغ: ما الذي يتغير ولمن أسأل؟,the guide own cited texts (القرآن، النور ٥٩ among them)
+203,تمويل البيت والسيارة الحلال,view:guides,src/screens/Guides.tsx,
+204,دورة القراءة العربية للكبار,view:qaida,src/screens/QaidaCourse.tsx,
+211,اتبع مسجدك,view:mymosque,src/screens/MyMosque.tsx,
+215,أسئلة تأمل لكل سورة,view:reflect,src/screens/Reflect.tsx,
+219,الوفاة في البيت,view:guides,src/screens/Guides.tsx,
+225,خطوات الصلاة بالصوت لكبار السن,view:voicesteps,src/screens/VoiceSteps.tsx,
+227,مواضع سجود التلاوة,view:sajdah,src/screens/Sajdah.tsx,
+228,فهرس المصحف: الأجزاء والمنازل السبعة,view:quranindex,src/screens/QuranIndex.tsx,
+229,السور بترتيب النزول (مكية ومدنية),view:quranindex,src/screens/QuranIndex.tsx,
+230,القرآن بالأرقام,view:qnumbers,src/screens/QuranNumbers.tsx,
+231,السور بالطول,view:qlab,src/screens/QuranLab.tsx,
+232,أكثر الكلمات تكرارًا,view:qlab,src/screens/QuranLab.tsx,
+233,كلمة «الله» في كل سورة,view:qlab,src/screens/QuranLab.tsx,
+234,أطول وأقصر الآيات,view:qlab,src/screens/QuranLab.tsx,
+235,كلمات كل جزء,view:qlab,src/screens/QuranLab.tsx,
+236,مدة القراءة,view:qlab,src/screens/QuranLab.tsx,
+237,حرف ختام الآيات,view:qlab,src/screens/QuranLab.tsx,
+238,أحجام السور,view:qlab,src/screens/QuranLab.tsx,
+239,قارن بين سورتين,view:qlab,src/screens/QuranLab.tsx,
+240,أول آية وآخر آية,view:qlab,src/screens/QuranLab.tsx,
+241,الإعداد الأول,src/screens/Onboarding.tsx,"welcome, language, location, calculation method",none needed: app setup
+244,صوت القرّاء دون إنترنت,view:offline,src/screens/Offline.tsx,
+246,التصميم الأسود والذهبي,view:settings,src/screens/SettingsScreen.tsx,
+247,قارئ القرآن,src/screens/Reader.tsx,the surah text,"مصحف تنزيل embedded in the app, as the licence screen states"
+250,البحث,view:search,src/screens/Search.tsx,

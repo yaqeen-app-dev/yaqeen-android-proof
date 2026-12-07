@@ -1,0 +1,253 @@
+row,arabic_title,counts_toward,status,delivering_screen,check,note
+1,تلوين أحكام التجويد ومعاني الكلمات,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:tajweed,sweep_rows_show_their_own_text (run 47801160261),phrase: أحكام التجويد
+2,اختبر تلاوتك (تسميع بالتعرف على الصوت),his list,PROVEN ON ANDROID - MIC PATH ONLY,,speech_recogniser_listening,"run 47788420111 on 1.0.5; the session opens, transcription itself needs a real phone"
+3,مكتبة الحديث,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:hadith,sweep_rows_show_their_own_text (run 47801160261),phrase: مكتبة الحديث
+4,حاسبة الزكاة والمواريث,his list,PROVEN ON ANDROID,,see ledger evidence,
+5,دليل الحج والعمرة خطوة بخطوة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:learning,sweep_rows_show_their_own_text (run 47801160261),phrase: دليل الحج والعمرة خطوة بخطوة
+6,أسماء الله الحسنى وسير الصحابة,his list,PROVEN ON ANDROID,namesquiz,sweep_rows_show_their_own_text,
+7,دورات مبسطة في العقيدة والفقه والسيرة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:learning,sweep_rows_show_their_own_text (run 47801160261),phrase: مستويات قصيرة متدرجة
+8,أدعية المواقف (سفر، مرض، قلق),his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:situational,sweep_rows_show_their_own_text (run 47801160261),phrase: أدعية المواقف
+9,قرّاء العالم وتراخيصهم,his list,PROVEN ON ANDROID,,see ledger evidence,
+10,صور القرّاء بتراخيص مفتوحة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:reciters,sweep_rows_show_their_own_text (run 47816248599),phrase: قرّاء العالم
+11,تلاوات المجتمع (رفع وفحص ومراجعة),his list,PROVEN ON ANDROID,crecite,sweep_rows_show_their_own_text,
+12,تشغيل القرآن مع مؤقت النوم,his list,PROVEN ON ANDROID,,see ledger evidence,
+13,يوميات الدعاء والشكر,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:journal,sweep_rows_show_their_own_text (run 47827290969),phrase: سجّل دعاءك وما تمتن له
+14,سنة اليوم,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:sunnahday,sweep_rows_show_their_own_text (run 47801160261),phrase: سنة اليوم
+15,حكايات صوتية للصغار,his list,PROVEN ON ANDROID,kids-stories,sweep_rows_show_their_own_text,
+16,جهات خيرية موثوقة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:charity,sweep_rows_show_their_own_text (run 47801160261),phrase: جهات خيرية موثوقة
+17,ختمة جماعية,his list,PROVEN ON ANDROID,group-khatma,sweep_rows_show_their_own_text,
+18,البحث الصوتي عن الآيات,his list,PROVEN ON ANDROID - MIC PATH ONLY,,speech_recogniser_listening,"run 47788420111 on 1.0.5; the session opens, transcription itself needs a real phone"
+19,التقويم الهجري والأيام البيض,his list,PROVEN ON ANDROID,hijri,sweep_rows_show_their_own_text,
+20,جدار الأدعية المجهول (آمين),his list,PROVEN ON ANDROID,dua-wall,sweep_rows_show_their_own_text,
+21,العمل دون إنترنت,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:settings,sweep_rows_show_their_own_text (run 47801160261),phrase: دون إنترنت
+22,تفسير موجز تحت كل آية,his list,PROVEN ON ANDROID,view:reader,tafsir_opens_under_the_ayah (run 47827290969),presses the tafsir control on the first ayah and reads the tafsir block itself
+23,أسباب النزول وتعريف بكل سورة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:surahintro,sweep_rows_show_their_own_text (run 47827290969),phrase: تعريف بكل سورة + أسباب النزول
+24,وضع الصلاة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:settings,sweep_rows_show_their_own_text (run 47827290969),phrase: وضع الصلاة
+25,متابعة الصلوات بنسب أسبوعية وشهرية,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:tracking,sweep_rows_show_their_own_text (run 47827290969),phrase: التزام هذا الشهر
+26,أذكار الصباح والمساء مع التذكير,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:settings,sweep_rows_show_their_own_text (run 47801160261),phrase: أذكار الصباح والمساء
+27,خريطة المساجد القريبة وجمعة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:mosques,sweep_rows_show_their_own_text (run 47801160261),phrase: المساجد القريبة
+28,وضع القراءة الليلية,his list,PROVEN ON ANDROID,,see ledger evidence,
+29,مشاركة آية كصورة مصمّمة,his list,PROVEN ON ANDROID,cards,sweep_rows_show_their_own_text,
+30,مسار الحفظ بالتكرار المتباعد,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:practice,sweep_rows_show_their_own_text (run 47801160261),phrase: بالتكرار المتباعد
+31,مكتبة قصص الأنبياء والصحابة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:stories,sweep_rows_show_their_own_text (run 47801160261),phrase: قصص الأنبياء
+32,السيرة النبوية على خريطة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:seerahmap,sweep_rows_show_their_own_text (run 47827290969),phrase: المولد والبعثة
+33,خط زمني للخلفاء والعلماء,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:timeline,sweep_rows_show_their_own_text (run 47801160261),phrase: الخلفاء والأعلام عبر الزمن
+34,معجم كلمات القرآن,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:gharib,sweep_rows_show_their_own_text (run 47827290969),phrase: معجم كلمات القرآن + الفائزون الناجون
+35,تكرار الآية وتغيير سرعة التلاوة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:audio,sweep_rows_show_their_own_text (run 47801160261),phrase: تكرار الآية
+36,مؤقت الخشوع,his list,PROVEN ON ANDROID,,see ledger evidence,
+37,مكتبة محاضرات العلماء الموثوقين,his list,PROVEN ON ANDROID,lectures,sweep_rows_show_their_own_text,
+38,زكاة الفطر والأضحية,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:notifcentre,sweep_rows_show_their_own_text (run 47801160261),phrase: زكاة الفطر
+39,تذكير الضحى والوتر وقيام الليل,his list,PROVEN ON ANDROID,,see ledger evidence,
+40,مشروع صدقة جارية,his list,PROVEN ON ANDROID,sadaqah,sweep_rows_show_their_own_text,
+41,بطاقات الأحكام اليومية,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:rulings,sweep_rows_show_their_own_text (run 47816248599),phrase: بطاقات تعليمية
+42,أسئلة فقه موثقة مع الإحالة لدار الإفتاء,his list,PROVEN ON ANDROID,ask,sweep_rows_show_their_own_text,
+43,تذكير ليلة الجمعة بالكهف والصلاة على النبي,his list,PROVEN ON ANDROID,,see ledger evidence,
+44,وضع رمضان,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:ramadan,sweep_rows_show_their_own_text (run 47801160261),phrase: وضع رمضان
+45,وضع الأطفال بألعاب بسيطة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:kids,sweep_rows_show_their_own_text (run 47801160261),phrase: ركن الصغار
+46,التجويد عملياً بالصوت,his list,PROVEN ON ANDROID,tajweed,sweep_rows_show_their_own_text,
+47,قراءة بتظليل الكلمة أثناء التلاوة,his list,PROVEN ON ANDROID,view:audio,word_highlight_moves_during_playback (run 47827290969),"presses the highlight control and reads the painted word twice, 4s apart; it must move"
+48,تحدي ٣٠ يوماً للعادات الحسنة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:habits,sweep_rows_show_their_own_text (run 47801160261),phrase: ٣٠ يوماً
+49,المصحف بخطوط وأحجام مختلفة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:settings,sweep_rows_show_their_own_text (run 47816248599),phrase: خط المصحف
+50,تعدد اللغات,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:settings,sweep_rows_show_their_own_text (run 47801160261),phrase: الإنجليزية الفرنسية التركية الأردية الإندونيسية
+51,المصحف ثلاثي الأبعاد,his list,PROVEN ON ANDROID,mushaf3d,sweep_rows_show_their_own_text,
+52,الكعبة ثلاثية الأبعاد وعدّاد الطواف,his list,PROVEN ON ANDROID,kaaba,sweep_rows_show_their_own_text,
+53,مسبحة ثلاثية الأبعاد,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:kaaba,sweep_rows_show_their_own_text (run 47801160261),phrase: ثلاثية الأبعاد
+54,جولات افتراضية في المساجد,his list,PROVEN ON ANDROID,tours,sweep_rows_show_their_own_text,
+55,بوصلة القبلة بالكاميرا,his list,PROVEN ON ANDROID,,qibla_camera_shows_live_video,
+56,شجرة الالتزام اليومي,his list,PROVEN ON ANDROID,garden,sweep_rows_show_their_own_text,
+57,حساب الأسرة,his list,PROVEN ON ANDROID,family,sweep_rows_show_their_own_text,
+58,اسأل يقين (مساعد بمصادر موثوقة),his list,PROVEN ON ANDROID,ask,sweep_rows_show_their_own_text,
+59,ماسح الحلال بالباركود,his list,PROVEN ON ANDROID,,halal_scanner_opens_live_camera,
+60,فاحص الأسهم الشرعي مع الزكاة,his list,PROVEN ON ANDROID,stocks,sweep_rows_show_their_own_text,
+61,قاموس الأسماء للمواليد,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:babynames,sweep_rows_show_their_own_text (run 47801160261),phrase: قاموس أسماء المواليد
+62,تعلّم العربية من القرآن,his list,PROVEN ON ANDROID,qaida,sweep_rows_show_their_own_text,
+63,في مثل هذا اليوم من التاريخ الإسلامي,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:histmosques,sweep_rows_show_their_own_text (run 47801160261),phrase: الإسلامي
+64,دفتر الديون والوصية,his list,PROVEN ON ANDROID,debts,sweep_rows_show_their_own_text,
+65,ودجت الشاشة الرئيسية والساعة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:dhikrstrip,sweep_rows_show_their_own_text (run 47801160261),phrase: الرئيسية
+66,دليل المسافر للطعام الحلال والمصليات,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:travel-food,sweep_rows_show_their_own_text (run 47827290969),phrase: طعام حلال قريب منك
+67,الموجز الصوتي اليومي,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:daily,sweep_rows_show_their_own_text (run 47801160261),phrase: الموجز الصوتي
+68,دليل المسلم الجديد,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:newmuslim,sweep_rows_show_their_own_text (run 47816248599),phrase: بداية الطريق
+69,دليل الزواج في الإسلام,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:marriage,sweep_rows_show_their_own_text (run 47801160261),phrase: الزواج في الإسلام
+70,تربية الأبناء في الإسلام,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:parenting,sweep_rows_show_their_own_text (run 47801160261),phrase: تربية الأبناء
+71,ركن الطمأنينة,his list,PROVEN ON ANDROID,peace,sweep_rows_show_their_own_text,
+72,نمط الحياة النبوي,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:lifestyle,sweep_rows_show_their_own_text (run 47816248599),phrase: الهدی النبوي
+73,خلفيات وخط عربي للآيات,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:cards,sweep_rows_show_their_own_text (run 47801160261),phrase: خلفية الهاتف
+74,دليل الحلقات والدروس القريبة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:halaqa,sweep_rows_show_their_own_text (run 47801160261),phrase: ابحث عن حلقة علم
+75,وضع ضعاف البصر وكبار السن,his list,PROVEN ON ANDROID,,see ledger evidence,
+76,فهرس موضوعات القرآن,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:topics,sweep_rows_show_their_own_text (run 47801160261),phrase: فهرس موضوعات القرآن
+77,آية أو دعاء حسب شعورك,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:feelings,sweep_rows_show_their_own_text (run 47801160261),phrase: حسب شعورك
+78,الأربعون النووية بشرح مبسط,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:nawawi40,sweep_rows_show_their_own_text (run 47801160261),phrase: الأربعون النووية
+79,مسار طالب العلم,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+80,آداب اليوم الإسلامية,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+81,دفتر الدروس المرتبط بالآيات,his list,PROVEN ON ANDROID,notebook,sweep_rows_show_their_own_text,
+82,حكمة السلف اليومية,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:salaf,sweep_rows_show_their_own_text (run 47801160261),phrase: حكمة السلف اليومية
+83,اختبار فهم القرآن,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:selftest,sweep_rows_show_their_own_text (run 47801160261),phrase: اختبر نفسك
+84,تنبيه قبل خروج وقت الصلاة,his list,PROVEN ON ANDROID,,see ledger evidence,
+85,قوائم استماع بقارئك المفضل,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:audio,sweep_rows_show_their_own_text (run 47816248599),phrase: الاستماع والتحميل
+86,تلوين وملاحظات في المصحف,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:notebook,sweep_rows_show_their_own_text (run 47801160261),phrase: وملاحظات
+87,ورد الصفحات اليومي,his list,PROVEN ON ANDROID,khatma,sweep_rows_show_their_own_text,
+88,دليل العيد,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:eid,sweep_rows_show_their_own_text (run 47801160261),phrase: دليل العيد
+89,دليل العقيقة والمولود,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:newborn,sweep_rows_show_their_own_text (run 47816248599),phrase: العقيقة
+90,متابعة قيام العشر الأواخر وليلة القدر,his list,PROVEN ON ANDROID,occasions,sweep_rows_show_their_own_text,
+91,آداب المسجد وأحكام الجمعة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:masjid,sweep_rows_show_their_own_text (run 47801160261),phrase: آداب المسجد
+92,قفل التطبيق برقم سري,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:settings,sweep_rows_show_their_own_text (run 47801160261),phrase: قفل التطبيق
+93,نسخ احتياطي وتصدير,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:settings,sweep_rows_show_their_own_text (run 47827290969),phrase: نسخة احتياطية
+94,مزامنة بين الأجهزة,his list,PROVEN ON ANDROID,,see ledger evidence,
+95,قصص نوم للصغار من السيرة,his list,PROVEN ON ANDROID,kids-stories,sweep_rows_show_their_own_text,
+96,تذكير الوالدين بتعليم الصلاة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:reminders,sweep_rows_show_their_own_text (run 47816248599),phrase: تعليم الصلاة للأولاد
+97,ثيم أسود موفّر للبطارية وثيم فاتح,his list,PROVEN ON ANDROID,settings,sweep_rows_show_their_own_text,
+98,برنامج ٢١ يوماً,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:youth,sweep_rows_show_their_own_text (run 47816248599),phrase: برنامج 21 يوماً
+99,وضع الطوارئ عند الرغبة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:freedom,sweep_rows_show_their_own_text (run 47816248599),phrase: وضع الإلحاح
+100,لعبة كسر الموجة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:freedom,sweep_rows_show_their_own_text (run 47816248599),phrase: كاسر الموجة
+101,مرآة الذات,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:freedom,sweep_rows_show_their_own_text (run 47816248599),phrase: مرآة النفس
+102,عدّاد الأيام النظيفة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:freedom,sweep_rows_show_their_own_text (run 47801160261),phrase: الأيام النظيفة
+103,يوميات خاصة مشفّرة,his list,PROVEN ON ANDROID,,see ledger evidence,
+104,تعهد ٢٤ ساعة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:reminders,sweep_rows_show_their_own_text (run 47801160261),phrase: التعهد
+105,بعد الانتكاس: العودة دون لوم,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:freedom,sweep_rows_show_their_own_text (run 47816248599),phrase: بعد التعثر
+106,تحليل المحفزات,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:freedom,sweep_rows_show_their_own_text (run 47801160261),phrase: المحفزات
+107,تنبيه الساعات الخطرة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:reminders,sweep_rows_show_their_own_text (run 47801160261),phrase: وقت ضعف
+108,دليل حجب المواقع الضارة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:guides,sweep_rows_show_their_own_text (run 47801160261),phrase: حجب المواقع الضارة
+109,دقيقة علمية يومية,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+110,بدائل صحية لوقت الفراغ,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:freedom,sweep_rows_show_their_own_text (run 47816248599),phrase: بدائل نافعة
+111,قصص التوبة والعودة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:youth,sweep_rows_show_their_own_text (run 47801160261),phrase: التوبة والعودة
+112,عدّاد الإقلاع عن التدخين,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:wellbeing,sweep_rows_show_their_own_text (run 47801160261),phrase: الإقلاع عن التدخين
+113,حاسبة أضرار التدخين,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:wellbeing,sweep_rows_show_their_own_text (run 47801160261),phrase: الإقلاع عن التدخين
+114,دليل التعافي من المخدرات والترامادول,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+115,حرية من الهاتف والسهر,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+116,تدريب على الرفض,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+117,سجل المزاج,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:wellbeing,sweep_rows_show_their_own_text (run 47801160261),phrase: مزاجي
+118,دفتر القلق بخطوات سلوكية,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:wellbeing,sweep_rows_show_their_own_text (run 47801160261),phrase: دفتر القلق
+119,تمارين التنفس مع الأذكار,his list,PROVEN ON ANDROID,breathing,sweep_rows_show_their_own_text,
+120,دليل القلق والاكتئاب للشباب,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+121,خطوط دعم الصحة النفسية في مصر,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:help,sweep_rows_show_their_own_text (run 47801160261),phrase: الصحة النفسية
+122,نوم صحي,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:wellbeing,sweep_rows_show_their_own_text (run 47801160261),phrase: النوم
+123,مواجهة التنمر,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+124,إدارة الغضب,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+125,أمان رقمي,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:guides,sweep_rows_show_their_own_text (run 47801160261),phrase: الأمان الرقمي
+126,دليل الابتزاز الإلكتروني,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:guides,sweep_rows_show_their_own_text (run 47801160261),phrase: الابتزاز الإلكتروني
+127,اختيار التخصص والمهنة,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+128,السيرة الذاتية والمقابلة,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+129,مؤقت المذاكرة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:practice,sweep_rows_show_their_own_text (run 47801160261),phrase: مؤقت المذاكرة
+130,تمرين يومي بلا أدوات,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+131,عادات أكل حلال صحي,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+132,ادخار وميزانية بلا ربا,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:budget,sweep_rows_show_their_own_text (run 47816248599),phrase: بلا ربا
+133,العمل الحر الحلال,his list,HOLE,,,original feature not built; closed by approved replacement «أول آية وآخر آية»
+134,بر الوالدين,his list,PROVEN ON ANDROID,youth,sweep_rows_show_their_own_text,
+135,صلة الرحم,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:youth,sweep_rows_show_their_own_text (run 47801160261),phrase: صلة الرحم
+136,مخطط اليوم حول الصلوات,his list,PROVEN ON ANDROID,youth,sweep_rows_show_their_own_text,
+137,دفتر الأهداف (دنيا وآخرة),his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:wellbeing,sweep_rows_show_their_own_text (run 47801160261),phrase: أهدافي وحسناتي
+138,قصص صغار الصحابة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:companions,sweep_rows_show_their_own_text (run 47816248599),phrase: الصحابة
+139,كرة أرضية إسلامية ثلاثية الأبعاد,his list,HOLE,,,original feature not built; closed by approved replacement «القرآن بالأرقام»
+140,معرض الخط العربي واكتب اسمك,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:calligraphy,sweep_rows_show_their_own_text (run 47801160261),phrase: الخط العربي
+141,أناشيد بلا آلات,his list,HOLE,,,original feature not built; closed by approved replacement «قارن بين سورتين»
+142,أحكام السفر (قصر وجمع),his list,PROVEN ON ANDROID,travelruling,sweep_rows_show_their_own_text,
+143,دليل صيام التطوع,his list,PROVEN ON ANDROID,occasions,sweep_rows_show_their_own_text,
+144,مجسّم حركات الصلاة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:pfigure,sweep_rows_show_their_own_text (run 47801160261),phrase: حركات الصلاة
+145,حروف العربية للأطفال من القرآن,his list,PROVEN ON ANDROID,qaida,sweep_rows_show_their_own_text,
+146,بطاقات مراجعة الحفظ,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:practice,sweep_rows_show_their_own_text (run 47801160261),phrase: مراجعة الحفظ
+147,صلاة المريض وكبير السن,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:guides,sweep_rows_show_their_own_text (run 47801160261),phrase: صلاة المريض
+148,أحكام المرأة وتتبع خاص,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:women,sweep_rows_show_their_own_text (run 47801160261),phrase: متابعة الدورة وأحكامها
+149,حاسبة القضاء,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:practice,sweep_rows_show_their_own_text (run 47801160261),phrase: حاسبة القضاء
+150,قصص المساجد التاريخية,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:histmosques,sweep_rows_show_their_own_text (run 47801160261),phrase: مساجد تاريخية
+151,آيات الله في الكون,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:cosmos,sweep_rows_show_their_own_text (run 47801160261),phrase: في الكون
+152,مكتبة كتب إسلامية مفتوحة,his list,HOLE,,,original feature not built; closed by approved replacement «السور بالطول»
+153,قارئ الكتب مع الملاحظات,his list,HOLE,,,original feature not built; closed by approved replacement «أكثر الكلمات تكرارًا»
+154,بودكاست قصير,his list,HOLE,,,original feature not built; closed by approved replacement «كلمة «الله»
+155,صيام المريض والحامل,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+156,تذكير الدواء حول الصلوات,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:reminders,sweep_rows_show_their_own_text (run 47816248599),phrase: دواء
+157,دعاء اليوم بصوت قارئ,his list,HOLE,,,original feature not built; closed by approved replacement «أطول وأقصر الآيات»
+158,عدّاد الاستغفار والصلاة على النبي,his list,PROVEN ON ANDROID,together,sweep_rows_show_their_own_text,
+159,دعم قارئ الشاشة,his list,PROVEN ON ANDROID,,see ledger evidence,
+160,لغة الإشارة للصم,his list,HOLE,,,original feature not built; closed by approved replacement «كلمات كل جزء»
+161,ترجمات القرآن بلغات متعددة,his list,PROVEN ON ANDROID,translations,sweep_rows_show_their_own_text,
+162,شمائل النبي,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:guides,sweep_rows_show_their_own_text (run 47801160261),phrase: شمائل النبي
+163,بطاقات تهنئة المناسبات,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:cards,sweep_rows_show_their_own_text (run 47816248599),phrase: بطاقات المشاركة
+164,فهم الصلاة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:prayermeaning,sweep_rows_show_their_own_text (run 47816248599),phrase: افهم صلاتك
+165,قائمة الأعمال الصالحة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:daily,sweep_rows_show_their_own_text (run 47801160261),phrase: قائمة الأعمال الصالحة
+166,معجم العقيدة والفقه المبسط,his list,HOLE,,,original feature not built; closed by approved replacement «مدة القراءة»
+167,تقويم الأيام الفاضلة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:occasions,sweep_rows_show_their_own_text (run 47801160261),phrase: الأيام الفاضلة
+168,دليل الأسرة المسلمة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:familyguide,sweep_rows_show_their_own_text (run 47801160261),phrase: دليل الأسرة المسلمة
+169,أخلاق الجيرة والعمل,his list,PROVEN ON ANDROID,,see ledger evidence,
+170,الدعوة باللين,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+171,أوقات العالم,his list,PROVEN ON ANDROID,,see ledger evidence,
+172,تقويم المناسبات الإسلامية,his list,PROVEN ON ANDROID,occasions,sweep_rows_show_their_own_text,
+173,الصمت التلقائي قرب المسجد,his list,PROVEN ON ANDROID,,see ledger evidence,
+174,أرشيف الختمات,his list,PROVEN ON ANDROID,,see ledger evidence,
+175,شريط الذكر على القفل,his list,PROVEN ON ANDROID,,see ledger evidence,
+176,بنك الأفكار,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:ideas,sweep_rows_show_their_own_text (run 47801160261),phrase: بنك الأفكار
+177,تعديل الدقائق لكل صلاة,his list,PROVEN ON ANDROID,settings,sweep_rows_show_their_own_text,
+178,وقت الإقامة مع تنبيه,his list,PROVEN ON ANDROID,,see ledger evidence,
+179,أذان الفجر المميز,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:prayer,sweep_rows_show_their_own_text (run 47801160261),phrase: أذان الفجر
+180,ودجت الصلاة القادمة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:home,sweep_rows_show_their_own_text (run 47801160261),phrase: الصلاة القادمة
+181,تنبيه قبل خروج الوقت,his list,PROVEN ON ANDROID,,see ledger evidence,
+182,سجل الصلوات الفائتة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:tracking,sweep_rows_show_their_own_text (run 47827290969),phrase: سجل الفوائت والتعديل بأثر رجعي
+183,المصحف كلمة بكلمة بالصوت,his list,HOLE,,,original feature not built; closed by approved replacement «حرف ختام الآيات»
+184,خطوط قرآنية متعددة,his list,PROVEN ON ANDROID,settings,sweep_rows_show_their_own_text,
+185,عرض صفحتين,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:mushaf3d,sweep_rows_show_their_own_text (run 47801160261),phrase: كتاب مفتوح بورق
+186,تذكير مسائي بالأذكار والصدقة,his list,PROVEN ON ANDROID,,see ledger evidence,
+187,زر التراجع في المسبحة,his list,PROVEN ON ANDROID,,see ledger evidence,
+188,محاضرات وبودكاست دون إنترنت,his list,HOLE,,,original feature not built; closed by approved replacement «أحجام السور»
+189,جدولة الأدعية,his list,PROVEN ON ANDROID,,see ledger evidence,
+190,حذف الحساب والبيانات,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:settings,sweep_rows_show_their_own_text (run 47801160261),phrase: حذف الحساب
+191,تعديل التاريخ الهجري,his list,PROVEN ON ANDROID,hijri,sweep_rows_show_their_own_text,
+192,دليل الجنازة,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+193,التيمم والمسح على الخفين,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+194,دليل الغسل,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+195,الاستخارة,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+196,صلاة الكسوف والاستسقاء والخوف,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+197,الغيبة والشائعات,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+198,آداب الإنترنت,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+199,خلاف الزوجين,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+200,دليل البلوغ,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:guides,sweep_rows_show_their_own_text (run 47827290969),phrase: البلوغ: ما الذي يتغير
+201,الصلاة في الطائرة والقطار,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+202,قائمة الحج والعمرة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:hajj,sweep_rows_show_their_own_text (run 47816248599),phrase: الحج والعمرة
+203,تمويل البيت والسيارة الحلال,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:guides,sweep_rows_show_their_own_text (run 47801160261),phrase: تمويل البيت والسيارة
+204,دورة القراءة العربية للكبار,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qaida,sweep_rows_show_their_own_text (run 47801160261),phrase: دورة القراءة العربية للكبار
+205,حروف نقل صوتي للمبتدئين,his list,HOLE,,,original feature not built; closed by approved replacement «فهرس المصحف: الأجزاء والمنازل السبعة»
+206,مساعد المتشابهات,his list,PROVEN ON ANDROID,,see ledger evidence,
+207,التعرف على التلاوة بالأذن,his list,HOLE,,,original feature not built; closed by approved replacement «السور بترتيب النزول (مكية ومدنية)»
+208,تفسير إنجليزي مفتوح,his list,HOLE,,,original feature not built; closed by approved replacement «مواضع سجود التلاوة»
+209,لماذا تختلف أوقات الصلاة,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+210,مركز التحكم بالتنبيهات,his list,PROVEN ON ANDROID,,see ledger evidence,
+211,اتبع مسجدك,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:mymosque,sweep_rows_show_their_own_text (run 47801160261),phrase: مسجدك
+212,استراحة الحيض في المتابعات,his list,PROVEN ON ANDROID,women,sweep_rows_show_their_own_text,
+213,سجل الصلاة بوسوم,his list,PROVEN ON ANDROID,,see ledger evidence,
+214,اختبار السيرة,his list,PROVEN ON ANDROID,seerahquiz,sweep_rows_show_their_own_text,
+215,أسئلة تأمل لكل سورة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:reflect,sweep_rows_show_their_own_text (run 47801160261),phrase: أسئلة تأمل لكل سورة
+216,ملخص العبادة السنوي الخاص,his list,PROVEN ON ANDROID,yearsummary,sweep_rows_show_their_own_text,
+217,الإبلاغ عن بيانات مسجد,his list,PROVEN ON ANDROID,mosques,sweep_rows_show_their_own_text,
+218,رؤية الهلال في مصر,his list,PROVEN ON ANDROID,hijri,sweep_rows_show_their_own_text,
+219,الوفاة في البيت,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:guides,sweep_rows_show_their_own_text (run 47801160261),phrase: في البيت
+220,الصيام مع السكري,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:guides,sweep_rows_show_their_own_text (run 47816248599),phrase: الصيام للمريض
+221,أخلاق الأعياد مع غير المسلمين,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+222,دعاء يومي لكل فرد,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:familyduas,sweep_rows_show_their_own_text (run 47816248599),phrase: لكل فرد من العائلة
+223,زيارة المريض والمُصاب,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
+224,بطاقات الوضوء والصلاة للأطفال,his list,PROVEN ON ANDROID,kidscards,sweep_rows_show_their_own_text,
+225,خطوات الصلاة بالصوت لكبار السن,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:voicesteps,sweep_rows_show_their_own_text (run 47801160261),phrase: خطوات الصلاة بالصوت
+226,مركز المساعدة دون إنترنت,his list,PROVEN ON ANDROID,,see ledger evidence,
+227,مواضع سجود التلاوة,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:sajdah,sweep_rows_show_their_own_text (run 47801160261),phrase: مواضع سجود التلاوة
+228,فهرس المصحف: الأجزاء والمنازل السبعة,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:quranindex,sweep_rows_show_their_own_text (run 47801160261),phrase: فهرس المصحف
+229,السور بترتيب النزول (مكية ومدنية),approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:quranindex,sweep_rows_show_their_own_text (run 47801160261),phrase: السور بترتيب النزول
+230,القرآن بالأرقام,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qnumbers,sweep_rows_show_their_own_text (run 47801160261),phrase: القرآن بالأرقام
+231,السور بالطول,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qlab,sweep_rows_show_their_own_text (run 47801160261),phrase: السور بالطول
+232,أكثر الكلمات تكرارًا,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qlab,sweep_rows_show_their_own_text (run 47801160261),phrase: أكثر الكلمات تكرارًا
+233,كلمة «الله» في كل سورة,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qlab,sweep_rows_show_their_own_text (run 47801160261),phrase: كلمة «الله»
+234,أطول وأقصر الآيات,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qlab,sweep_rows_show_their_own_text (run 47801160261),phrase: أطول وأقصر الآيات
+235,كلمات كل جزء,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qlab,sweep_rows_show_their_own_text (run 47801160261),phrase: كلمات كل جزء
+236,مدة القراءة,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qlab,sweep_rows_show_their_own_text (run 47801160261),phrase: مدة القراءة
+237,حرف ختام الآيات,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qlab,sweep_rows_show_their_own_text (run 47801160261),phrase: حرف ختام الآيات
+238,أحجام السور,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qlab,sweep_rows_show_their_own_text (run 47801160261),phrase: أحجام السور
+239,قارن بين سورتين,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qlab,sweep_rows_show_their_own_text (run 47801160261),phrase: قارن بين سورتين
+240,أول آية وآخر آية,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qlab,sweep_rows_show_their_own_text (run 47801160261),phrase: أول آية وآخر آية
+241,الإعداد الأول,his list,"BUILT, NOT YET PROVEN ON ANDROID",,,
+242,الحساب وحفظ التقدم,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:account,sweep_rows_show_their_own_text (run 47816248599),phrase: الحساب والمزامنة
+243,إشعارات الأذان,his list,PROVEN ON ANDROID,notifcentre,sweep_rows_show_their_own_text,
+244,صوت القرّاء دون إنترنت,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:offline,sweep_rows_show_their_own_text (run 47801160261),phrase: دون إنترنت
+245,التسميع ومتابعة الحفظ,his list,PROVEN ON ANDROID,tahfeez,sweep_rows_show_their_own_text,
+246,التصميم الأسود والذهبي,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:settings,sweep_rows_show_their_own_text (run 47801160261),phrase: أسود وذهبي
+247,قارئ القرآن,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:reader,sweep_rows_show_their_own_text (run 47827290969),phrase: الفاتحة
+248,الأذكار,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:adhkar,sweep_rows_show_their_own_text (run 47816248599),phrase: أذكار الصباح والمساء
+249,القبلة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qibla,sweep_rows_show_their_own_text (run 47816248599),phrase: القبلة
+250,البحث,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:search,sweep_rows_show_their_own_text (run 47801160261),phrase: ابحث في كل شيء
+251,المفضلة والمساجد,his list,PROVEN ON ANDROID,favorites,sweep_rows_show_their_own_text,
+252,الزكاة والختمة ومشغل الصوت,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:zakat,sweep_rows_show_their_own_text (run 47816248599),phrase: حاسبة الزكاة
