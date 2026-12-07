@@ -294,7 +294,9 @@ step dnd_not_granted_shown eval "more_then 'مسجدي: مواعيد الجما�
 # Not allowed), but the assertion looked for the word "settings" in the activity name, which that
 # Android build does not use. Assert what matters: the app handed off to another app, and that app is
 # showing the notification-access list.
-step dnd_access_screen_opens eval "scroll_tap 'امنح الإذن' && sleep 3 && ACT=\$(adb shell dumpsys activity activities | grep -m1 mResumedActivity); echo \"dnd: \$ACT\" >> artifacts/flow-debug.txt; echo \"\$ACT\" | grep -qvi 'com.yaqeen.app' && dump && { grep -q 'Not allowed' artifacts/w.xml || grep -q 'Allowed' artifacts/w.xml || grep -qi 'Disturb' artifacts/w.xml; }"
+# Newer Android prints topResumedActivity, older prints mResumedActivity; grepping only the old name
+# made this check fail on every API 34 run for a reason that had nothing to do with the app.
+step dnd_access_screen_opens eval "scroll_tap 'امنح الإذن' && sleep 4 && ACT=\$(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'); echo \"dnd: \$ACT\" >> artifacts/flow-debug.txt; echo \"\$ACT\" | grep -qi 'settings' && dump && { grep -qi 'Disturb' artifacts/w.xml || grep -q 'Allowed' artifacts/w.xml; }"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell cmd notification allow_dnd $PKG >/dev/null 2>&1
 restart_app
