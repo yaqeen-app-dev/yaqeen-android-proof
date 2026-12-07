@@ -412,11 +412,15 @@ reschedule() {
   sleep 8
 }
 reminder_row() {
-  node scripts/cdp-eval.mjs 9223 "window.__yaqeenTest.update($2), true" >/dev/null 2>&1
+  # Each row starts from the all-off state and turns on only its own setting, so a row passes only if
+  # its own toggle added alarms (earlier runs let the toggles pile up, so a row could pass on a
+  # previous row's alarms). The count goes in _N, not N: step() prints N as the row name, and a
+  # clobbered N is why those rows showed up as "PASS 388" instead of a name.
+  node scripts/cdp-eval.mjs 9223 "window.__yaqeenTest.update(Object.assign($rem_base, $2)), true" >/dev/null 2>&1
   reschedule || return 1
-  N=$(alarm_count)
-  echo "$1 alarms=$N" >> artifacts/reminders.txt
-  [ "$N" -gt "$BASE" ]
+  _N=$(alarm_count)
+  echo "$1 alarms=$_N base=$BASE" >> artifacts/reminders.txt
+  [ "$_N" -gt "$BASE" ]
 }
 if [ -n "${SOCK_ROWS:-}" ] || [ -n "$(sock_now)" ]; then
   SOCK_REM=$(sock_now)
