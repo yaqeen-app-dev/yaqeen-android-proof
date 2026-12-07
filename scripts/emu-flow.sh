@@ -500,6 +500,13 @@ step prayer_figure_matches_guide_steps sh -c "node scripts/cdp-eval.mjs 9233 @sc
 SOCK_CS=$(sock_now); [ -n "$SOCK_CS" ] && adb forward tcp:9234 localabstract:$SOCK_CS >/dev/null 2>&1
 step cosmos_images_and_verses_render sh -c "node scripts/cdp-eval.mjs 9234 @scripts/cdp-cosmos.js > artifacts/cosmos.txt 2>&1; head -c 900 artifacts/cosmos.txt; grep -q '\"ok\":true' artifacts/cosmos.txt"
 
+# ---- row 22: the tafsir under each ayah, opened from the reader itself ----
+SOCK_TF=$(sock_now); [ -n "$SOCK_TF" ] && adb forward tcp:9235 localabstract:$SOCK_TF >/dev/null 2>&1
+step tafsir_opens_under_the_ayah sh -c "node scripts/cdp-eval.mjs 9235 @scripts/cdp-tafsir.js > artifacts/tafsir.txt 2>&1; head -c 900 artifacts/tafsir.txt; grep -q '\"ok\":true' artifacts/tafsir.txt"
+# ---- row 47: the word being recited, highlighted and moving with the recitation ----
+SOCK_HL=$(sock_now); [ -n "$SOCK_HL" ] && adb forward tcp:9236 localabstract:$SOCK_HL >/dev/null 2>&1
+step word_highlight_moves_during_playback sh -c "node scripts/cdp-eval.mjs 9236 @scripts/cdp-highlight.js > artifacts/highlight.txt 2>&1; head -c 900 artifacts/highlight.txt; grep -q '\"ok\":true' artifacts/highlight.txt"
+
 # ---- row 241: the first-run setup, on a device that has never opened the app ----
 # This runs last on purpose: it wipes the app's data, so nothing after it may need the session.
 step first_run_setup_shows eval "adb shell pm clear $PKG >/dev/null 2>&1; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 12; dump; cp artifacts/w.xml artifacts/first-run.xml; adb exec-out screencap -p > artifacts/first-run.png; grep -q 'أهلاً بك في يقين' artifacts/w.xml && grep -q 'طريقة الحساب' artifacts/w.xml"
