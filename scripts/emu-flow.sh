@@ -110,7 +110,10 @@ step back_deep_returns_to_more eval "dump; grep -q 'الأقسام' artifacts/w.
 node scripts/cdp-eval.mjs 9223 "JSON.stringify({app: !!window.Capacitor?.Plugins?.App, native: window.Capacitor?.isNativePlatform?.(), platform: window.Capacitor?.getPlatform?.()})" > artifacts/back-env.txt 2>&1
 step back_home_shows_hint eval "tap_text 'الرئيسية' && sleep 2 && tap_text 'الرئيسية'; sleep 2 && adb shell input keyevent KEYCODE_BACK; sleep 1.5; node scripts/cdp-eval.mjs 9223 \"(document.body.innerText||'')\" > artifacts/back-hint.txt 2>&1; adb exec-out screencap -p > artifacts/back-home-hint.png; grep -q 'اضغط رجوع' artifacts/back-hint.txt"
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 4
-step back_home_second_press_exits eval "tap_text 'الرئيسية' && sleep 2 && tap_text 'الرئيسية'; sleep 2 && adb shell input keyevent KEYCODE_BACK; sleep 1.2; adb shell input keyevent KEYCODE_BACK; sleep 4; ! adb shell pidof $PKG | grep -q ."
+# This step used to assert that the process was gone (pidof). Run 47794314238 showed why that is wrong:
+# the screenshot after the second press is the launcher, so the app did leave, while Android kept the
+# cached process alive and pidof still found it. Assert on what is actually resumed instead.
+step back_home_second_press_exits eval "tap_text 'الرئيسية' && sleep 2 && tap_text 'الرئيسية'; sleep 2 && adb shell input keyevent KEYCODE_BACK; sleep 1.2; adb shell input keyevent KEYCODE_BACK; sleep 4; adb shell dumpsys activity activities > artifacts/back-exit.txt 2>&1; adb exec-out screencap -p > artifacts/back-exit.png; ! grep -E 'topResumedActivity|mResumedActivity' artifacts/back-exit.txt | grep -q $PKG"
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 6
 
 
