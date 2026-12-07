@@ -35,9 +35,12 @@ sock() {
   return 1
 }
 
+P=""
+S=""
 launch
 adb shell cat /proc/net/unix > artifacts/unix-sockets.txt 2>&1
 S=$(sock)
+P=$(adb shell pidof $PKG | tr -d "\r")
 echo "pid=$P socket=$S" > artifacts/speech-setup.txt
 if [ -z "$S" ]; then
   adb shell dumpsys activity processes > artifacts/speech-processes.txt 2>&1
