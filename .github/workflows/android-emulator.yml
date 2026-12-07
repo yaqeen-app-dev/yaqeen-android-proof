@@ -10,6 +10,10 @@ on:
         description: 'Comma-separated API levels'
         default: '34,30'
         required: false
+      speech:
+        description: 'Run the microphone job on a Play-services image (1 yes, 0 no)'
+        default: '1'
+        required: false
 
 jobs:
   emulator:
@@ -99,3 +103,56 @@ jobs:
       - name: Delete the throwaway account
         if: always()
         run: node scripts/ci-account.mjs delete --in "$RUNNER_TEMP/ci-account.json" || true
+
+  # Rows 2 and 18: the microphone. The plain google_apis image has no speech service installed, so the
+  # app can honestly report "this phone has no recogniser" there but cannot be shown using one. This
+  # job runs the same APK on an image that ships Google's recognition service.
+  speech:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: ${{ inputs.speech != '0' }}
+    name: emulator-api34-speech
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show what will be installed
+        run: |
+          ls -l app-release.apk
+          sha256sum app-release.apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          EMU_APK: app-release.apk
+        with:
+          api-level: 34
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_5
+          cores: 4
+          ram-size: 3072M
+          heap-size: 512M
+          disk-size: 6144M
+          force-avd-creation: true
+          emulator-boot-timeout: 1800
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -no-audio
+          disable-animations: true
+          script: |
+            mkdir -p artifacts
+            adb install -r app-release.apk
+            adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1
+            sleep 15
+            adb shell dumpsys package com.yaqeen.app | grep -iE 'versionName|RECORD_AUDIO' > artifacts/speech-install.txt 2>&1
+            timeout 1200 stdbuf -oL sh scripts/speech-flow.sh 2>&1 | tee artifacts/speech-script.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-api34-speech-artifacts
+          path: artifacts/
+          retention-days: 14
