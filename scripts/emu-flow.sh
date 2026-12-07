@@ -383,6 +383,23 @@ ensure_app
 # Run 47764063917 failed here for a harness reason, not an app reason: earlier steps leave the app
 # alive but behind the launcher, so tap_text hit the home screen (flow-fails.txt held the launcher's
 # own icons). The screen also reads the permission when it mounts, so a deny needs a fresh start.
+exact_alarm_notice_visible() {
+  for _n in 1 2 3 4 5 6 7 8; do
+    dump
+    python3 - <<'PYX' && return 0
+import re,sys
+x=open('artifacts/w.xml',encoding='utf-8').read()
+for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x):
+    if 'أذن التنبيه الدقيق' in m.group(1):
+        a,b,c,d=map(int,m.groups()[1:])
+        if c-a>0 and d-b>0:
+            sys.exit(0)
+sys.exit(1)
+PYX
+    adb shell input swipe 540 1400 540 900 300; sleep 1
+  done
+  return 1
+}
 exact_alarm_settings_opens() {
   scroll_tap 'فتح إعدادات المنبهات والتذكيرات' || return 1
   sleep 3
@@ -397,6 +414,10 @@ if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
   restart_app
   for _i in 1 2 3 4; do has_text 'الصلاة' && break; sleep 3; done
   step exact_alarm_notice_shown eval "tap_text 'الصلاة' && wait_text 'أذن التنبيه الدقيق'"
+  # The text can be in the screen's element tree while sitting below the fold, and the screenshot for
+  # the step above shows only the top of the page. Scroll until the notice itself has real bounds, so
+  # the capture proves a person can see it, not just that the string exists.
+  step exact_alarm_notice_on_screen exact_alarm_notice_visible
   step exact_alarm_button_opens_settings exact_alarm_settings_opens
   adb shell input keyevent KEYCODE_BACK; sleep 2
   adb shell appops set $PKG SCHEDULE_EXACT_ALARM allow >/dev/null 2>&1
