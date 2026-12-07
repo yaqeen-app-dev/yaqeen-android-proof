@@ -20,7 +20,9 @@ best=None
 for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x):
     if t in m.group(1) or t in m.group(2):
         a,b,c,d=map(int,m.groups()[2:])
-        if d-b<20 or (b+d)//2>2380: continue
+        # 2110 of 2400 is the top of the fixed bottom tab bar. A list row that has scrolled under it
+        # must not be tapped: run 47834662528 tapped «قرّاء العالم» at y=2186 and opened the prayer tab.
+        if d-b<20 or (b+d)//2>2110: continue
         area=(c-a)*(d-b)
         if best is None or area<best[0]: best=(area,(a+c)//2,(b+d)//2,m.group(1) or m.group(2))
 # Every tap is recorded with the node it actually hit: when a tap lands on the wrong screen, this is
@@ -76,7 +78,7 @@ more_then() { # open the More tab (retry if the tap landed elsewhere), then scro
     scroll_tap "$1" && return 0
     # Swipes alone miss rows on the long list (zakat and listen failed on API 34 while neighbours
     # passed). The WebView can scroll the row into view itself; then tap it for real.
-    node scripts/cdp-eval.mjs 9223 "(()=>{const t='$1';const el=[...document.querySelectorAll('button,a,div')].filter(e=>e.children.length<3&&e.textContent.includes(t)).pop();if(!el)return 'notfound';el.scrollIntoView({block:'center'});return 'ok'})()" >> artifacts/more-scroll.txt 2>&1
+    node scripts/scroll-into-view.mjs 9223 "$1" >> artifacts/more-scroll.txt 2>&1
     sleep 2
     tap_text "$1" && return 0
     cp artifacts/w.xml artifacts/flow-debug-scroll-$a.xml
@@ -319,8 +321,10 @@ step dnd_not_granted_shown eval "more_then 'مسجدي: مواعيد الجما�
 # made this check fail on every API 34 run for a reason that had nothing to do with the app.
 # The same reaching problem as the prayer screen: a blind swipe never found this button and the
 # screenshot showed the app still on home. Scroll it into view through devtools first, then tap.
-tap_scrolled() { scroll_tap "$1" && return 0; node scripts/cdp-eval.mjs 9223 "(()=>{const t='$1';const el=[...document.querySelectorAll('button,a,div')].filter(e=>e.children.length<3&&e.textContent.trim().includes(t)).pop();if(!el)return 'notfound';el.scrollIntoView({block:'center'});return 'ok'})()" >> artifacts/dnd-debug.txt 2>&1; sleep 2; tap_text "$1"; }
-step dnd_access_screen_opens eval "tap_scrolled 'امنح الإذن' && sleep 4 && ACT=\$(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'); echo \"dnd: \$ACT\" >> artifacts/flow-debug.txt; echo \"\$ACT\" | grep -qi 'settings' && dump && { grep -qi 'Disturb' artifacts/w.xml || grep -q 'Allowed' artifacts/w.xml; }"
+tap_scrolled() { scroll_tap "$1" && return 0; node scripts/scroll-into-view.mjs 9223 "$1" >> artifacts/dnd-debug.txt 2>&1; sleep 2; tap_text "$1"; }
+# One 4-second read called this a failure once and a pass once: Settings can take longer than that to
+# come to the front on a loaded emulator, so poll for it and record every reading.
+step dnd_access_screen_opens eval "tap_scrolled 'امنح الإذن' && { _ok=0; for _w in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do ACT=\$(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'); echo \"dnd \$_w: \$ACT\" >> artifacts/flow-debug.txt; echo \"\$ACT\" | grep -qi 'settings' && { _ok=1; break; }; sleep 1; done; [ \$_ok = 1 ] && dump && { grep -qi 'Disturb' artifacts/w.xml || grep -q 'Allowed' artifacts/w.xml; }; }"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell cmd notification allow_dnd $PKG >/dev/null 2>&1
 restart_app

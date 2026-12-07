@@ -239,7 +239,7 @@ row,arabic_title,counts_toward,status,delivering_screen,check,note
 238,أحجام السور,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qlab,sweep_rows_show_their_own_text (run 47801160261),phrase: أحجام السور
 239,قارن بين سورتين,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qlab,sweep_rows_show_their_own_text (run 47801160261),phrase: قارن بين سورتين
 240,أول آية وآخر آية,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:qlab,sweep_rows_show_their_own_text (run 47801160261),phrase: أول آية وآخر آية
-241,الإعداد الأول,his list,"BUILT, NOT YET PROVEN ON ANDROID",,,
+241,الإعداد الأول,his list,PROVEN ON ANDROID,view:onboarding,first_run_setup_shows (run 47834662528),"data wiped, app launched, welcome screen read through the page, then the next button carried it to the language step and on to the location step"
 242,الحساب وحفظ التقدم,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:account,sweep_rows_show_their_own_text (run 47816248599),phrase: الحساب والمزامنة
 243,إشعارات الأذان,his list,PROVEN ON ANDROID,notifcentre,sweep_rows_show_their_own_text,
 244,صوت القرّاء دون إنترنت,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:offline,sweep_rows_show_their_own_text (run 47801160261),phrase: دون إنترنت
