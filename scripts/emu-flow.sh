@@ -70,6 +70,11 @@ more_then() { # open the More tab (retry if the tap landed elsewhere), then scro
     _ok=0; for _w in 1 2 3 4; do has_text 'الأقسام' && { _ok=1; break; }; sleep 2; done
     if [ "$_ok" != 1 ]; then cp artifacts/w.xml artifacts/flow-debug-more-$a.xml; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; continue; fi
     scroll_tap "$1" && return 0
+    # Swipes alone miss rows on the long list (zakat and listen failed on API 34 while neighbours
+    # passed). The WebView can scroll the row into view itself; then tap it for real.
+    node scripts/cdp-eval.mjs 9223 "(()=>{const t='$1';const el=[...document.querySelectorAll('button,a,div')].filter(e=>e.children.length<3&&e.textContent.includes(t)).pop();if(!el)return 'notfound';el.scrollIntoView({block:'center'});return 'ok'})()" >> artifacts/more-scroll.txt 2>&1
+    sleep 2
+    tap_text "$1" && return 0
     cp artifacts/w.xml artifacts/flow-debug-scroll-$a.xml
     adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4
   done; return 1; }
