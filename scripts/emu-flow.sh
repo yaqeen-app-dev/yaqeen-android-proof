@@ -332,8 +332,12 @@ reschedule() {
   # The button only reads "reschedule" once notifications are on. If the settings write has not settled,
   # the screen still offers to enable them instead, and a check that only knows one label fails for a
   # reason that has nothing to do with the app. Take whichever button the screen actually shows.
-  if scroll_tap 'إعادة جدولة التنبيهات'; then sleep 8; return 0; fi
-  if scroll_tap 'تمكين الإشعارات'; then sleep 8; return 0; fi
+  # Record what this actually sees: two runs left reminders.txt with only the baseline line and no
+  # diagnostic, which says nothing about why. Log the exit code of each attempt and the screen text.
+  { echo "== reschedule attempt $(date +%H:%M:%S)"; } >> artifacts/reschedule-debug.txt
+  if scroll_tap 'إعادة جدولة التنبيهات'; then echo "tap reschedule: ok" >> artifacts/reschedule-debug.txt; sleep 8; return 0; else echo "tap reschedule: not found (rc=$?)" >> artifacts/reschedule-debug.txt; fi
+  if scroll_tap 'تمكين الإشعارات'; then echo "tap enable: ok" >> artifacts/reschedule-debug.txt; sleep 8; return 0; else echo "tap enable: not found (rc=$?)" >> artifacts/reschedule-debug.txt; fi
+  node scripts/cdp-eval.mjs 9223 "JSON.stringify({view: (document.body.innerText||'').slice(0,1200)})" >> artifacts/reschedule-debug.txt 2>&1
   dump
   { echo "== reschedule: neither button found on the prayer screen"; grep -o 'text="[^"]*"' artifacts/w.xml | head -40; } >> artifacts/flow-fails.txt 2>/dev/null
   return 1
