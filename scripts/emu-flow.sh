@@ -516,7 +516,8 @@ step word_highlight_moves_during_playback sh -c "node scripts/cdp-eval.mjs 9236 
 
 # ---- row 241: the first-run setup, on a device that has never opened the app ----
 # This runs last on purpose: it wipes the app's data, so nothing after it may need the session.
-step first_run_setup_shows eval "adb shell pm clear $PKG >/dev/null 2>&1; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 12; dump; cp artifacts/w.xml artifacts/first-run.xml; adb exec-out screencap -p > artifacts/first-run.png; grep -q 'أهلاً بك في يقين' artifacts/w.xml && grep -q 'طريقة الحساب' artifacts/w.xml"
+step first_run_setup_shows sh scripts/first-run-check.sh
+adb exec-out screencap -p > artifacts/first-run.png 2>/dev/null || true
 
 cat "$OUT"
 ! grep -q FAIL "$OUT"
