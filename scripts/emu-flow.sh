@@ -453,5 +453,12 @@ SOCK_TTS=$(sock_now); [ -n "$SOCK_TTS" ] && adb forward tcp:9232 localabstract:$
 step voice_steps_speak_through_device_engine sh -c "node scripts/cdp-eval.mjs 9232 @scripts/cdp-tts.js > artifacts/tts.txt 2>&1; head -c 700 artifacts/tts.txt; grep -q '\"ok\"' artifacts/tts.txt"
 
 
+# ---- row 144: the figure of the prayer movements, step for step with the app's own guide ----
+SOCK_PF=$(sock_now); [ -n "$SOCK_PF" ] && adb forward tcp:9233 localabstract:$SOCK_PF >/dev/null 2>&1
+step prayer_figure_matches_guide_steps sh -c "node scripts/cdp-eval.mjs 9233 @scripts/cdp-pfigure.js > artifacts/pfigure.txt 2>&1; head -c 900 artifacts/pfigure.txt; grep -q '\"ok\":true' artifacts/pfigure.txt"
+# ---- row 151: the NASA images beside the verses, credited and sourced ----
+SOCK_CS=$(sock_now); [ -n "$SOCK_CS" ] && adb forward tcp:9234 localabstract:$SOCK_CS >/dev/null 2>&1
+step cosmos_images_and_verses_render sh -c "node scripts/cdp-eval.mjs 9234 @scripts/cdp-cosmos.js > artifacts/cosmos.txt 2>&1; head -c 900 artifacts/cosmos.txt; grep -q '\"ok\":true' artifacts/cosmos.txt"
+
 cat "$OUT"
 ! grep -q FAIL "$OUT"
