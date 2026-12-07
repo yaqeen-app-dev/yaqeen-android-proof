@@ -181,7 +181,10 @@ PYZ
   step mutashabihat_example sh -c "node scripts/cdp-eval.mjs 9229 @scripts/cdp-repeats.js > artifacts/repeats.txt 2>&1; cat artifacts/repeats.txt; grep -q '\"ok\":true' artifacts/repeats.txt"
   # ---- row 9: the reader plays all four playable reciters end to end (real <audio> time) ----
   SOCK_R=$(sock_now); [ -n "$SOCK_R" ] && adb forward tcp:9226 localabstract:$SOCK_R >/dev/null 2>&1
-  step reader_plays_four_reciters sh -c "node scripts/cdp-eval.mjs 9226 @scripts/cdp-reciters.js > artifacts/reciters.txt 2>&1; cat artifacts/reciters.txt; grep -q '\"ok\":true' artifacts/reciters.txt"
+  # The old assertion was grep '"ok":true', which also matches each reciter's own flag, so the check
+# passed when one of four played. Run 47806426797 is the proof: it passed with a top-level ok:false and
+# two reciters failing. Require the top-level verdict the script itself computes.
+step reader_plays_four_reciters sh -c "node scripts/cdp-eval.mjs 9226 @scripts/cdp-reciters.js > artifacts/reciters.txt 2>&1; cat artifacts/reciters.txt; grep -q '^{\"ok\":true' artifacts/reciters.txt"
   if [ "${EMU_QUICK:-}" = 1 ]; then
     # Quick pass (second API level): the four main screens are enough, plus a back-button check.
     adb shell input keyevent KEYCODE_BACK; sleep 3
