@@ -1,3 +1,3 @@
 web bundle in this build: index-C1f5gje6.js
-sha256 12524ca860ff7c5c186e1f0fe25b34237f60c7590fdefd6bf4047f538ddc695c
-version 1.0.4 (versionCode 5), signed with the project upload key, adhan audio bundled, device speech recogniser (rows 2 and 18), prayer figure matching the guide step for step (row 144)
+sha256 842d939a3584e4fddc761d05e78cda7019bbc6c2441c8b376956a4dec59d5298
+version 1.0.5 (versionCode 6), signed with the project upload key, adhan audio bundled, device speech recogniser with a log self-test (rows 2 and 18), prayer figure matching the guide step for step (row 144)
