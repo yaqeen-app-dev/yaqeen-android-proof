@@ -500,5 +500,9 @@ step prayer_figure_matches_guide_steps sh -c "node scripts/cdp-eval.mjs 9233 @sc
 SOCK_CS=$(sock_now); [ -n "$SOCK_CS" ] && adb forward tcp:9234 localabstract:$SOCK_CS >/dev/null 2>&1
 step cosmos_images_and_verses_render sh -c "node scripts/cdp-eval.mjs 9234 @scripts/cdp-cosmos.js > artifacts/cosmos.txt 2>&1; head -c 900 artifacts/cosmos.txt; grep -q '\"ok\":true' artifacts/cosmos.txt"
 
+# ---- row 241: the first-run setup, on a device that has never opened the app ----
+# This runs last on purpose: it wipes the app's data, so nothing after it may need the session.
+step first_run_setup_shows eval "adb shell pm clear $PKG >/dev/null 2>&1; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 12; dump; cp artifacts/w.xml artifacts/first-run.xml; adb exec-out screencap -p > artifacts/first-run.png; grep -q 'أهلاً بك في يقين' artifacts/w.xml && grep -q 'طريقة الحساب' artifacts/w.xml"
+
 cat "$OUT"
 ! grep -q FAIL "$OUT"
