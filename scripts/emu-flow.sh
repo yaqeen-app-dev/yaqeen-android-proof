@@ -127,7 +127,14 @@ more_then() { # open the More tab (retry if the tap landed elsewhere), then scro
     # The More page is a long list and this WebView is slow: give it up to ~10s before retrying.
     _ok=0; for _w in 1 2 3 4; do has_text 'الأقسام' && { _ok=1; break; }; sleep 2; done
     if [ "$_ok" != 1 ]; then cp artifacts/w.xml artifacts/flow-debug-more-$a.xml; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; continue; fi
-    scroll_tap "$1" && return 0
+    if scroll_tap "$1"; then
+      # Runs 47722248466 and 47728860507 ended on the prayer-times screen after tapping a More row
+      # that is not about prayer. Check where we landed; if it is that screen, go round again.
+      sleep 2; dump
+      case "$1" in *صلا*|*مواقيت*) return 0 ;; esac
+      grep -q 'طريقة الحساب' artifacts/w.xml || return 0
+      cp artifacts/w.xml artifacts/flow-debug-wrongscreen-$a.xml
+    fi
     cp artifacts/w.xml artifacts/flow-debug-scroll-$a.xml
     adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4
   done; return 1; }
