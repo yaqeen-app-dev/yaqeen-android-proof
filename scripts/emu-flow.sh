@@ -21,11 +21,12 @@ for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>
     if t in m.group(1) or t in m.group(2):
         a,b,c,d=map(int,m.groups()[2:])
         if d-b<20: continue
-        # 2110 of 2400 is the top of the fixed bottom tab bar. A list row that has scrolled under it
-        # must not be tapped (run 47834662528 tapped «قرّاء العالم» at y=2186 and opened the prayer tab),
-        # but the tabs themselves live there and are tapped all the time. So the bar is off limits only
-        # when the caller says it is looking for a list row: TAP_NO_BAR=1.
-        if os.environ.get('TAP_NO_BAR') == '1' and (b+d)//2 > 2110: continue
+        # The fixed bottom tab bar starts around 2040 of 2400. A control that has scrolled under it must
+        # not be tapped: run 47834662528 tapped «قرّاء العالم» at y=2186 and got the prayer tab, and run
+        # 47855959644 tapped «امنح الإذن» at y=2096, four pixels above the line I had drawn, and got the
+        # home tab. The tabs themselves are tapped all the time, so the bar is off limits only when the
+        # caller says it is looking for a control inside the page: TAP_NO_BAR=1.
+        if os.environ.get('TAP_NO_BAR') == '1' and (b+d)//2 > 2040: continue
         area=(c-a)*(d-b)
         if best is None or area<best[0]: best=(area,(a+c)//2,(b+d)//2,m.group(1) or m.group(2))
 # Every tap is recorded with the node it actually hit: when a tap lands on the wrong screen, this is
@@ -78,7 +79,19 @@ more_then() { # open the More tab (retry if the tap landed elsewhere), then scro
     # The More page is a long list and this WebView is slow: give it up to ~10s before retrying.
     _ok=0; for _w in 1 2 3 4; do has_text 'الأقسام' && { _ok=1; break; }; sleep 2; done
     if [ "$_ok" != 1 ]; then cp artifacts/w.xml artifacts/flow-debug-more-$a.xml; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; continue; fi
-    TAP_NO_BAR=1 scroll_tap "$1" && return 0
+    if TAP_NO_BAR=1 scroll_tap "$1"; then
+      # The tap can land while the list is still settling, which leaves us on the list with nothing
+      # opened. Confirm we actually left it, and tap the row again if we did not.
+      for _t in 1 2; do
+        sleep 2
+        has_text 'الأقسام' || return 0
+        echo "still on the More list after tapping $1, try $_t" >> artifacts/flow-debug.txt
+        sleep 2
+        TAP_NO_BAR=1 tap_text "$1" || return 1
+      done
+      has_text 'الأقسام' && return 1
+      return 0
+    fi
     # Swipes alone miss rows on the long list (zakat and listen failed on API 34 while neighbours
     # passed). The WebView can scroll the row into view itself; then tap it for real.
     node scripts/scroll-into-view.mjs 9223 "$1" >> artifacts/more-scroll.txt 2>&1
@@ -324,7 +337,7 @@ step dnd_not_granted_shown eval "more_then 'مسجدي: مواعيد الجما�
 # made this check fail on every API 34 run for a reason that had nothing to do with the app.
 # The same reaching problem as the prayer screen: a blind swipe never found this button and the
 # screenshot showed the app still on home. Scroll it into view through devtools first, then tap.
-tap_scrolled() { scroll_tap "$1" && return 0; node scripts/scroll-into-view.mjs 9223 "$1" >> artifacts/dnd-debug.txt 2>&1; sleep 2; tap_text "$1"; }
+tap_scrolled() { TAP_NO_BAR=1 scroll_tap "$1" && return 0; node scripts/scroll-into-view.mjs 9223 "$1" >> artifacts/dnd-debug.txt 2>&1; sleep 2; tap_text "$1"; }
 # One 4-second read called this a failure once and a pass once: Settings can take longer than that to
 # come to the front on a loaded emulator, so poll for it and record every reading.
 step dnd_access_screen_opens eval "tap_scrolled 'امنح الإذن' && { _ok=0; for _w in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do ACT=\$(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'); echo \"dnd \$_w: \$ACT\" >> artifacts/flow-debug.txt; echo \"\$ACT\" | grep -qi 'settings' && { _ok=1; break; }; sleep 1; done; [ \$_ok = 1 ] && dump && { grep -qi 'Disturb' artifacts/w.xml || grep -q 'Allowed' artifacts/w.xml; }; }"
