@@ -308,7 +308,10 @@ step dnd_not_granted_shown eval "more_then 'مسجدي: مواعيد الجما�
 # showing the notification-access list.
 # Newer Android prints topResumedActivity, older prints mResumedActivity; grepping only the old name
 # made this check fail on every API 34 run for a reason that had nothing to do with the app.
-step dnd_access_screen_opens eval "scroll_tap 'امنح الإذن' && sleep 4 && ACT=\$(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'); echo \"dnd: \$ACT\" >> artifacts/flow-debug.txt; echo \"\$ACT\" | grep -qi 'settings' && dump && { grep -qi 'Disturb' artifacts/w.xml || grep -q 'Allowed' artifacts/w.xml; }"
+# The same reaching problem as the prayer screen: a blind swipe never found this button and the
+# screenshot showed the app still on home. Scroll it into view through devtools first, then tap.
+tap_scrolled() { scroll_tap "$1" && return 0; node scripts/cdp-eval.mjs 9223 "(()=>{const t='$1';const el=[...document.querySelectorAll('button,a,div')].filter(e=>e.children.length<3&&e.textContent.trim().includes(t)).pop();if(!el)return 'notfound';el.scrollIntoView({block:'center'});return 'ok'})()" >> artifacts/dnd-debug.txt 2>&1; sleep 2; tap_text "$1"; }
+step dnd_access_screen_opens eval "tap_scrolled 'امنح الإذن' && sleep 4 && ACT=\$(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'); echo \"dnd: \$ACT\" >> artifacts/flow-debug.txt; echo \"\$ACT\" | grep -qi 'settings' && dump && { grep -qi 'Disturb' artifacts/w.xml || grep -q 'Allowed' artifacts/w.xml; }"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell cmd notification allow_dnd $PKG >/dev/null 2>&1
 restart_app

@@ -42,8 +42,15 @@
   out.supportedAfterStub = typeof (window.SpeechRecognition || window.webkitSpeechRecognition);
 
   fab.click();
-  await new Promise((r) => setTimeout(r, 1800));
-  const text = (document.body.innerText || '').replace(/\s+/g, ' ');
+  // 1.8s was not enough to tell "never navigated" from "not there yet": wait up to 6s for the listen
+  // screen, and keep the page text either way so the artifact says what was on screen.
+  let text = '';
+  for (let i = 0; i < 12; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    text = (document.body.innerText || '').replace(/\s+/g, ' ');
+    if (text.includes('الاستماع والتحميل')) break;
+  }
+  out.textAfterClick = text.slice(0, 200);
   out.onListenScreen = text.includes('الاستماع والتحميل');
   out.toast = (text.match(/فتحت[^]{0,24}/) || [''])[0];
   out.head = text.slice(0, 100);
