@@ -236,14 +236,6 @@ step alarm_registered_in_os eval "grep -q 'com.yaqeen.app' artifacts/alarm.txt"
 python3 scripts/alarm-when.py artifacts/alarm.txt > artifacts/alarm-when.txt 2>/dev/null
 step alarm_next_epoch_found eval "grep -qE '^[0-9]{10,}$' artifacts/alarm-when.txt"
 step adhan_notification_fires eval "sh scripts/fire-alarm.sh"
-# The adhan must be a sound, not a buzz: the channel the alarm posts to must name a bundled resource
-# as its sound, and the audio system must show a notification player at that moment. Audible output
-# cannot be heard from a runner, so this is the furthest a check can go on an emulator.
-adb shell dumpsys notification --noredact > artifacts/notif-channels.txt 2>/dev/null
-step adhan_channel_carries_adhan_sound eval "grep -A10 'yaqeen_adhan_v1' artifacts/notif-channels.txt | grep -qi 'sound=android.resource'"
-adb shell dumpsys audio > artifacts/audio-after-adhan.txt 2>/dev/null
-step adhan_audio_player_started eval "grep -qi 'USAGE_NOTIFICATION' artifacts/audio-after-adhan.txt"
-step adhan_audio_bundled_in_apk eval "unzip -l app-release.apk | grep -qE 'res/[A-Za-z0-9_]+\\.mp3'"
 if [ "${EMU_ONLY:-}" = alarm ]; then
   adb logcat -d > artifacts/logcat-flow.txt
   step no_native_crash eval "! grep -qE 'FATAL EXCEPTION|Fatal signal .*$PKG' artifacts/logcat-flow.txt"
@@ -328,7 +320,7 @@ alarm_count() { adb shell dumpsys alarm 2>/dev/null | grep -c 'com.yaqeen.app' |
 reschedule() {
   node scripts/cdp-eval.mjs 9223 "window.__yaqeenGo({name:'prayer'}), true" >/dev/null 2>&1
   sleep 2
-  tap_text 'إعادة جدولة التنبيهات' || return 1
+  scroll_tap 'إعادة جدولة التنبيهات' || return 1
   sleep 8
 }
 reminder_row() {
@@ -434,6 +426,21 @@ adb logcat -d > artifacts/logcat-flow.txt
 # The FATAL EXCEPTION line alone is not enough: uiautomator (the test tool itself) crashed once with
 # "Bad file descriptor" and this check blamed the app. Only a crash inside our package counts.
 step no_native_crash eval "! grep -A4 'FATAL EXCEPTION' artifacts/logcat-flow.txt | grep -q 'Process: $PKG' && ! grep -qE 'Fatal signal .*$PKG' artifacts/logcat-flow.txt"
+# ---- the adhan itself (row 179). The reschedule above ran the app's real scheduler, which is what
+# ---- creates the adhan and Fajr channels, so read the channels now, then deliver one notification on
+# ---- the adhan channel and look at what the audio system does. A runner has no speaker: this proves the
+# ---- channel names the bundled recording and a player starts, not that a person heard it.
+adb shell dumpsys notification --noredact > artifacts/notif-channels.txt 2>/dev/null
+step adhan_channel_exists_with_bundled_sound eval "grep -A12 'yaqeen_adhan_v1' artifacts/notif-channels.txt | grep -qi 'mSound=android.resource'"
+step fajr_channel_exists eval "grep -q 'yaqeen_fajr' artifacts/notif-channels.txt"
+SOCK_AD=$(sock_now); [ -n "$SOCK_AD" ] && adb forward tcp:9233 localabstract:$SOCK_AD >/dev/null 2>&1
+node scripts/cdp-eval.mjs 9233 @scripts/cdp-adhan.js > artifacts/adhan-post.txt 2>&1
+sleep 9
+adb shell dumpsys notification --noredact > artifacts/notif-adhan-posted.txt 2>/dev/null
+adb shell dumpsys audio > artifacts/audio-after-adhan.txt 2>/dev/null
+step adhan_notification_posted_on_adhan_channel eval "grep -B2 -A3 'id=1990' artifacts/notif-adhan-posted.txt | grep -q 'channel=yaqeen_adhan_v1'"
+step adhan_audio_player_started eval "grep -qi 'USAGE_NOTIFICATION' artifacts/audio-after-adhan.txt"
+step adhan_audio_bundled_in_apk eval "unzip -l app-release.apk | grep -qE 'res/[A-Za-z0-9_]+\\.mp3'"
 step adhan_channel_registered eval "adb shell dumpsys notification | grep -qi 'com.yaqeen.app'"
 # ---- rows 55 and 59: the camera itself, driven from inside the app on the device ----
 adb shell pm grant $PKG android.permission.CAMERA >/dev/null 2>&1 || true
