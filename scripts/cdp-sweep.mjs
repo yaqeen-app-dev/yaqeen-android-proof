@@ -61,7 +61,7 @@ for (const spec of specs) {
   const raw = typeof spec === 'string' ? { name: spec } : spec;
   const { expect: want, also, ...view } = raw;
   const alsoWant = Array.isArray(also) ? also : [];
-  const label = `${view.name}${view.surah ? `-${view.surah}` : ''}`.replace(/[^a-zA-Z0-9-]/g, '');
+  const label = `${view.name}${view.surah ? `-${view.surah}` : ''}${view.id ? `-${view.id}` : ''}`.replace(/[^a-zA-Z0-9-]/g, '');
   const go = await evaluate(`window.__yaqeenGo(${JSON.stringify(view)}), true`);
   await sleep(900);
   const info = await evaluate(
@@ -85,6 +85,9 @@ for (const spec of specs) {
     also: alsoWant,
     alsoMiss: alsoWant.filter((p) => !String(info.value?.text || '').includes(p)),
     error: go.error || null,
+    // The rendered text is kept so a row's proof phrase can be taken from what the screen
+    // actually shows, instead of being guessed from the source.
+    text: info.value?.text ?? '',
   };
   results.push(row);
   process.stdout.write(`VIEW ${label} len=${row.len} interactive=${row.interactive} unlabeled=${row.unlabeled} shot=${shot} expect=${want ? (row.expectOk ? 'ok' : 'MISS') : '-'} also=${alsoWant.length ? `${alsoWant.length - row.alsoMiss.length}/${alsoWant.length}` : '-'}\n`);
