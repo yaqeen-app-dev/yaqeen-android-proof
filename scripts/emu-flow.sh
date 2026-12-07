@@ -534,6 +534,11 @@ step tafsir_opens_under_the_ayah sh -c "node scripts/cdp-eval.mjs 9235 @scripts/
 SOCK_HL=$(sock_now); [ -n "$SOCK_HL" ] && adb forward tcp:9236 localabstract:$SOCK_HL >/dev/null 2>&1
 step word_highlight_moves_during_playback sh -c "node scripts/cdp-eval.mjs 9236 @scripts/cdp-highlight.js > artifacts/highlight.txt 2>&1; head -c 900 artifacts/highlight.txt; grep -q '\"ok\":true' artifacts/highlight.txt"
 
+# ---- the version the user sees: it must be the version the package was built with ----
+# One number from one place (package.json). set-version.mjs writes gradle from it; this proves the
+# third place, the label in Settings, so the two can never drift apart again.
+step settings_shows_app_version eval "more_then 'حجم الخط والإعدادات' && sh scripts/version-check.sh"
+
 # ---- row 241: the first-run setup, on a device that has never opened the app ----
 # This runs last on purpose: it wipes the app's data, so nothing after it may need the session.
 step first_run_setup_shows sh scripts/first-run-check.sh
