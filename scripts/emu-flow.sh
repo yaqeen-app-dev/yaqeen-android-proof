@@ -14,15 +14,18 @@ dump() { for _i in 1 2 3; do rm -f artifacts/w.xml; adb shell uiautomator dump /
 tap_text() {
   dump
   python3 - "$1" <<'PY' > artifacts/xy.txt
-import sys,re
+import os,sys,re
 t=sys.argv[1]; x=open('artifacts/w.xml',encoding='utf-8').read()
 best=None
 for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x):
     if t in m.group(1) or t in m.group(2):
         a,b,c,d=map(int,m.groups()[2:])
+        if d-b<20: continue
         # 2110 of 2400 is the top of the fixed bottom tab bar. A list row that has scrolled under it
-        # must not be tapped: run 47834662528 tapped «قرّاء العالم» at y=2186 and opened the prayer tab.
-        if d-b<20 or (b+d)//2>2110: continue
+        # must not be tapped (run 47834662528 tapped «قرّاء العالم» at y=2186 and opened the prayer tab),
+        # but the tabs themselves live there and are tapped all the time. So the bar is off limits only
+        # when the caller says it is looking for a list row: TAP_NO_BAR=1.
+        if os.environ.get('TAP_NO_BAR') == '1' and (b+d)//2 > 2110: continue
         area=(c-a)*(d-b)
         if best is None or area<best[0]: best=(area,(a+c)//2,(b+d)//2,m.group(1) or m.group(2))
 # Every tap is recorded with the node it actually hit: when a tap lands on the wrong screen, this is
@@ -75,7 +78,7 @@ more_then() { # open the More tab (retry if the tap landed elsewhere), then scro
     # The More page is a long list and this WebView is slow: give it up to ~10s before retrying.
     _ok=0; for _w in 1 2 3 4; do has_text 'الأقسام' && { _ok=1; break; }; sleep 2; done
     if [ "$_ok" != 1 ]; then cp artifacts/w.xml artifacts/flow-debug-more-$a.xml; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; continue; fi
-    scroll_tap "$1" && return 0
+    TAP_NO_BAR=1 scroll_tap "$1" && return 0
     # Swipes alone miss rows on the long list (zakat and listen failed on API 34 while neighbours
     # passed). The WebView can scroll the row into view itself; then tap it for real.
     node scripts/scroll-into-view.mjs 9223 "$1" >> artifacts/more-scroll.txt 2>&1
