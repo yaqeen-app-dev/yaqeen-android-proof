@@ -247,7 +247,9 @@ adb shell dumpsys alarm > artifacts/alarm.txt 2>/dev/null
 step alarm_registered_in_os eval "grep -q 'com.yaqeen.app' artifacts/alarm.txt"
 python3 scripts/alarm-when.py artifacts/alarm.txt > artifacts/alarm-when.txt 2>/dev/null
 step alarm_next_epoch_found eval "grep -qE '^[0-9]{10,}$' artifacts/alarm-when.txt"
-step adhan_notification_fires eval "sh scripts/fire-alarm.sh"
+# This check moves the device clock and waits for the alarm to fire; when it fails, the script's own
+# output is the only thing that says why, and two runs failed it with nothing kept. Capture it.
+step adhan_notification_fires eval "sh scripts/fire-alarm.sh > artifacts/fire-alarm.txt 2>&1; rc=\$?; tail -20 artifacts/fire-alarm.txt; [ \$rc -eq 0 ]"
 if [ "${EMU_ONLY:-}" = alarm ]; then
   adb logcat -d > artifacts/logcat-flow.txt
   step no_native_crash eval "! grep -qE 'FATAL EXCEPTION|Fatal signal .*$PKG' artifacts/logcat-flow.txt"
