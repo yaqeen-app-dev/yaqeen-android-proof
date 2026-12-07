@@ -67,7 +67,7 @@ jobs:
           disk-size: 6144M
           force-avd-creation: true
           emulator-boot-timeout: 1800
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
           disable-animations: true
           script: |
             mkdir -p artifacts

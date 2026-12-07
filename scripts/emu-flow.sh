@@ -411,5 +411,12 @@ adb logcat -d > artifacts/logcat-flow.txt
 # "Bad file descriptor" and this check blamed the app. Only a crash inside our package counts.
 step no_native_crash eval "! grep -A4 'FATAL EXCEPTION' artifacts/logcat-flow.txt | grep -q 'Process: $PKG' && ! grep -qE 'Fatal signal .*$PKG' artifacts/logcat-flow.txt"
 step adhan_channel_registered eval "adb shell dumpsys notification | grep -qi 'com.yaqeen.app'"
+# ---- rows 55 and 59: the camera itself, driven from inside the app on the device ----
+adb shell pm grant $PKG android.permission.CAMERA >/dev/null 2>&1 || true
+SOCK_CAM=$(sock_now); [ -n "$SOCK_CAM" ] && adb forward tcp:9231 localabstract:$SOCK_CAM >/dev/null 2>&1
+step camera_checks_ran sh -c "node scripts/cdp-eval.mjs 9231 @scripts/cdp-camera.js > artifacts/camera.txt 2>&1; head -c 700 artifacts/camera.txt; grep -q 'qiblaOk' artifacts/camera.txt"
+step qibla_camera_shows_live_video eval "grep -q '\"qiblaOk\":true' artifacts/camera.txt"
+step halal_scanner_opens_live_camera eval "grep -q '\"halalOk\":true' artifacts/camera.txt"
+
 cat "$OUT"
 ! grep -q FAIL "$OUT"
