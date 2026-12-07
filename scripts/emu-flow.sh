@@ -328,6 +328,14 @@ step alarm_registered_in_os eval "grep -q 'com.yaqeen.app' artifacts/alarm.txt"
 python3 scripts/alarm-when.py artifacts/alarm.txt > artifacts/alarm-when.txt 2>/dev/null
 step alarm_next_epoch_found eval "grep -qE '^[0-9]{10,}$' artifacts/alarm-when.txt"
 step adhan_notification_fires eval "sh scripts/fire-alarm.sh"
+# The adhan must be a sound, not a buzz: the channel the alarm posts to must name a bundled resource
+# as its sound, and the audio system must show a notification player at that moment. Audible output
+# cannot be heard from a runner, so this is the furthest a check can go on an emulator.
+adb shell dumpsys notification --noredact > artifacts/notif-channels.txt 2>/dev/null
+step adhan_channel_carries_adhan_sound eval "grep -A10 'yaqeen_adhan_v1' artifacts/notif-channels.txt | grep -qi 'sound=android.resource'"
+adb shell dumpsys audio > artifacts/audio-after-adhan.txt 2>/dev/null
+step adhan_audio_player_started eval "grep -qi 'USAGE_NOTIFICATION' artifacts/audio-after-adhan.txt"
+step adhan_audio_bundled_in_apk eval "unzip -l app-release.apk | grep -qE 'res/[A-Za-z0-9_]+\.mp3'" 
 if [ "${EMU_ONLY:-}" = alarm ]; then
   adb logcat -d > artifacts/logcat-flow.txt
   step no_native_crash eval "! grep -qE 'FATAL EXCEPTION|Fatal signal .*$PKG' artifacts/logcat-flow.txt"

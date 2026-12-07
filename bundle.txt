@@ -1,1 +1,3 @@
-web bundle in this build: index-lY4bsxkS.js
+web bundle in this build: index-DpFFS1A4.js
+sha256 7625bc6453e39ad4bc84c9cabbe73642ba4a7a9956c5b39d4c44513f17d5f865
+version 1.0.2 (versionCode 3), signed with the project upload key, adhan audio bundled (res/raw/adhan.mp3)
