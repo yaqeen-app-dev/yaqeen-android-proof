@@ -332,6 +332,9 @@ SOCK=$(sock_now)
 node scripts/cdp-eval.mjs 9223 "typeof (window.SpeechRecognition||window.webkitSpeechRecognition)" > artifacts/voice-api.txt 2>&1
 step voice_api_probed eval "[ -s artifacts/voice-api.txt ]"
 step voice_real_tap_recorded eval "tap_text_any 'تحكم صوتي' && sleep 1 && { has_text 'غير متاح' && echo 'INFO webview has no speech API: app showed its honest unsupported toast' >> artifacts/voice-real.txt || echo 'INFO no toast within 1s: either it started listening or the toast was already gone' >> artifacts/voice-real.txt; }"
+# The recogniser needs the microphone permission. Left ungranted, Android puts its own dialog on top
+# and the app never reaches the listen screen: run 47821721981 kept that dialog in its artifact.
+adb shell pm grant $PKG android.permission.RECORD_AUDIO >/dev/null 2>&1 || true
 node scripts/cdp-eval.mjs 9223 @scripts/cdp-voice.js > artifacts/voice-intent.txt 2>&1
 step voice_intent_path_works eval "grep -q '\"ok\":true' artifacts/voice-intent.txt"
 
