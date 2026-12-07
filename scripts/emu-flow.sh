@@ -244,7 +244,7 @@ PYZ
   # while nothing was stored was exactly the failure this row is about.
   SOCK_T=$(sock_now); [ -n "$SOCK_T" ] && adb forward tcp:9225 localabstract:$SOCK_T >/dev/null 2>&1
   step prayer_tag_stored sh -c "node scripts/cdp-eval.mjs 9225 @scripts/cdp-tags.js > artifacts/tags.txt 2>&1; cat artifacts/tags.txt; grep -q '\"ok\":true' artifacts/tags.txt"
-  step reciters_licence_words eval "more_then 'قرّاء العالم' && sleep 3 && has_text 'متاح في القارئ' && has_text 'الرخصة قيد الفحص'"
+  step reciters_licence_words eval "more_then 'قرّاء العالم' && wait_text 'متاح في القارئ' && wait_text 'الرخصة قيد الفحص'"
   SOCK_M=$(sock_now); [ -n "$SOCK_M" ] && adb forward tcp:9229 localabstract:$SOCK_M >/dev/null 2>&1
   step mutashabihat_example sh -c "node scripts/cdp-eval.mjs 9229 @scripts/cdp-repeats.js > artifacts/repeats.txt 2>&1; cat artifacts/repeats.txt; grep -q '\"ok\":true' artifacts/repeats.txt"
   # ---- row 9: the reader plays all four playable reciters end to end (real <audio> time) ----
