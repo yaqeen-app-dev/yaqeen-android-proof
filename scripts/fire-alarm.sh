@@ -37,6 +37,15 @@ WAIT=$(( EP / 1000 - GOT + 45 ))
 [ "$WAIT" -gt 240 ] && WAIT=240
 sleep "$WAIT"
 
+# Whether the app is still alive and whether its alarm is still pending decides what a missing
+# notification means: a dead app has had its alarms cancelled by the system, a live app with the alarm
+# still queued means the alarm simply did not fire. Without this the log cannot tell the two apart.
+{
+  echo "app pid: $(timeout 25 adb shell pidof com.yaqeen.app | tr -d '\r')"
+  echo "device now: $(timeout 25 adb shell date -u +%s | tr -d '\r')"
+  echo "alarms still registered for the app:"
+  timeout 40 adb shell dumpsys alarm 2>/dev/null | grep -A3 "com.yaqeen.app" | head -20
+} > artifacts/fire-alarm-after.txt 2>&1
 timeout 40 adb shell dumpsys notification --noredact > artifacts/notif-after-fire.txt 2>/dev/null
 timeout 25 adb shell settings put global auto_time 1 >/dev/null 2>&1
 # grep -c prints 0 and exits 1 when it finds nothing, so "|| echo 0" appended a second line and the
