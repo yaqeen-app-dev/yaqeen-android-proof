@@ -205,8 +205,15 @@ PYZ
     XY=$(cat artifacts/xy-edit.txt); [ -z "$XY" ] && return 1; adb shell input tap $XY; sleep 1
   }
   zakat_negative() {
-    more_then 'حاسبة الزكاة' || return 1
-    sleep 3
+    # Run 47722248466 ended up on the prayer-times screen and typed -5000 into the city box. Open the
+    # row, then check we are not on that screen; if we are, go round again.
+    for _zt in 1 2 3; do
+      more_then 'حاسبة الزكاة' || return 1
+      sleep 3
+      has_text 'طريقة الحساب' || break
+      adb shell input keyevent KEYCODE_BACK; sleep 1
+    done
+    has_text 'طريقة الحساب' && { cp artifacts/w.xml artifacts/zakat-wrong-screen.xml; return 1; }
     tap_first_edit || return 1
     adb shell input keyevent KEYCODE_MOVE_END
     adb shell input text -- '-5000'      # the sign as text: a bare KEYCODE_MINUS never reached the field
