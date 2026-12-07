@@ -58,12 +58,13 @@ await send('Page.enable');
 
 const results = [];
 for (const spec of specs) {
-  const view = typeof spec === 'string' ? { name: spec } : spec;
+  const raw = typeof spec === 'string' ? { name: spec } : spec;
+  const { expect: want, ...view } = raw;
   const label = `${view.name}${view.surah ? `-${view.surah}` : ''}`.replace(/[^a-zA-Z0-9-]/g, '');
   const go = await evaluate(`window.__yaqeenGo(${JSON.stringify(view)}), true`);
   await sleep(900);
   const info = await evaluate(
-    "(() => { const t = document.body.innerText || ''; const els = [...document.querySelectorAll('button,a,input,select,textarea,[role=button]')]; const bad = els.filter((e) => { const txt = (e.innerText || '').trim(); const lab = e.getAttribute('aria-label') || e.getAttribute('title') || e.getAttribute('placeholder') || e.getAttribute('alt') || ''; return !txt && !lab; }); return { len: t.length, head: t.replace(/\\s+/g, ' ').slice(0, 120), interactive: els.length, unlabeled: bad.length }; })()",
+    "(() => { const t = document.body.innerText || ''; const els = [...document.querySelectorAll('button,a,input,select,textarea,[role=button]')]; const bad = els.filter((e) => { const txt = (e.innerText || '').trim(); const lab = e.getAttribute('aria-label') || e.getAttribute('title') || e.getAttribute('placeholder') || e.getAttribute('alt') || ''; return !txt && !lab; }); return { len: t.length, head: t.replace(/\\s+/g, ' ').slice(0, 120), text: t.replace(/\\s+/g, ' ').slice(0, 6000), interactive: els.length, unlabeled: bad.length }; })()",
   );
   const cap = await send('Page.captureScreenshot', { format: 'png' });
   let shot = false;
@@ -78,15 +79,19 @@ for (const spec of specs) {
     interactive: info.value?.interactive ?? 0,
     unlabeled: info.value?.unlabeled ?? 0,
     shot,
+    expect: want || null,
+    expectOk: want ? String(info.value?.text || '').includes(want) : null,
     error: go.error || null,
   };
   results.push(row);
-  process.stdout.write(`VIEW ${label} len=${row.len} interactive=${row.interactive} unlabeled=${row.unlabeled} shot=${shot}\n`);
+  process.stdout.write(`VIEW ${label} len=${row.len} interactive=${row.interactive} unlabeled=${row.unlabeled} shot=${shot} expect=${want ? (row.expectOk ? 'ok' : 'MISS') : '-'}\n`);
 }
 fs.writeFileSync(`${outDir}/sweep.json`, JSON.stringify(results, null, 1));
 const unlabeled = results.reduce((n, r) => n + r.unlabeled, 0);
 console.log(`A11Y ${unlabeled} interactive controls without an accessible name across ${results.length} screens`);
 const bad = results.filter((r) => !r.len || r.len < 40);
+const miss = results.filter((r) => r.expect && !r.expectOk);
 console.log(`SWEEP ${results.length} views, ${bad.length} with no text${bad.length ? `: ${bad.map((b) => b.view).join(', ')}` : ''}`);
+console.log(`CONTENT ${results.filter((r) => r.expect).length} views checked against their own text, ${miss.length} missing expected text${miss.length ? `: ${miss.map((b) => b.view).join(', ')}` : ''}`);
 ws.close();
-process.exit(bad.length ? 1 : 0);
+process.exit(bad.length || miss.length ? 1 : 0);

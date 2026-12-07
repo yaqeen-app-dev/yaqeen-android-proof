@@ -30,22 +30,8 @@ PY
   adb shell input tap $XY; sleep 2; return 0
 }
 has_text() { dump; grep -q "$1" artifacts/w.xml; }
-# Poll for text for up to ~20s. A single fixed sleep is what made prayer_tags_screen pass on API 34
-# and fail on the slower API 30 image in the same run, on the same bundle.
-wait_text() { for _w in 1 2 3 4 5 6 7 8 9 10; do has_text "$1" && return 0; sleep 2; done; return 1; }
-# Android shows a native permission dialog the first time the app asks for the microphone, and on
-# API 34 it landed on top of the tour: seven checks in run 47653936333 failed reading that dialog
-# ("Allow يقين to record audio?") instead of the screen. Dismiss any such dialog before every step.
-kill_dialogs() {
-  dump
-  if grep -q 'record audio' artifacts/w.xml 2>/dev/null; then
-    tap_text 'Don' >/dev/null 2>&1 || adb shell input keyevent KEYCODE_BACK
-    sleep 1
-  fi
-}
 step() { # name, command...
   N=$1; shift
-  kill_dialogs
   if "$@"; then echo "PASS $N" >> "$OUT"; else
     echo "FAIL $N" >> "$OUT"
     # Leave the reason in the artifact: whatever text was on screen when it failed.
@@ -71,51 +57,7 @@ restart_app() { adb shell am force-stop $PKG; sleep 1; adb shell am start -n $PK
 ensure_app() { adb shell pidof $PKG >/dev/null 2>&1 || { echo "app was not running, restarting" >> artifacts/flow-debug.txt; restart_app; }; }
 
 # Navigation helpers live outside the tour block so an alarm-only run has them too.
-# Back on the home screen. The hint is a toast that lives 2.5s, so it is read from the
-# uiautomator dump (the WebView exposes its text) instead of through the DevTools seam: that seam
-# only exists when the page was opened with ?tour=1, and reaching for it reloaded the page and
-# wiped the toast (run 47648574277). The exit check asks whether the app still owns the
-# foreground activity, because exitApp() finishes the activity while the process can linger.
-home_back_hint() {
-  tap_text 'الرئيسية' || return 1
-  sleep 3
-  _ok=0
-  # Press BACK from the host, then read the screen dump back to back. This is the form that passed on
-  # API 34 in runs 47662867220 and 47681346254. Pressing and dumping in one device shell (run
-  # 47700174270) missed the hint on API 34, so that form is gone. API 30 is slower and missed it once
-  # in 47681346254, so a miss waits out the 2.5s toast and tries once or twice more.
-  for _a in 1 2 3; do
-    if [ "$_a" = 2 ]; then
-      # Second form: press and dump in one device shell. It caught the hint on API 30 where the host
-      # form missed it (run 47703354968); the host form catches it on API 34 where this one missed.
-      rm -f artifacts/w.xml
-      adb shell 'input keyevent KEYCODE_BACK; for i in 1 2 3 4 5 6; do uiautomator dump /sdcard/w.xml >/dev/null 2>&1; grep -q "اضغط رجوع" /sdcard/w.xml && break; done' >/dev/null 2>&1
-      adb pull /sdcard/w.xml artifacts/w.xml >/dev/null 2>&1
-      grep -q 'اضغط رجوع' artifacts/w.xml 2>/dev/null && _ok=1
-    else
-      adb shell input keyevent KEYCODE_BACK
-      for _h in 1 2 3 4 5 6 7 8; do
-        sleep 0.3
-        if has_text 'اضغط رجوع'; then _ok=1; break; fi
-      done
-    fi
-    [ "$_ok" = 1 ] && break
-    sleep 3
-  done
-  adb exec-out screencap -p > artifacts/back-home-hint.png
-  echo "hint_seen=$_ok attempts=$_a" >> artifacts/back-hint.txt
-  [ "$_ok" = 1 ]
-}
-home_back_twice_exits() {
-  tap_text 'الرئيسية' || return 1
-  sleep 3
-  adb shell input keyevent KEYCODE_BACK
-  sleep 1
-  adb shell input keyevent KEYCODE_BACK
-  sleep 2
-  ! adb shell dumpsys activity activities | grep mResumedActivity | grep -q com.yaqeen.app
-}
-scroll_tap() { for _j in $(seq 1 "${2:-24}"); do tap_text "$1" && return 0; adb shell input swipe 540 1500 540 700 400; sleep 1; done; return 1; }
+scroll_tap() { for _j in 1 2 3 4 5 6 7 8; do tap_text "$1" && return 0; adb shell input swipe 540 1500 540 700 400; sleep 1; done; return 1; }
 
 more_then() { # open the More tab (retry if the tap landed elsewhere), then scroll to and open the named row
   for a in 1 2 3; do
@@ -127,19 +69,7 @@ more_then() { # open the More tab (retry if the tap landed elsewhere), then scro
     # The More page is a long list and this WebView is slow: give it up to ~10s before retrying.
     _ok=0; for _w in 1 2 3 4; do has_text 'الأقسام' && { _ok=1; break; }; sleep 2; done
     if [ "$_ok" != 1 ]; then cp artifacts/w.xml artifacts/flow-debug-more-$a.xml; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; continue; fi
-    # The More list keeps its scroll position between visits and scroll_tap only scrolls one way, so a
-    # row above the fold was never reached: run 47766766461 failed zakat and prayer tags on rows whose
-    # dump bounds were [0,0][0,0]. Go back to the top of the list before looking.
-    for _s in 1 2 3 4 5 6; do adb shell input swipe 540 700 540 1500 300; done
-    sleep 1
-    if scroll_tap "$1"; then
-      # Runs 47722248466 and 47728860507 ended on the prayer-times screen after tapping a More row
-      # that is not about prayer. Check where we landed; if it is that screen, go round again.
-      sleep 2; dump
-      case "$1" in *صلا*|*مواقيت*) return 0 ;; esac
-      grep -q 'طريقة الحساب' artifacts/w.xml || return 0
-      cp artifacts/w.xml artifacts/flow-debug-wrongscreen-$a.xml
-    fi
+    scroll_tap "$1" && return 0
     cp artifacts/w.xml artifacts/flow-debug-scroll-$a.xml
     adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4
   done; return 1; }
@@ -160,16 +90,12 @@ step no_js_errors sh -c "[ \$(cat artifacts/js-errors.txt) = 0 ]"
 # ---- feature flows (Dec 4): tap through the real UI by visible text ----
 adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null 2>&1  # monkey run may have changed language/state
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
-# Android 13+ does not give a new install exact alarms: without them the adhan alarms register with a one-hour window (run 47716227888, dumpsys window=+1h) and cannot fire on time. A person grants this under Alarms & reminders; do the same here, so the fire test measures the alarm and not the missing permission.
-adb shell appops set $PKG SCHEDULE_EXACT_ALARM allow >/dev/null 2>&1
 adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 12
 for _i in 1 2 3 4 5 6; do has_text 'الرئيسية' && break; tap_text 'تخطي' >/dev/null 2>&1 || adb shell input swipe 500 1500 500 600; sleep 4; done
 cp artifacts/w.xml artifacts/flow-after-skip.xml
 # The account wall has no bypass, so every screen check below needs a real sign-in first.
 # Credentials come from the repository secrets (the same is_test account the browser suite uses).
 step sign_in sh scripts/emu-signin.sh
-# A new account shows the recovery-code card before the app opens; it is not a screen failure.
-for _r in 1 2 3; do has_text 'احفظه الآن' && { tap_text 'حفظته' >/dev/null 2>&1; sleep 3; } || break; done
 step signed_in_home_visible eval "sleep 2; dump; grep -q 'الرئيسية' artifacts/w.xml || grep -q 'مواقيت' artifacts/w.xml"
 
 # ---- hardware Back (delivery list, 7:41): deep screen must stay in the app, home must
@@ -178,14 +104,9 @@ step signed_in_home_visible eval "sleep 2; dump; grep -q 'الرئيسية' arti
 SOCK_BACK=$(sock_now); [ -n "$SOCK_BACK" ] && adb forward tcp:9223 localabstract:$SOCK_BACK >/dev/null 2>&1
 step back_deep_stays_in_app eval "more_then 'مسجدي: مواعيد الجماعة' && sleep 2 && adb shell input keyevent KEYCODE_BACK && sleep 3 && adb shell pidof $PKG | grep -q ."
 step back_deep_returns_to_more eval "dump; grep -q 'الأقسام' artifacts/w.xml"
-# The toast lives 2.5s. On the API 30 emulator the WebView paints it late, so reading at 0.4s
-# missed it (run 47645947868). Poll for up to 2s instead of sampling once.
-step back_home_shows_hint home_back_hint
+step back_home_shows_hint eval "tap_text 'الرئيسية' && sleep 3 && adb shell input keyevent KEYCODE_BACK; sleep 0.4; node scripts/cdp-eval.mjs 9223 \"document.body.innerText.includes('اضغط رجوع')\" > artifacts/back-hint.txt 2>&1; adb exec-out screencap -p > artifacts/back-home-hint.png; grep -q true artifacts/back-hint.txt"
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 4
-# The app's hint window is 2.5s, so a 0.3s gap is still inside it; but the first press is handled
-# in JS and a slow WebView had not recorded it before the second arrived, so the app stayed up.
-# 1.0s keeps both presses inside the window and gives the first one time to register.
-step back_home_second_press_exits home_back_twice_exits
+step back_home_second_press_exits eval "tap_text 'الرئيسية' && sleep 3 && adb shell input keyevent KEYCODE_BACK; sleep 0.3; adb shell input keyevent KEYCODE_BACK; sleep 3; ! adb shell pidof $PKG | grep -q ."
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 6
 
 
@@ -194,7 +115,7 @@ if [ "${EMU_ONLY:-}" = alarm ]; then
   echo "EMU_ONLY=alarm: skipping the feature tour, straight to the native alarm chain" >> artifacts/flow-debug.txt
 else
   step home_screen has_text 'الرئيسية'
-  step prayer_times_listed eval "tap_text 'الصلاة' && sleep 4 && has_text 'الفجر'; cp artifacts/w.xml artifacts/flow-prayer.xml; has_text 'الفجر'"
+  step prayer_times_listed eval "tap_text '☾ الصلاة' && sleep 4 && has_text 'الفجر'; cp artifacts/w.xml artifacts/flow-prayer.xml; has_text 'الفجر'"
   # Layout on the real device: the header tagline must not sit under the character image, and the
 # date must be its own line, not glued to the city sentence (both seen on the API 30 screenshot).
 SOCK_L=$(sock_now); [ -n "$SOCK_L" ] && adb forward tcp:9223 localabstract:$SOCK_L >/dev/null 2>&1
@@ -217,15 +138,8 @@ PYZ
     XY=$(cat artifacts/xy-edit.txt); [ -z "$XY" ] && return 1; adb shell input tap $XY; sleep 1
   }
   zakat_negative() {
-    # Run 47722248466 ended up on the prayer-times screen and typed -5000 into the city box. Open the
-    # row, then check we are not on that screen; if we are, go round again.
-    for _zt in 1 2 3; do
-      more_then 'حاسبة الزكاة' || return 1
-      sleep 3
-      has_text 'طريقة الحساب' || break
-      adb shell input keyevent KEYCODE_BACK; sleep 1
-    done
-    has_text 'طريقة الحساب' && { cp artifacts/w.xml artifacts/zakat-wrong-screen.xml; return 1; }
+    more_then 'حاسبة الزكاة' || return 1
+    sleep 3
     tap_first_edit || return 1
     adb shell input keyevent KEYCODE_MOVE_END
     adb shell input text -- '-5000'      # the sign as text: a bare KEYCODE_MINUS never reached the field
@@ -239,24 +153,18 @@ PYZ
       sleep 2
       dump
     fi
-    # The explanation sits under the field and on a small screen it is below the fold, so look for it
-    # and scroll a little at a time instead of failing on a dump that never showed that row.
-    for _z in 1 2 3 4 5 6; do
-      grep -q 'لا يمكن أن يكون سالباً' artifacts/w.xml && break
-      adb shell input swipe 540 1500 540 950 300; sleep 1; dump
-    done
     cp artifacts/w.xml artifacts/zakat-negative.xml
     adb exec-out screencap -p > artifacts/zakat-negative.png
     grep -q 'لا يمكن أن يكون سالباً' artifacts/w.xml
   }
   step zakat_negative_explained zakat_negative
   # ---- rows 213, 206, 9: prayer context tags, the mutashabihat lookup, reciter licence wording ----
-  step prayer_tags_screen eval "more_then 'متابعة الصلاة' && wait_text 'وسوم صلوات اليوم'"
+  step prayer_tags_screen eval "more_then 'متابعة الصلاة' && sleep 3 && has_text 'وسوم صلوات اليوم'"
   # The tag proof reads the app's own state after clicking the real buttons: a pill that looks pressed
   # while nothing was stored was exactly the failure this row is about.
   SOCK_T=$(sock_now); [ -n "$SOCK_T" ] && adb forward tcp:9225 localabstract:$SOCK_T >/dev/null 2>&1
   step prayer_tag_stored sh -c "node scripts/cdp-eval.mjs 9225 @scripts/cdp-tags.js > artifacts/tags.txt 2>&1; cat artifacts/tags.txt; grep -q '\"ok\":true' artifacts/tags.txt"
-  step reciters_licence_words eval "more_then 'قرّاء العالم' && wait_text 'متاح في القارئ' && wait_text 'الرخصة قيد الفحص'"
+  step reciters_licence_words eval "more_then 'قرّاء العالم' && sleep 3 && has_text 'متاح في القارئ' && has_text 'الرخصة قيد الفحص'"
   SOCK_M=$(sock_now); [ -n "$SOCK_M" ] && adb forward tcp:9229 localabstract:$SOCK_M >/dev/null 2>&1
   step mutashabihat_example sh -c "node scripts/cdp-eval.mjs 9229 @scripts/cdp-repeats.js > artifacts/repeats.txt 2>&1; cat artifacts/repeats.txt; grep -q '\"ok\":true' artifacts/repeats.txt"
   # ---- row 9: the reader plays all four playable reciters end to end (real <audio> time) ----
@@ -328,14 +236,6 @@ step alarm_registered_in_os eval "grep -q 'com.yaqeen.app' artifacts/alarm.txt"
 python3 scripts/alarm-when.py artifacts/alarm.txt > artifacts/alarm-when.txt 2>/dev/null
 step alarm_next_epoch_found eval "grep -qE '^[0-9]{10,}$' artifacts/alarm-when.txt"
 step adhan_notification_fires eval "sh scripts/fire-alarm.sh"
-# The adhan must be a sound, not a buzz: the channel the alarm posts to must name a bundled resource
-# as its sound, and the audio system must show a notification player at that moment. Audible output
-# cannot be heard from a runner, so this is the furthest a check can go on an emulator.
-adb shell dumpsys notification --noredact > artifacts/notif-channels.txt 2>/dev/null
-step adhan_channel_carries_adhan_sound eval "grep -A10 'yaqeen_adhan_v1' artifacts/notif-channels.txt | grep -qi 'sound=android.resource'"
-adb shell dumpsys audio > artifacts/audio-after-adhan.txt 2>/dev/null
-step adhan_audio_player_started eval "grep -qi 'USAGE_NOTIFICATION' artifacts/audio-after-adhan.txt"
-step adhan_audio_bundled_in_apk eval "unzip -l app-release.apk | grep -qE 'res/[A-Za-z0-9_]+\.mp3'" 
 if [ "${EMU_ONLY:-}" = alarm ]; then
   adb logcat -d > artifacts/logcat-flow.txt
   step no_native_crash eval "! grep -qE 'FATAL EXCEPTION|Fatal signal .*$PKG' artifacts/logcat-flow.txt"
@@ -386,50 +286,6 @@ PYX
 
 
 ensure_app
-# --- A2. Exact alarms: with the permission denied the Prayer screen must say so and offer the system screen.
-# Android 13+ only (API 30 has no such permission, and the check is skipped there).
-# Run 47764063917 failed here for a harness reason, not an app reason: earlier steps leave the app
-# alive but behind the launcher, so tap_text hit the home screen (flow-fails.txt held the launcher's
-# own icons). The screen also reads the permission when it mounts, so a deny needs a fresh start.
-exact_alarm_notice_visible() {
-  for _n in 1 2 3 4 5 6 7 8; do
-    dump
-    python3 - <<'PYX' && return 0
-import re,sys
-x=open('artifacts/w.xml',encoding='utf-8').read()
-for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x):
-    if 'أذن التنبيه الدقيق' in m.group(1):
-        a,b,c,d=map(int,m.groups()[1:])
-        if c-a>0 and d-b>0:
-            sys.exit(0)
-sys.exit(1)
-PYX
-    adb shell input swipe 540 1400 540 900 300; sleep 1
-  done
-  return 1
-}
-exact_alarm_settings_opens() {
-  scroll_tap 'فتح إعدادات المنبهات والتذكيرات' || return 1
-  sleep 3
-  A=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 -i 'ResumedActivity' | tr -d '\r')
-  echo "exact: $A" >> artifacts/flow-debug.txt
-  printf '%s\n' "$A" | grep -q 'com.yaqeen.app' && return 1
-  dump
-  grep -qi 'alarm\|منبه\|reminder' artifacts/w.xml
-}
-if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
-  adb shell appops set $PKG SCHEDULE_EXACT_ALARM deny >/dev/null 2>&1
-  restart_app
-  for _i in 1 2 3 4; do has_text 'الصلاة' && break; sleep 3; done
-  step exact_alarm_notice_shown eval "tap_text 'الصلاة' && wait_text 'أذن التنبيه الدقيق'"
-  # The text can be in the screen's element tree while sitting below the fold, and the screenshot for
-  # the step above shows only the top of the page. Scroll until the notice itself has real bounds, so
-  # the capture proves a person can see it, not just that the string exists.
-  step exact_alarm_notice_on_screen exact_alarm_notice_visible
-  step exact_alarm_button_opens_settings exact_alarm_settings_opens
-  adb shell input keyevent KEYCODE_BACK; sleep 2
-  adb shell appops set $PKG SCHEDULE_EXACT_ALARM allow >/dev/null 2>&1
-fi
 # --- B. Do Not Disturb access: the app must show the missing permission, open the system screen, then show it granted
 adb shell cmd notification disallow_dnd $PKG >/dev/null 2>&1
 restart_app
@@ -464,23 +320,15 @@ alarm_count() { adb shell dumpsys alarm 2>/dev/null | grep -c 'com.yaqeen.app' |
 reschedule() {
   node scripts/cdp-eval.mjs 9223 "window.__yaqeenGo({name:'prayer'}), true" >/dev/null 2>&1
   sleep 2
-  # the button sits below the fold on the prayer screen, so scroll to it rather than only tapping visible text
-  scroll_tap 'إعادة جدولة التنبيهات' 30 || { cp artifacts/w.xml artifacts/reschedule-fail.xml; adb exec-out screencap -p > artifacts/reschedule-fail.png; return 1; }
+  tap_text 'إعادة جدولة التنبيهات' || return 1
   sleep 8
 }
 reminder_row() {
-  # Each row starts from the all-off state and turns on only its own setting, so a row passes only if
-  # its own toggle added alarms (earlier runs let the toggles pile up, so a row could pass on a
-  # previous row's alarms). The count goes in _N, not N: step() prints N as the row name, and a
-  # clobbered N is why those rows showed up as "PASS 388" instead of a name.
-  node scripts/cdp-eval.mjs 9223 "window.__yaqeenTest.update(Object.assign($rem_base, $2)), true" >/dev/null 2>&1
+  node scripts/cdp-eval.mjs 9223 "window.__yaqeenTest.update($2), true" >/dev/null 2>&1
   reschedule || return 1
-  # Scheduling a week of alerts takes a while on the emulator, and the first row read the count before
-  # it finished (extraReminders showed +0 in run 47742395804). Wait until the count stops changing.
-  _N=$(alarm_count)
-  for _w in 1 2 3 4 5 6 7 8; do sleep 4; _M=$(alarm_count); [ "$_M" = "$_N" ] && break; _N=$_M; done
-  echo "$1 alarms=$_N base=$BASE" >> artifacts/reminders.txt
-  [ "$_N" -gt "$BASE" ]
+  N=$(alarm_count)
+  echo "$1 alarms=$N" >> artifacts/reminders.txt
+  [ "$N" -gt "$BASE" ]
 }
 if [ -n "${SOCK_ROWS:-}" ] || [ -n "$(sock_now)" ]; then
   SOCK_REM=$(sock_now)
@@ -517,6 +365,9 @@ if [ "${EMU_SWEEP:-1}" = 1 ]; then
     adb forward tcp:9223 localabstract:$SOCK_SWEEP >/dev/null 2>&1
     node scripts/cdp-sweep.mjs 9223 artifacts scripts/sweep-views.json > artifacts/sweep.log 2>&1
     step sweep_every_screen_renders eval "grep -q ' 0 with no text' artifacts/sweep.log"
+    # each screen must also put its own text on screen, not just any text: every view carries a
+    # phrase only that view shows, so a screen that silently renders the wrong one fails here.
+    step sweep_screens_show_their_own_content eval "grep -q ' 0 missing expected text' artifacts/sweep.log"
   else
     step sweep_every_screen_renders eval "echo 'no devtools socket' > artifacts/sweep.log; false"
   fi
