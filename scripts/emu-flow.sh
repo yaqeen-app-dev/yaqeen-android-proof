@@ -375,10 +375,24 @@ PYX
 ensure_app
 # --- A2. Exact alarms: with the permission denied the Prayer screen must say so and offer the system screen.
 # Android 13+ only (API 30 has no such permission, and the check is skipped there).
+# Run 47764063917 failed here for a harness reason, not an app reason: earlier steps leave the app
+# alive but behind the launcher, so tap_text hit the home screen (flow-fails.txt held the launcher's
+# own icons). The screen also reads the permission when it mounts, so a deny needs a fresh start.
+exact_alarm_settings_opens() {
+  scroll_tap 'فتح إعدادات المنبهات والتذكيرات' || return 1
+  sleep 3
+  A=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 -i 'ResumedActivity' | tr -d '\r')
+  echo "exact: $A" >> artifacts/flow-debug.txt
+  printf '%s\n' "$A" | grep -q 'com.yaqeen.app' && return 1
+  dump
+  grep -qi 'alarm\|منبه\|reminder' artifacts/w.xml
+}
 if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
   adb shell appops set $PKG SCHEDULE_EXACT_ALARM deny >/dev/null 2>&1
+  restart_app
+  for _i in 1 2 3 4; do has_text 'الصلاة' && break; sleep 3; done
   step exact_alarm_notice_shown eval "tap_text 'الصلاة' && wait_text 'أذن التنبيه الدقيق'"
-  step exact_alarm_button_opens_settings eval "scroll_tap 'فتح إعدادات المنبهات والتذكيرات' && sleep 3 && ACT=\$(adb shell dumpsys activity activities | grep -m1 -i 'ResumedActivity'); echo \"exact: \$ACT\" >> artifacts/flow-debug.txt; echo \"\$ACT\" | grep -qvi 'com.yaqeen.app'"
+  step exact_alarm_button_opens_settings exact_alarm_settings_opens
   adb shell input keyevent KEYCODE_BACK; sleep 2
   adb shell appops set $PKG SCHEDULE_EXACT_ALARM allow >/dev/null 2>&1
 fi
