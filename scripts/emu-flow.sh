@@ -290,6 +290,9 @@ step prayer_times_use_a_real_twelve_hour_clock sh scripts/noon-check.sh
 # The times are on a named clock now, and on the emulator (phone zone UTC, city Cairo) the line has to
 # say how far apart they are, not just name the city (QA pass 18).
 step prayer_times_name_their_clock eval "dump && grep -q 'توقيت القاهرة' artifacts/w.xml"
+# QA pass 25: the reading position has to be saved as a person reads, not only when a surah opens. This
+# opens الملك, scrolls it, and reads the stored lastRead: the row fails unless the ayah moved.
+step reader_saves_the_verse_you_scrolled_to sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-lastread.js > artifacts/lastread.txt 2>&1; head -c 600 artifacts/lastread.txt; grep -q '\"ok\":true' artifacts/lastread.txt"
 step open_quran eval "tap_text 'القرآن' && sleep 4 && cp artifacts/w.xml artifacts/flow-quran-pre.xml; has_text 'الفاتحة'; cp artifacts/w.xml artifacts/flow-quran.xml; has_text 'الفاتحة'"
   step open_more eval "tap_text 'المزيد' && has_text 'الاستماع للقرآن'"
   cp artifacts/w.xml artifacts/flow-more-open.xml
