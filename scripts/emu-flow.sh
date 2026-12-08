@@ -314,6 +314,30 @@ adb shell am broadcast -n $PKG/.SilentReceiver -a com.yaqeen.app.SILENT_START >/
 step silent_start_sets_dnd eval "[ \"\$(adb shell settings get global zen_mode | tr -d '\\r')\" != 0 ]"
 adb shell am broadcast -n $PKG/.SilentReceiver -a com.yaqeen.app.SILENT_END >/dev/null 2>&1; sleep 2
 step silent_end_restores eval "[ \"\$(adb shell settings get global zen_mode | tr -d '\\r')\" = 0 ]"
+
+# ================= Adhan voice picker: the choice must reach the OS, not just the page =================
+# A channel's sound is fixed when the channel is created, so each voice has its own channel. Choosing a
+# voice re-runs the 7-day plan, which is what creates that channel; these steps read the OS back.
+scroll_until() { # text, max swipes
+  _su_t=$1; _su_n=${2:-10}; _su_i=0
+  while [ $_su_i -lt $_su_n ]; do
+    dump
+    grep -q "$_su_t" artifacts/w.xml && return 0
+    adb shell input swipe 540 1700 540 700 250
+    sleep 1
+    _su_i=$((_su_i + 1))
+  done
+  dump
+  grep -q "$_su_t" artifacts/w.xml
+}
+step adhan_voice_picker_shown eval "tap_text '☾ الصلاة' && sleep 4 && scroll_until 'المسجد النبوي' 12"
+step adhan_voice_channel_created eval "scroll_until 'المسجد النبوي' 12 && TAP_NO_BAR=1 tap_text 'المسجد النبوي' && sleep 9 && adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_adhan_v1_madinah artifacts/channels.txt"
+step adhan_voice_channel_has_its_sound eval "grep -A10 yaqeen_adhan_v1_madinah artifacts/channels.txt | grep -q adhan_madinah"
+step fajr_voice_channel_created eval "scroll_until 'مسجد مالمو' 12 && TAP_NO_BAR=1 tap_text 'مسجد مالمو' && sleep 9 && adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_fajr_malmo artifacts/channels.txt"
+step fajr_voice_channel_has_its_sound eval "grep -A10 yaqeen_fajr_malmo artifacts/channels.txt | grep -q adhan_malmo"
+# Malmo is Opus. Posting on its channel makes the system decode the resource; the bundled mp3 channel is
+# the control. Both logs are kept so a failure can be attributed rather than guessed.
+step malmo_sound_opens_without_error eval "adb logcat -c; adb shell cmd notification post -c yaqeen_adhan_v1 ctl 'control' >/dev/null 2>&1; sleep 5; adb logcat -d > artifacts/audio-control.txt 2>&1; adb logcat -c; adb shell cmd notification post -c yaqeen_fajr_malmo mal 'malmo' >/dev/null 2>&1; sleep 5; adb logcat -d > artifacts/audio-malmo.txt 2>&1; ! grep -qiE 'MediaPlayer.*(error|failed)|Failed to open|Could not open|NotFoundException|Unsupported.*codec' artifacts/audio-malmo.txt"
 # ================= Dec 5: the three "phone-only" items, closed on the emulator =================
 # tap_text_any: like tap_text but without the bottom-bar cutoff (the voice button sits at the very bottom)
 tap_text_any() {

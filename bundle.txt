@@ -1,2 +1,3 @@
-web bundle in this build: index-D7NHPRJ5.js
+web bundle in this build: index-C4IFXkF9.js
 app 1.0.6, versionCode 7
+adhan voices: default, andrewler, madinah, malmo (Fajr only)
