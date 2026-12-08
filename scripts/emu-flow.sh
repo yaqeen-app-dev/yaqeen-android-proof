@@ -294,7 +294,10 @@ step prayer_times_name_their_clock eval "dump && grep -q 'توقيت القاه�
 # opens الملك, scrolls it, and reads the stored lastRead: the row fails unless the ayah moved.
 step reader_saves_the_verse_you_scrolled_to sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-lastread.js > artifacts/lastread.txt 2>&1; head -c 600 artifacts/lastread.txt; grep -q '\"ok\":true' artifacts/lastread.txt"
 step open_quran eval "tap_text 'القرآن' && sleep 4 && cp artifacts/w.xml artifacts/flow-quran-pre.xml; has_text 'الفاتحة'; cp artifacts/w.xml artifacts/flow-quran.xml; has_text 'الفاتحة'"
-  step open_more eval "tap_text 'المزيد' && has_text 'الاستماع للقرآن'"
+  # QA pass 26: one time, two screens, two answers. This reads the prayer card and a saved reminder row and
+# requires the app to draw both in the same digit system, and reports which one it is.
+step times_use_one_digit_system sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-times.js > artifacts/times.txt 2>&1; head -c 600 artifacts/times.txt; grep -q '\"ok\":true' artifacts/times.txt"
+step open_more eval "tap_text 'المزيد' && has_text 'الاستماع للقرآن'"
   cp artifacts/w.xml artifacts/flow-more-open.xml
   # Zakat: a negative amount must not be taken silently (delivery list, 7:41).
   tap_first_edit() {
