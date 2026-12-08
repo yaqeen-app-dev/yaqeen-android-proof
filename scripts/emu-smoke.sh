@@ -76,7 +76,30 @@ $ADB exec-out screencap -p > artifacts/04-after-monkey.png
 $ADB logcat -d > artifacts/logcat.txt
 if grep -q "js.error" artifacts/logcat.txt; then say "JS error in the app"; grep "js.error" artifacts/logcat.txt | head -3; exit 1; fi
 if grep -q "FATAL EXCEPTION" artifacts/logcat.txt || grep -q "ANR in $PKG" artifacts/logcat.txt || grep -qE "Fatal signal .*$PKG" artifacts/logcat.txt; then say "CRASH or ANR found (Java or native)"; exit 1; fi
-$ADB shell pidof "$PKG" > /dev/null || { say "app not running after the monkey run"; exit 1; }
+# The app can be killed by the system instead of crashing. On run 47988901202 the emulator's Google Play
+# Services processes died at 04:47:58 and the platform killed the app 34ms later ("depends on provider
+# com.google.android.gms/.fonts.provider.FontsProvider in dying proc com.google.android.gms.persistent"),
+# with no FATAL EXCEPTION from our package anywhere in logcat. That says nothing about the app, so it is
+# recorded and the app is launched once more; a real crash or ANR in our package still fails right here.
+if ! $ADB shell pidof "$PKG" > /dev/null; then
+  say "app not running after the monkey run; reading why"
+  KILL=$(grep -E "Killing .*$PKG|Force removing ActivityRecord.*$PKG" artifacts/logcat.txt 2>/dev/null | tail -3)
+  echo "$KILL" > artifacts/after-monkey-kill.txt
+  echo "$KILL"
+  if grep -q "FATAL EXCEPTION" artifacts/logcat.txt || grep -q "ANR in $PKG" artifacts/logcat.txt || grep -qE "Fatal signal .*$PKG" artifacts/logcat.txt; then
+    say "CRASH or ANR found after the monkey run"; exit 1
+  fi
+  case "$KILL" in
+    *"depends on provider"*|*"has died"*|*"lowmemorykiller"*)
+      say "the system killed the app, no crash in our package; launching it again"
+      launch || exit 1
+      $ADB shell pidof "$PKG" > /dev/null || { say "app still not running after a relaunch"; exit 1; }
+      ;;
+    *)
+      say "app not running after the monkey run and the kill reason is not in logcat"; exit 1
+      ;;
+  esac
+fi
 say "running the flow"
 sh scripts/emu-flow.sh || { say "flow checks failed"; exit 1; }
 say "emulator smoke ok"
