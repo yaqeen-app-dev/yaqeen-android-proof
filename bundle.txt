@@ -1,4 +1,4 @@
-app-release.apk from yaqeen fc94125 (1.0.8: the chosen city's own zone named on screen, city aliases, the city's civil day)
-release-signed with the Yaqeen upload key (SHA-256 31156b63...), 29266537 bytes, sha256 bbf1c1579432522de9ce0ff88bfdd82199ba4fc48758d6b68237e527ffd72133, bundle index-0dNrLrXA.js
-the web deploy of the same source is index-BhKspLnG.js; the app build differs only in its base path (/) instead of /yaqeen-android-proof/
-app 1.0.8, versionCode 9
+app-release.apk from yaqeen 48d17e6 (1.0.9: surah names carry their hamza - إبراهيم, الإنسان, سبأ, النبأ, الانفطار, الانشقاق - and the language picker offers a language only when its catalog is whole)
+release-signed with the Yaqeen upload key (SHA-256 31156b63...), 29278032 bytes, sha256 d990cddc826fb8d47181135183a4ca5c668d458824e41c36cf98c496ff67ae7a, bundle index-grxnEIet.js
+the web deploy of the same source is index-BNfyuPbW.js; the app build differs only in its base path (/) instead of /yaqeen-android-proof/
+app 1.0.9, versionCode 10
