@@ -41,14 +41,18 @@ PY
 }
 has_text() { dump; grep -q "$1" artifacts/w.xml; }
 step() { # name, command...
-  N=$1; shift
-  if "$@"; then echo "PASS $N" >> "$OUT"; else
-    echo "FAIL $N" >> "$OUT"
+  # The name lives in a variable that nothing else may touch. dash has no local scope: a helper that
+  # reuses the same name silently rewrites the step's name, and the run then reports "PASS 373" instead
+  # of "PASS reminder_duha_witr_night" (run 47990007978). A check whose name is a number is a check the
+  # ledger cannot cite, so this name is private by convention: only this function uses _step_name.
+  _step_name=$1; shift
+  if "$@"; then echo "PASS $_step_name" >> "$OUT"; else
+    echo "FAIL $_step_name" >> "$OUT"
     # Leave the reason in the artifact: whatever text was on screen when it failed.
     dump
-    { echo "== FAIL $N"; grep -o 'text="[^"]*"' artifacts/w.xml | head -120; } >> artifacts/flow-fails.txt 2>/dev/null
+    { echo "== FAIL $_step_name"; grep -o 'text="[^"]*"' artifacts/w.xml | head -120; } >> artifacts/flow-fails.txt 2>/dev/null
   fi
-  adb exec-out screencap -p > "artifacts/flow-$N.png"
+  adb exec-out screencap -p > "artifacts/flow-$_step_name.png"
 }
 # Helpers are defined before the first step uses them: dash resolves a function at call time,
 # so a definition further down the file is simply "not found" when the step runs.
@@ -399,9 +403,9 @@ reschedule() {
 reminder_row() {
   node scripts/cdp-eval.mjs 9223 "window.__yaqeenTest.update($2), true" >/dev/null 2>&1
   reschedule || return 1
-  N=$(alarm_count)
-  echo "$1 alarms=$N" >> artifacts/reminders.txt
-  [ "$N" -gt "$BASE" ]
+  _alarms=$(alarm_count)
+  echo "$1 alarms=$_alarms" >> artifacts/reminders.txt
+  [ "$_alarms" -gt "$BASE" ]
 }
 if [ -n "${SOCK_ROWS:-}" ] || [ -n "$(sock_now)" ]; then
   SOCK_REM=$(sock_now)

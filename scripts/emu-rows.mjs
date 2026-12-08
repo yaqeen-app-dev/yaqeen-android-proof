@@ -35,7 +35,32 @@ const CHECKS = [
     act: `(() => { const el = document.querySelector('input[aria-label="ابحث عن مدينتك"]'); if (!el) return false; const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; set.call(el, 'المنيا'); el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`,
     expect: ['المنيا'],
   },
-  { row: '28-seed', view: { name: 'reader', surah: 1 }, seed: "window.__yaqeenTest.update({ theme: 'night-read' }), true", expect: [] },
+  {
+    // Row 28: the night reading mode has to be more than a chip that lights up. Flip the theme off and
+    // back, read the real background variable each time, and require the night one to differ and to be
+    // warm (red above blue: it is a low-blue theme). The seeded theme is restored before returning, so
+    // the screenshot on this row still shows the reader in night mode.
+    row: '28-seed',
+    view: { name: 'reader', surah: 1 },
+    seed: "window.__yaqeenTest.update({ theme: 'night-read' }), true",
+    expect: [],
+    expr: `(async () => {
+      const root = document.documentElement;
+      const prev = root.dataset.theme;
+      const bg = () => getComputedStyle(root).getPropertyValue('--bg').trim();
+      window.__yaqeenTest.update({ theme: 'dark-gold' });
+      await new Promise(r => setTimeout(r, 600));
+      const day = bg();
+      window.__yaqeenTest.update({ theme: 'night-read' });
+      await new Promise(r => setTimeout(r, 600));
+      const night = bg();
+      const hex = night.replace('#', '');
+      const warm = hex.length === 6 && parseInt(hex.slice(0, 2), 16) > parseInt(hex.slice(4, 6), 16);
+      const applied = root.dataset.theme;
+      window.__yaqeenTest.update({ theme: prev || 'night-read' });
+      return { ok: applied === 'night-read' && day !== night && warm, applied, day, night, warm };
+    })()`,
+  },
   { row: '36', view: { name: 'khushu' }, expect: ['ابدأ'] },
   { row: '187', view: { name: 'tasbih' }, expect: ['تراجع خطوة'] },
   { row: '178', view: { name: 'prayer' }, expect: ['الإقامة'] },
@@ -54,10 +79,27 @@ const CHECKS = [
   },
   { row: '189', view: { name: 'duascheduler' }, expect: ['جدول الأدعية', 'دعاء كل أسبوع'] },
   {
+    // Row 75: low-vision / elderly mode must actually enlarge the text, not just set a flag. Measure the
+    // body font size in general mode and in elderly mode and require the second to be bigger. The seeded
+    // mode is restored before returning so the row's screenshot still shows the large-text home.
     row: '75',
     view: { name: 'home' },
     seed: "window.__yaqeenTest.update({ audience: 'elderly' }), true",
     expect: ['مواقيت'],
+    expr: `(async () => {
+      const root = document.documentElement;
+      const prev = root.dataset.audience;
+      const px = () => parseFloat(getComputedStyle(document.body).fontSize);
+      window.__yaqeenTest.update({ audience: 'general' });
+      await new Promise(r => setTimeout(r, 600));
+      const normal = px();
+      window.__yaqeenTest.update({ audience: 'elderly' });
+      await new Promise(r => setTimeout(r, 600));
+      const large = px();
+      const text = root.dataset.text;
+      window.__yaqeenTest.update({ audience: prev || 'elderly' });
+      return { ok: text === 'large' && large > normal && large >= 18, text, normal, large };
+    })()`,
   },
   { row: '169', view: { name: 'ethics' }, expect: ['أخلاق الجيرة والعمل', 'صحيح البخاري ٦٠١٨'] },
   {
@@ -146,16 +188,22 @@ for (const c of CHECKS) {
       missing.push(want);
     }
   }
+  let detail;
   if (c.expr) {
     const e = await evaluate(c.expr);
-    if (e.value !== true) {
+    const v = e.value;
+    // A plain true passes. A check that measured something returns {ok, ...numbers} so the numbers land
+    // in rows.json: a check that says why it passed is worth more than one that only says it did.
+    const ok = v === true || (v && typeof v === 'object' && v.ok === true);
+    if (v && typeof v === 'object') detail = v;
+    if (!ok) {
       pass = false;
       missing.push(`expr:${c.expr.slice(0, 60)}`);
     }
   }
   const cap = await send('Page.captureScreenshot', { format: 'png' });
   if (cap.result?.data) fs.writeFileSync(`${outDir}/row-${label}.png`, Buffer.from(cap.result.data, 'base64'));
-  results.push({ row: c.row, view: c.view.name, pass, missing, head: body.replace(/\s+/g, ' ').slice(0, 120) });
+  results.push({ row: c.row, view: c.view.name, pass, missing, head: body.replace(/\s+/g, ' ').slice(0, 120), ...(detail ? { detail } : {}) });
   process.stdout.write(`ROW ${c.row} ${pass ? 'PASS' : 'FAIL'}${pass ? '' : ` missing=${missing.join(',')}`}\n`);
 }
 fs.writeFileSync(`${outDir}/rows.json`, JSON.stringify(results, null, 1));
