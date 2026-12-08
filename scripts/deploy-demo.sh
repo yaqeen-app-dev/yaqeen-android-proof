@@ -26,7 +26,10 @@ if git diff --cached --quiet; then
   echo "nothing to deploy: gh-pages already matches this build"
   exit 0
 fi
-git -c user.name="Yaqeen" -c user.email="dev@yaqeen.app" commit -q -m "Demo site: web build $BUNDLE (app $(node -p 'require(\"./package.json\").version'))"
+# The version comes from the source tree, not the worktree: gh-pages carries no package.json, and the
+# inline form with escaped quotes failed and left an empty version in the message ("(app )").
+VER=$(node -p 'require("/home/sandbox/projects/yaqeen/package.json").version' 2>/dev/null || echo unknown)
+git -c user.name="Yaqeen" -c user.email="dev@yaqeen.app" commit -q -m "Demo site: web build $BUNDLE (app $VER)"
 # Read the committed index.html back before pushing: once the site's index points at a bundle that is
 # not in the branch, the page is blank for everyone, and a commit that looks successful hides it.
 COMMITTED=$(git show HEAD:index.html | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1)
