@@ -232,6 +232,10 @@ step account_shows_its_short_code sh -c "sleep 8; node scripts/cdp-eval.mjs 9223
 # QA pass 21: the multi-ayah adhkar card on the phone, read the way the web check reads it. The number
 # on each line has to name the ayah that line quotes, in order, and never sit on a basmala line.
 step adhkar_multi_ayah_marks_in_order sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-adhkar.js > artifacts/adhkar-order.txt 2>&1; head -c 900 artifacts/adhkar-order.txt; grep -q '\"ok\":true' artifacts/adhkar-order.txt"
+# QA pass 22: the tasbih goal. It used to be the screen's own state, so the count survived a reload and
+# the goal did not. Set it to 99, reload, and the screen has to come back counting to 99 with that pill
+# marked. The read half puts the goal back to 33 so the rest of the tour is unaffected.
+step tasbih_goal_survives_a_reload sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-tasbih-write.js > artifacts/tasbih-write.txt 2>&1; sleep 12; node scripts/cdp-eval.mjs 9223 @scripts/cdp-tasbih-read.js > artifacts/tasbih-read.txt 2>&1; head -c 900 artifacts/tasbih-read.txt; grep -q '\"ok\":true' artifacts/tasbih-read.txt"
 
 # ---- hardware Back (delivery list, 7:41): deep screen must stay in the app, home must
 # ---- hint once, and a second press inside the hint window must leave. All three are
