@@ -6,7 +6,9 @@
   window.__yaqeenGo({ name: 'reader', surah: 1 });
   await wait(2000);
   const labels = [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || '').filter(Boolean);
-  const btn = [...document.querySelectorAll('button')].find((b) => /الآية 1 — التفسير|Ayah 1 — tafsir/.test(b.getAttribute('aria-label') || ''));
+  // The control's own label, read from src/screens/Reader.tsx. The old pattern here ("الآية 1 —
+  // التفسير") never matched, so this check had never opened a tafsir at all (run 48103692780).
+  const btn = [...document.querySelectorAll('button')].find((b) => /تفسير الآية|Tafsir of this ayah/.test(b.getAttribute('aria-label') || ''));
   if (!btn) return { ok: false, why: 'no tafsir control on the first ayah', labels: labels.slice(0, 25) };
   btn.click();
   let text = '';

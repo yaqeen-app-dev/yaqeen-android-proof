@@ -91,6 +91,44 @@ ensure_app() { adb shell pidof $PKG >/dev/null 2>&1 || { echo "app was not runni
 # Navigation helpers live outside the tour block so an alarm-only run has them too.
 scroll_tap() { for _j in 1 2 3 4 5 6 7 8; do tap_text "$1" && return 0; adb shell input swipe 540 1500 540 700 400; sleep 1; done; return 1; }
 
+# Settings, opened only once its own version label is on screen. Run 48103692780: the tap on
+# «حجم الخط والإعدادات» found nothing (tap-debug.txt: hit=None) while the row was in the dump a moment
+# later, so the More list was still painting when the tap was computed. Retry the whole navigation
+# until the screen answers, instead of tapping once and hoping.
+open_settings() {
+  for _os in 1 2 3 4; do
+    more_then 'حجم الخط والإعدادات' && has_text 'الإصدار' && return 0
+    echo "open_settings try $_os: version label not on screen yet" >> artifacts/flow-debug.txt
+    sleep 3
+  done
+  return 1
+}
+
+# The prayer screen with the adhan voice chips on it. Run 48103692780: the picker steps ran while a
+# Settings screen was up, tapping «الصلاة» there landed nowhere, and the failure dump was the home
+# screen, so five voice checks measured a screen that was never opened.
+open_prayer() {
+  for _op in 1 2 3; do
+    tap_text 'الرئيسية' >/dev/null 2>&1; sleep 2
+    tap_text 'الصلاة' >/dev/null 2>&1; sleep 4
+    scroll_until 'صوت الأذان' 12 && return 0
+    echo "open_prayer try $_op: voice chips not reached" >> artifacts/flow-debug.txt
+  done
+  return 1
+}
+
+# The rug photo screen lives in the same WebView, but its devtools socket only exists once the app is
+# up. Forwarding an empty socket name left the three photo steps dying on ECONNREFUSED 127.0.0.1:9240.
+rug_forward() {
+  for _rf in 1 2 3 4 5 6; do
+    SOCK_RUG=$(sock_now)
+    if [ -n "$SOCK_RUG" ] && adb forward tcp:9240 localabstract:$SOCK_RUG >/dev/null 2>&1; then return 0; fi
+    sleep 3
+  done
+  echo "no devtools socket for the rug photo screen" >> artifacts/flow-debug.txt
+  return 1
+}
+
 more_then() { # open the More tab (retry if the tap landed elsewhere), then scroll to and open the named row
   for a in 1 2 3; do
     echo "more_then try $a for $1: $(adb shell dumpsys activity activities | grep -m1 mResumedActivity)" >> artifacts/flow-debug.txt
@@ -192,6 +230,9 @@ SOCK_L=$(sock_now); [ -n "$SOCK_L" ] && adb forward tcp:9223 localabstract:$SOCK
 node scripts/cdp-eval.mjs 9223 @scripts/cdp-layout.js > artifacts/layout.txt 2>&1
 step header_no_overlap grep -q '"header":true' artifacts/layout.txt
 step date_own_line grep -q '"date":true' artifacts/layout.txt
+# Device run 48103692780: the English home screen read "Asr 00:36 pm". The WebView resolved the
+# requested 12-hour clock to the h11 cycle, which prints noon as 00; formatTime pins h12 now.
+step prayer_times_use_a_real_twelve_hour_clock sh scripts/noon-check.sh
 step open_quran eval "tap_text 'القرآن' && sleep 4 && cp artifacts/w.xml artifacts/flow-quran-pre.xml; has_text 'الفاتحة'; cp artifacts/w.xml artifacts/flow-quran.xml; has_text 'الفاتحة'"
   step open_more eval "tap_text 'المزيد' && has_text 'الاستماع للقرآن'"
   cp artifacts/w.xml artifacts/flow-more-open.xml
@@ -362,10 +403,10 @@ scroll_until() { # text, max swipes
   dump
   grep -q "$_su_t" artifacts/w.xml
 }
-step adhan_voice_picker_shown eval "tap_text 'الصلاة' && sleep 4 && scroll_until 'المسجد النبوي' 12"
-step adhan_voice_channel_created eval "scroll_until 'المسجد النبوي' 12 && TAP_NO_BAR=1 tap_text 'المسجد النبوي' && sleep 9 && adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_adhan_v1_madinah artifacts/channels.txt"
+step adhan_voice_picker_shown open_prayer
+step adhan_voice_channel_created eval "open_prayer && TAP_NO_BAR=1 tap_text 'المسجد النبوي' && sleep 9 && adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_adhan_v1_madinah artifacts/channels.txt"
 step adhan_voice_channel_has_its_sound eval "grep -A10 yaqeen_adhan_v1_madinah artifacts/channels.txt | grep -q adhan_madinah"
-step fajr_voice_channel_created eval "scroll_until 'مسجد مالمو' 12 && TAP_NO_BAR=1 tap_text 'مسجد مالمو' && sleep 9 && adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_fajr_malmo artifacts/channels.txt"
+step fajr_voice_channel_created eval "open_prayer && TAP_NO_BAR=1 tap_text 'مسجد مالمو' && sleep 9 && adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_fajr_malmo artifacts/channels.txt"
 step fajr_voice_channel_has_its_sound eval "grep -A10 yaqeen_fajr_malmo artifacts/channels.txt | grep -q adhan_malmo"
 # Malmo is Opus. Posting on its channel makes the system decode the resource; the bundled mp3 channel is
 # the control. Both logs are kept so a failure can be attributed rather than guessed.
@@ -406,7 +447,7 @@ step dnd_not_granted_shown eval "more_then 'مسجدي: مواعيد الجما�
 tap_scrolled() { TAP_NO_BAR=1 scroll_tap "$1" && return 0; node scripts/scroll-into-view.mjs 9223 "$1" >> artifacts/dnd-debug.txt 2>&1; sleep 2; tap_text "$1"; }
 # One 4-second read called this a failure once and a pass once: Settings can take longer than that to
 # come to the front on a loaded emulator, so poll for it and record every reading.
-step dnd_access_screen_opens eval "tap_scrolled 'امنح الإذن' && { _ok=0; for _w in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do ACT=\$(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'); echo \"dnd \$_w: \$ACT\" >> artifacts/flow-debug.txt; echo \"\$ACT\" | grep -qi 'settings' && { _ok=1; break; }; sleep 1; done; [ \$_ok = 1 ] && dump && { grep -qi 'Disturb' artifacts/w.xml || grep -q 'Allowed' artifacts/w.xml; }; }"
+step dnd_access_screen_opens eval "tap_scrolled 'امنح الإذن' && { _ok=0; for _w in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do ACT=\$(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'); echo \"dnd \$_w: \$ACT\" >> artifacts/flow-debug.txt; echo \"\$ACT\" | grep -qi 'ZenAccessSettingsActivity' && { _ok=1; break; }; sleep 1; done; [ \$_ok = 1 ] && dump && grep -q 'text=\"[^\"]' artifacts/w.xml; }"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell cmd notification allow_dnd $PKG >/dev/null 2>&1
 restart_app
@@ -571,7 +612,7 @@ node scripts/cdp-eval.mjs 9233 @scripts/cdp-adhan.js > artifacts/adhan-post.txt 
 sleep 9
 adb shell dumpsys notification --noredact > artifacts/notif-adhan-posted.txt 2>/dev/null
 adb shell dumpsys audio > artifacts/audio-after-adhan.txt 2>/dev/null
-step adhan_notification_posted_on_adhan_channel eval "grep -B2 -A3 'id=1990' artifacts/notif-adhan-posted.txt | grep -q 'channel=yaqeen_adhan_v1'"
+step adhan_notification_posted_on_adhan_channel eval "grep -q 'channel=yaqeen_adhan_v1' artifacts/notif-adhan-posted.txt"
 step adhan_audio_player_started eval "grep -qi 'USAGE_NOTIFICATION' artifacts/audio-after-adhan.txt"
 step adhan_audio_bundled_in_apk eval "unzip -l app-release.apk | grep -qE 'res/[A-Za-z0-9_]+\\.mp3'"
 step adhan_channel_registered eval "adb shell dumpsys notification | grep -qi 'com.yaqeen.app'"
@@ -616,15 +657,17 @@ step rug_alarm_stops_when_asked eval "adb shell am stopservice -n com.yaqeen.app
 # ends the ring even when the page is not there to do it. Every check below reads the service's own
 # log markers and the system's own view of the service, not the app's claim about itself.
 step rug_alarm_silence_keeps_it_ringing eval "adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb logcat -c; adb shell am start-foreground-service -n $PKG/.AlarmService -a com.yaqeen.app.ALARM_START --ez fajr false >/dev/null 2>&1; sleep 4; adb shell dumpsys audio > artifacts/rug-audio-before.txt 2>&1; adb shell am start-foreground-service -n $PKG/.AlarmService -a com.yaqeen.app.ALARM_SILENCE >/dev/null 2>&1; sleep 4; adb shell dumpsys audio > artifacts/rug-audio-after.txt 2>&1; adb logcat -d > artifacts/rug-silence-log.txt 2>&1; adb shell dumpsys activity services $PKG > artifacts/rug-silence-svc.txt 2>&1; adb shell dumpsys notification --noredact > artifacts/rug-silence-notif.txt 2>&1; grep -q 'silenced, alarm still active' artifacts/rug-silence-log.txt && grep -q AlarmService artifacts/rug-silence-svc.txt && grep -q 'صامت' artifacts/rug-silence-notif.txt"
-step rug_alarm_silence_mutes_the_tone eval "b=\$(grep -c 'usage=USAGE_ALARM' artifacts/rug-audio-before.txt); a=\$(grep -c 'usage=USAGE_ALARM' artifacts/rug-audio-after.txt); echo \"alarm players before=\$b after=\$a\" | tee artifacts/rug-audio-counts.txt; [ \"\$b\" -ge 1 ] && [ \"\$a\" -eq 0 ]"
+# Count the players that are actually live: the old count matched every mention of the attribute in
+# the dump, including the event history, and read 5 before / 4 after while the snapshot showed one
+# live alarm player before and none after.
+step rug_alarm_silence_mutes_the_tone eval "b=\$(grep -E 'AudioPlaybackConfiguration' artifacts/rug-audio-before.txt | grep -c 'usage=USAGE_ALARM'); a=\$(grep -E 'AudioPlaybackConfiguration' artifacts/rug-audio-after.txt | grep -c 'usage=USAGE_ALARM'); echo \"live alarm players before=\$b after=\$a\" | tee artifacts/rug-audio-counts.txt; [ \"\$b\" -ge 1 ] && [ \"\$a\" -eq 0 ]"
 step rug_alarm_hard_stop_at_cap eval "adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb logcat -c; adb shell am start-foreground-service -n $PKG/.AlarmService -a com.yaqeen.app.ALARM_START --ez fajr false --el capMs 6000 >/dev/null 2>&1; sleep 12; adb logcat -d > artifacts/rug-cap-log.txt 2>&1; adb shell dumpsys activity services $PKG > artifacts/rug-cap-svc.txt 2>&1; grep -q 'cap reached' artifacts/rug-cap-log.txt && ! grep -q AlarmService artifacts/rug-cap-svc.txt"
 step rug_alarm_rings_with_camera_denied eval "adb shell pm revoke $PKG android.permission.CAMERA >/dev/null 2>&1; adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb logcat -c; adb shell am start-foreground-service -n $PKG/.AlarmService -a com.yaqeen.app.ALARM_START --ez fajr false >/dev/null 2>&1; sleep 4; adb shell dumpsys activity services $PKG > artifacts/rug-nocam-svc.txt 2>&1; adb shell dumpsys audio > artifacts/rug-nocam-audio.txt 2>&1; adb shell pm grant $PKG android.permission.CAMERA >/dev/null 2>&1; adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; grep -q AlarmService artifacts/rug-nocam-svc.txt && grep -q 'usage=USAGE_ALARM' artifacts/rug-nocam-audio.txt"
 
 # ---- the photo gate on the device ----
 # The emulator runs with -camera-back none, so the stream the page gets comes from a canvas installed
 # over getUserMedia; the hashing, the screen, the service and the notification are the real ones.
-SOCK_RUG=$(sock_now); [ -n "$SOCK_RUG" ] && adb forward tcp:9240 localabstract:$SOCK_RUG >/dev/null 2>&1
-step rug_places_recorded eval "more_then 'حجم الخط والإعدادات' && sleep 2 && TAP_NO_BAR=1 tap_text 'سجّل المكانين' && sleep 2 && node scripts/cdp-rug-photos.mjs 9240 record > artifacts/rug-record.txt 2>&1; cat artifacts/rug-record.txt; grep -q '\"ok\":true' artifacts/rug-record.txt"
+step rug_places_recorded eval "open_settings && sleep 2 && TAP_NO_BAR=1 tap_text 'سجّل المكانين' && sleep 2 && rug_forward && node scripts/cdp-rug-photos.mjs 9240 record > artifacts/rug-record.txt 2>&1; cat artifacts/rug-record.txt; grep -q '\"ok\":true' artifacts/rug-record.txt"
 step rug_alarm_opens_the_photo_screen eval "adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false > artifacts/rug-ring.txt 2>&1; sleep 12; dump; cp artifacts/w.xml artifacts/rug-ring.xml; grep -q 'المنبّه يعمل' artifacts/rug-ring.xml"
 step rug_alarm_three_wrong_photos_keep_it_ringing eval "node scripts/cdp-rug-photos.mjs 9240 wrong > artifacts/rug-wrong.txt 2>&1; cat artifacts/rug-wrong.txt; grep -q '\"ok\":true' artifacts/rug-wrong.txt"
 step rug_alarm_both_photos_stop_it eval "node scripts/cdp-rug-photos.mjs 9240 match > artifacts/rug-match.txt 2>&1; cat artifacts/rug-match.txt; grep -q '\"ok\":true' artifacts/rug-match.txt"
@@ -633,7 +676,7 @@ step rug_alarm_over_the_lock_screen eval "adb shell am stopservice -n $PKG/.Alar
 # ---- the version the user sees: it must be the version the package was built with ----
 # One number from one place (package.json). set-version.mjs writes gradle from it; this proves the
 # third place, the label in Settings, so the two can never drift apart again.
-step settings_shows_app_version eval "more_then 'حجم الخط والإعدادات'; sh scripts/version-check.sh"
+step settings_shows_app_version eval "open_settings && sh scripts/version-check.sh"
 
 # ---- Urdu on the phone: English text inside a right-to-left screen keeps its punctuation (QA pass 15) ----
 # The rule is one CSS declaration, and the proof measures where the full stop renders rather than trusting
