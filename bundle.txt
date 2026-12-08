@@ -1,4 +1,4 @@
-app-release.apk from yaqeen 3ca083d (1.0.11: an adhkar card that holds more than one ayah now draws one block per ayah, so the ayat and their marks appear in Quran order, basmala outside the surah)
-release-signed with the Yaqeen upload key (SHA-256 31156b63...), 29283708 bytes, sha256 97249c66a74920ebb4d7de932682e638c765677cdf434ccb77507df13844ec66, bundle index-DYHpueEf.js
-that bundle is byte-identical to the web deploy (sha256 c05d526657df51de53c68d8f61c2c3c568ea20e30f5cd7980e6b11e0ddb1b168); the APK's index.html is identical to dist/index.html
-app 1.0.11, versionCode 12
+app-release.apk from yaqeen fc1ab55 (1.0.12: the ornate Quranic brackets ﴿ ﴾ draw as the ornate marks, and the adhkar multi-ayah card draws one block per ayah so the ayat stay in Quran order)
+release-signed with the Yaqeen upload key (SHA-256 31156b63...), 29283766 bytes, sha256 2ec35d0344234709b5a12cae9f2586657acd253a492f3f0f9b4e3a798ee3ef88, bundle index-C_cW8XHw.js (sha256 4d308a79...), stylesheet index-CK_CKqKN.css (sha256 308eb887...)
+the bundle and the stylesheet are byte-identical to the web deploy
+app 1.0.12, versionCode 13
