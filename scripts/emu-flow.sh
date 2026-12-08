@@ -224,7 +224,9 @@ cp artifacts/w.xml artifacts/flow-after-skip.xml
 # The account wall has no bypass, so every screen check below needs a real sign-in first.
 # Credentials come from the repository secrets (the same is_test account the browser suite uses).
 step sign_in sh scripts/emu-signin.sh
-step signed_in_home_visible eval "sleep 2; dump; grep -q 'الرئيسية' artifacts/w.xml || grep -q 'مواقيت' artifacts/w.xml"
+# Home text is not proof of a sign-in: a guest sees the same home screen. This asserts the stored
+# session, so a silent guest-mode run cannot pass the row that every account check depends on.
+step signed_in_home_visible sh -c "sleep 2; dump; node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-signed-in.txt 2>&1; head -c 400 artifacts/session-signed-in.txt; grep -q '\"ok\":true' artifacts/session-signed-in.txt"
 # The session as storage holds it, before the language gate touches anything: the baseline the two
 # reads after it are compared against.
 step session_before_the_language_step sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-before.txt 2>&1; head -c 700 artifacts/session-before.txt"

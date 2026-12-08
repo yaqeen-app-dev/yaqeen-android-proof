@@ -54,11 +54,33 @@ const setValue = (selector, value) =>
 // A run can start on a device that is already signed in: a reused snapshot, or a session that
 // outlived the previous run. There is no form then, and failing the step for it reported the app as
 // broken when the harness was only looking for a wall that was not there (run 48040026349).
-const pre = await evaluate("(() => ({ wall: !!document.querySelector('#yq-user'), text: (document.body.innerText || '').length }))()");
-if (pre.value && pre.value.wall === false && pre.value.text > 40) {
-  console.log('already signed in, no wall on screen');
+// "No wall on screen" is not the same as signed in. The app runs in guest mode without an account,
+// and in guest mode there is no wall either, so this step used to report success without ever signing
+// in. Every check after it then ran against a guest app: the Account screen showed the sign-in form
+// and the account row failed, which read like an app defect for a whole run (48163125281).
+const hasSession = async () =>
+  (await evaluate("(() => !!Object.keys(localStorage).find((k) => /^sb-.*-auth-token/.test(k)))()")).value === true;
+const onWall = async () =>
+  (await evaluate("(() => !!document.querySelector('#yq-user'))()")).value === true;
+
+let signedIn = await hasSession();
+if (!signedIn && !(await onWall())) {
+  // Guest mode: the form lives on the Account screen, so go there and sign in for real.
+  await evaluate("(() => { if (window.__yaqeenGo) window.__yaqeenGo({ name: 'account' }); return true; })()");
+  for (let i = 0; i < 10; i++) {
+    await sleep(600);
+    if (await onWall()) break;
+  }
+}
+if (signedIn) {
+  console.log('already signed in: a stored session is in place');
   ws.close();
   process.exit(0);
+}
+if (!(await onWall())) {
+  console.error('no sign-in form on the wall or on the account screen; cannot sign in');
+  ws.close();
+  process.exit(3);
 }
 
 const filled = await evaluate(setValue('#yq-user', user));
@@ -81,9 +103,11 @@ for (let i = 0; i < 20; i++) {
   const state = await evaluate("(() => ({ wall: !!document.querySelector('#yq-user'), text: (document.body.innerText || '').slice(0, 200) }))()");
   const v = state.value || {};
   if (!v.wall) {
-    console.log(`SIGNED IN after ${i + 1} checks: ${String(v.text).replace(/\s+/g, ' ').slice(0, 80)}`);
+    // The form closing is not the proof; a stored session is.
+    const ok = await hasSession();
+    console.log(`SIGNED IN after ${i + 1} checks (stored session: ${ok}): ${String(v.text).replace(/\s+/g, ' ').slice(0, 80)}`);
     ws.close();
-    process.exit(0);
+    process.exit(ok ? 0 : 7);
   }
 }
 console.error('still on the wall after 30s');
