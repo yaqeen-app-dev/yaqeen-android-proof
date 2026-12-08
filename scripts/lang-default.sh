@@ -59,11 +59,31 @@ adb shell pm clear $PKG >/dev/null 2>&1
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1
 sleep 14
 
-# A fresh install on an English phone: the first screen is English. The welcome carousel paints a few
-# seconds after the process starts, and the first run of this check read an empty screen and reported a
-# failure while the very dump attached to that failure showed the English welcome (48074720598). Wait for
-# the screen to be there before judging it.
-step fresh_install_opens_in_english_on_an_english_phone eval "for _i in 1 2 3 4 5 6 7 8; do dump; grep -q 'Welcome to Yaqeen' artifacts/w.xml && break; sleep 3; done; grep -q 'Welcome to Yaqeen' artifacts/w.xml && ! grep -q 'أهلاً بك في يقين' artifacts/w.xml"
+# A fresh install paints several seconds after the process starts, and the emulator sometimes throws a
+# "Pixel Launcher isn't responding" dialog over it while it settles. Run 48076254190 judged a single
+# dump taken in that window: it reported the English check failed while the WebView text captured by the
+# very next check was the English welcome screen. Wait for paint, clear the dialog, and judge the text a
+# person reads (the WebView's own), falling back to the accessibility tree only if CDP is unavailable.
+wait_for_paint() {
+  for _i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    dump
+    if grep -q "isn.t responding" artifacts/w.xml 2>/dev/null; then
+      tap_text 'Wait' >/dev/null 2>&1 || adb shell input keyevent KEYCODE_BACK
+      sleep 4
+    fi
+    grep -q 'text="[^"]' artifacts/w.xml 2>/dev/null && return 0
+    sleep 4
+  done
+  return 1
+}
+screen_text() { # what a person reads, from the WebView itself when its debug socket is up
+  rm -f artifacts/lang-text.txt
+  cdp_text >/dev/null 2>&1 || true
+  if [ -s artifacts/lang-text.txt ] && grep -q . artifacts/lang-text.txt; then cat artifacts/lang-text.txt
+  else dump; grep -o 'text="[^"]*"' artifacts/w.xml; fi
+}
+# A fresh install on an English phone: the first screen is English.
+step fresh_install_opens_in_english_on_an_english_phone eval 'for _i in 1 2 3 4 5 6 7 8 9 10; do screen_text > artifacts/lang-screen.txt; grep -q "Welcome to Yaqeen" artifacts/lang-screen.txt && break; wait_for_paint; sleep 4; done; head -c 400 artifacts/lang-screen.txt; grep -q "Welcome to Yaqeen" artifacts/lang-screen.txt && ! grep -qP "[\x{0600}-\x{06FF}]{3,}" artifacts/lang-screen.txt'
 # Past the carousel, nothing on the screen is Arabic. The app is bilingual, so an Arabic string here
 # would mean it fell back to Arabic on an English phone.
 for _i in 1 2 3 4 5 6; do has_text 'Skip' || has_text 'Next' || break; tap_text 'Skip' >/dev/null 2>&1 || tap_text 'Next' >/dev/null 2>&1; sleep 3; done

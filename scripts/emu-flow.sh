@@ -40,6 +40,24 @@ PY
   adb shell input tap $XY; sleep 2; return 0
 }
 has_text() { dump; grep -q "$1" artifacts/w.xml; }
+# The first screen of a fresh install paints several seconds after the process starts, and the emulator
+# sometimes throws a "Pixel Launcher isn't responding" dialog over it while it settles. A single dump
+# taken in that window is empty, and a check that judged it reported a failure whose own attached dump
+# showed the app in exactly the right state (runs 48074720598, 48076254190). Wait for paint, and clear
+# the launcher dialog if one is up.
+wait_for_paint() { # up to ~48s for any text on the screen
+  for _i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    dump
+    if grep -q "isn.t responding" artifacts/w.xml 2>/dev/null; then
+      echo "dismissing a not-responding dialog" >> artifacts/flow-debug.txt
+      tap_text 'Wait' >/dev/null 2>&1 || adb shell input keyevent KEYCODE_BACK
+      sleep 4
+    fi
+    grep -q 'text="[^"]' artifacts/w.xml 2>/dev/null && return 0
+    sleep 4
+  done
+  return 1
+}
 step() { # name, command...
   # The name lives in a variable that nothing else may touch. dash has no local scope: a helper that
   # reuses the same name silently rewrites the step's name, and the run then reports "PASS 373" instead
@@ -127,8 +145,7 @@ adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 12
 # counter-example: the same APK on an en-US emulator opened on the English welcome screen, every Arabic
 # label below missed, and the tour reported 96 FAILs that were all this one fact. The expectation is
 # stated once as its own check; the tour then forces Arabic, so a language surprise cannot cascade.
-dump
-step app_opens_in_the_phones_language eval "grep -q 'أهلاً بك في يقين' artifacts/w.xml || grep -q 'الرئيسية' artifacts/w.xml"
+step app_opens_in_the_phones_language eval "wait_for_paint; grep -q 'أهلاً بك في يقين' artifacts/w.xml || grep -q 'الرئيسية' artifacts/w.xml"
 SOCK_LANG=$(sock_now)
 if [ -n "$SOCK_LANG" ] && adb forward tcp:9223 localabstract:$SOCK_LANG >/dev/null 2>&1; then
   node scripts/cdp-eval.mjs 9223 "(() => { localStorage.setItem('yaqeen.device.lang','ar'); return localStorage.getItem('yaqeen.device.lang'); })()" > artifacts/lang-force.txt 2>&1 || true
