@@ -1,8 +1,9 @@
-yaqeen 1.0.15 (versionCode 16)
-apk sha256 5d636412c9f24ed4033dd81d09caa86586aa99c61614febe261b98f6d8af8edb
-apk bytes 29284497
-bundle assets/index-J7X5BwZt.js sha256 47d69dbf4709f21abe95267f89d34df9d1c85053be81a5855b470e91b45074eb
+yaqeen 1.0.16 (versionCode 17)
+apk sha256 9372c806f0d5ccca4b1f7b9a29b7d841cfe169f57911a04bbd7b644e85717fa0
+apk bytes 29284726
+bundle dist/assets/index-C2BrsL7M.js sha256 ed00de0ca7b8608619db41bfd1a7bbcd692df875c30942e4488f966cb7808ee5
 built with --base=/ ; packaged index.html names /assets/
 
-1.0.15 over 1.0.14: the Arabic screen carries one digit system (prayer times, countdown and streak
-counters all in Arabic-Indic digits; English stays Latin).
+1.0.16 over 1.0.15: the zakat calculator applies the nisab of the asset it was given - gold alone on
+85 g of gold, silver and cash on the lower nisab of about 595 g of silver - and names the basis it
+used. A silver-only holding of 600 g at 80 now owes 1,200 instead of being told it is below the nisab.
