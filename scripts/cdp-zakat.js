@@ -37,11 +37,38 @@
   const goldOnly = /النصاب \([^)]*ذهب\)/.test(body);
   const silverBasis = /النصاب \([^)]*فضة\)/.test(body);
 
+  const silverOk = !!nisab && !!due && digits(nisab.value) === '47600' && digits(due.value) === '1200' && silverBasis && sourceShown;
+
+  // Second case, QA pass 27: with both prices left at zero there is no nisab to reach, so the screen
+  // must ask for a price instead of printing a zero threshold and a "below the nisab" sentence.
+  setVal(inputs[0], '1000');
+  setVal(inputs[1], '0');
+  setVal(inputs[2], '0');
+  setVal(inputs[3], '0');
+  setVal(inputs[4], '0');
+  setVal(inputs[5], '0');
+  setVal(inputs[6], '0');
+  await wait(1500);
+  const zeroBody = document.body.innerText || '';
+  const zeroNisab = rowOf('النصاب');
+  const zeroDue = rowOf('الزكاة المستحقة');
+  const zeroOk =
+    /لا يمكن حساب النصاب/.test(zeroBody) &&
+    !/لم يبلغ مالك النصاب/.test(zeroBody) &&
+    !!zeroNisab && zeroNisab.value.trim() === '—' &&
+    !!zeroDue && zeroDue.value.trim() === '—';
+
   return {
-    ok: !!nisab && !!due && digits(nisab.value) === '47600' && digits(due.value) === '1200' && silverBasis && sourceShown,
+    ok: silverOk && zeroOk,
+    silverOk,
+    zeroOk,
     nisabLabel: nisab ? nisab.label.trim() : null,
     nisabValue: nisab ? nisab.value.trim() : null,
     dueValue: due ? due.value.trim() : null,
+    zeroNisabLabel: zeroNisab ? zeroNisab.label.trim() : null,
+    zeroNisabValue: zeroNisab ? zeroNisab.value.trim() : null,
+    zeroDueValue: zeroDue ? zeroDue.value.trim() : null,
+    zeroSentence: (zeroBody.match(/لا يمكن حساب النصاب[^\n]*/) || [null])[0],
     silverBasis,
     goldOnly,
     sourceShown,
