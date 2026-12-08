@@ -261,6 +261,12 @@ schedule_alarm() {
   dump; cp artifacts/w.xml artifacts/reminders-open.xml
   tap_any 'النوم' 'Bedtime' || return 1
   sleep 1
+  # Set the reminder's own time field to two minutes from now, through the page, so the alarm is due in
+  # real time and the check never has to move the device clock (see scripts/fire-alarm.sh for why the
+  # clock shift could not work).
+  node scripts/cdp-eval.mjs 9223 @scripts/cdp-reminder-time.js > artifacts/reminder-time.txt 2>&1
+  cat artifacts/reminder-time.txt
+  grep -q '"ok":true' artifacts/reminder-time.txt || return 1
   tap_any 'أضف' 'Add' || return 1
   sleep 6
   has_text 'حُفظ' && return 0
