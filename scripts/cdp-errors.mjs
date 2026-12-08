@@ -44,6 +44,15 @@ await send('Runtime.enable');
 await send('Log.enable');
 await send('Network.enable');
 await send('Page.enable');
+// The WebView version is the fact that decides whether a runtime API the bundle expects is even
+// there, and it is not in any other artifact.
+const evaluate = async (expr) => {
+  const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true });
+  return r.result?.result?.value;
+};
+const env = await evaluate(
+  'JSON.stringify({ ua: navigator.userAgent, brands: (navigator.userAgentData && navigator.userAgentData.brands) || null, root: (document.getElementById("root") || {children:[]}).children.length, hasAt: typeof [].at === "function", hasRandomUUID: typeof crypto.randomUUID === "function" })'
+);
 await send('Page.reload', { ignoreCache: false });
 await new Promise((r) => setTimeout(r, waitMs));
 
@@ -73,5 +82,8 @@ for (const e of events) {
     if (r.status >= 400) push({ kind: 'http', status: r.status, url: String(r.url || '').slice(-90) });
   }
 }
-console.log(JSON.stringify({ collected: out.slice(0, 40) }, null, 1));
+const after = await evaluate(
+  'JSON.stringify({ root: (document.getElementById("root") || {children:[]}).children.length, bodyLen: document.body ? document.body.innerHTML.length : -1 })'
+);
+console.log(JSON.stringify({ env: env ? JSON.parse(env) : null, afterReload: after ? JSON.parse(after) : null, collected: out.slice(0, 40) }, null, 1));
 ws.close();

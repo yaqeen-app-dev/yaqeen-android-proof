@@ -215,6 +215,8 @@ cat artifacts/blank-diag.txt
 # page produced while booting. A blank screen with an empty #root cannot say whether the bundle never
 # ran or ran and threw, and this is what says which.
 node scripts/cdp-errors.mjs 9223 15 > artifacts/boot-errors.txt 2>&1 || true
+{ for pkg in com.google.android.webview com.android.webview; do echo "== $pkg"; adb shell dumpsys package "$pkg" 2>/dev/null | grep -m2 -E "versionName|codePath"; done; } > artifacts/webview-version.txt 2>&1 || true
+cat artifacts/webview-version.txt
 head -c 1200 artifacts/boot-errors.txt
 # Walk past the welcome carousel the way a person does, in whichever language it came up in.
 for _i in 1 2 3 4 5 6; do has_text 'الرئيسية' && break; tap_text 'تخطي' >/dev/null 2>&1 || tap_text 'Skip' >/dev/null 2>&1 || adb shell input swipe 500 1500 500 600; sleep 4; done
