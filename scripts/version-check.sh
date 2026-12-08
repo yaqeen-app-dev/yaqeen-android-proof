@@ -1,5 +1,5 @@
 #!/bin/sh
-# Reads the Settings screen and checks it names the version in package.json.
+# Reads the Settings screen and checks it names the version of the build under test.
 # Run from emu-flow.sh after opening حجم الخط والإعدادات.
 #
 # No `set -e` on purpose. `uiautomator dump` returns non-zero on a busy device, and under set -e that
@@ -8,7 +8,39 @@
 # check had produced no dump of its own at all. Every step below handles its own failure.
 set -u
 cd "$(dirname "$0")/.." || exit 1
-V=$(node -p 'require("./package.json").version') || { echo "could not read the version from package.json"; exit 1; }
+
+# The expected version comes from the build being tested, never from a source file: the public proof
+# repo holds no app source (no package.json), so reading it there is what made this check red three
+# times in a row while the screen itself read 1.0.6. Order of truth: the APK's own versionName, then
+# bundle.txt's "app X.Y.Z" line, then package.json when a full source checkout has one.
+APK=${EMU_APK:-app-release.apk}
+AAPT=$(command -v aapt 2>/dev/null || true)
+if [ -z "$AAPT" ]; then
+  for d in "${ANDROID_HOME:-}/build-tools" "${ANDROID_SDK_ROOT:-}/build-tools" /home/sandbox/tools/sdk/build-tools; do
+    [ -d "$d" ] || continue
+    c=$(ls -d "$d"/*/ 2>/dev/null | sort -V | tail -1)
+    if [ -n "$c" ] && [ -x "${c}aapt" ]; then AAPT="${c}aapt"; break; fi
+  done
+fi
+V=""
+SRC=""
+if [ -n "$AAPT" ] && [ -f "$APK" ]; then
+  V=$("$AAPT" dump badging "$APK" 2>/dev/null | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" | head -1)
+  [ -n "$V" ] && SRC="$APK"
+fi
+if [ -z "$V" ] && [ -f bundle.txt ]; then
+  V=$(sed -n 's/^app \([0-9][0-9.]*\),.*/\1/p' bundle.txt | head -1)
+  [ -n "$V" ] && SRC="bundle.txt"
+fi
+if [ -z "$V" ] && [ -f package.json ]; then
+  V=$(node -p 'require("./package.json").version' 2>/dev/null || true)
+  [ -n "$V" ] && SRC="package.json"
+fi
+if [ -z "$V" ]; then
+  echo "could not work out the expected version: no aapt+$APK, no bundle.txt, no package.json"
+  exit 1
+fi
+echo "expected version $V (from $SRC)"
 
 READ=0
 for _i in 1 2 3 4 5; do
