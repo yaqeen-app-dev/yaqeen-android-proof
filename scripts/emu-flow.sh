@@ -225,6 +225,9 @@ cp artifacts/w.xml artifacts/flow-after-skip.xml
 # Credentials come from the repository secrets (the same is_test account the browser suite uses).
 step sign_in sh scripts/emu-signin.sh
 step signed_in_home_visible eval "sleep 2; dump; grep -q 'الرئيسية' artifacts/w.xml || grep -q 'مواقيت' artifacts/w.xml"
+# The session as storage holds it, before the language gate touches anything: the baseline the two
+# reads after it are compared against.
+step session_before_the_language_step sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-before.txt 2>&1; head -c 700 artifacts/session-before.txt"
 
 # QA pass 20: the language gate where a saved language is applied, and the short code under the name.
 # Both are behaviours main asked to see on a device and not only in tests. The language step writes fr
@@ -235,6 +238,10 @@ step signed_in_home_visible eval "sleep 2; dump; grep -q 'الرئيسية' arti
 # 9235, which was never forwarded, so both failed on the harness and not on the app.
 SOCK_QA20=$(sock_now); [ -n "$SOCK_QA20" ] && adb forward tcp:9223 localabstract:$SOCK_QA20 >/dev/null 2>&1
 step lang_gate_refuses_a_stored_french sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-lang-write.js > artifacts/lang-gate-write.txt 2>&1; sleep 12; node scripts/cdp-eval.mjs 9223 @scripts/cdp-lang-read.js > artifacts/lang-gate.txt 2>&1; head -c 900 artifacts/lang-gate.txt; grep -q '\"ok\":true' artifacts/lang-gate.txt"
+# The same read straight after the language step reloaded the app. If the session is gone here, the
+# language write or the reload dropped it; if it is still here, the Account screen was simply showing a
+# state the check did not wait for, and the fix belongs in the check.
+step session_after_the_language_step sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-after.txt 2>&1; head -c 700 artifacts/session-after.txt"
 step account_shows_its_short_code sh -c "sleep 8; node scripts/cdp-eval.mjs 9223 @scripts/cdp-family-tag.js > artifacts/family-tag.txt 2>&1; head -c 900 artifacts/family-tag.txt; grep -q '\"ok\":true' artifacts/family-tag.txt"
 # QA pass 21: the multi-ayah adhkar card on the phone, read the way the web check reads it. The number
 # on each line has to name the ayah that line quotes, in order, and never sit on a basmala line.
