@@ -1,5 +1,8 @@
-yaqeen 1.0.14 (versionCode 15)
-apk sha256 7dc95ca545e6e147fc51d10762f0a65f25c92a359b358fefce3267fd670d7f5b
-apk bytes 29284003
-bundle assets/index-DW1NadPW.js sha256 b030aedfcd122de03aa0f1cef14390e3e6b33fa37185123c28ae3ae003b3370e
+yaqeen 1.0.15 (versionCode 16)
+apk sha256 5d636412c9f24ed4033dd81d09caa86586aa99c61614febe261b98f6d8af8edb
+apk bytes 29284497
+bundle assets/index-J7X5BwZt.js sha256 47d69dbf4709f21abe95267f89d34df9d1c85053be81a5855b470e91b45074eb
 built with --base=/ ; packaged index.html names /assets/
+
+1.0.15 over 1.0.14: the Arabic screen carries one digit system (prayer times, countdown and streak
+counters all in Arabic-Indic digits; English stays Latin).

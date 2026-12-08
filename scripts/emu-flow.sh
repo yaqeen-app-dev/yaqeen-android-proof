@@ -40,6 +40,18 @@ PY
   adb shell input tap $XY; sleep 2; return 0
 }
 has_text() { dump; grep -q "$1" artifacts/w.xml; }
+
+go_home() { # the reader and other deep screens hide the bottom bar, so a tab tap finds nothing there
+  # Device run 48178541243: the reader row left the app in the reader, and every navigation row after it
+  # went red with "wanted='الرئيسية' hit=None". BACK until the bar is on screen, then relaunch if gone.
+  for _g in 1 2 3; do
+    dump
+    grep -q 'الرئيسية' artifacts/w.xml && return 0
+    adb shell input keyevent KEYCODE_BACK; sleep 2
+  done
+  adb shell pidof $PKG >/dev/null 2>&1 || { adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 5; }
+  dump; grep -q 'الرئيسية' artifacts/w.xml
+}
 # The first screen of a fresh install paints several seconds after the process starts, and the emulator
 # sometimes throws a "Pixel Launcher isn't responding" dialog over it while it settles. A single dump
 # taken in that window is empty, and a check that judged it reported a failure whose own attached dump
@@ -148,7 +160,7 @@ more_then() { # open the More tab (retry if the tap landed elsewhere), then scro
     echo "more_then try $a for $1: $(adb shell dumpsys activity activities | grep -m1 mResumedActivity)" >> artifacts/flow-debug.txt
     # Some screens (the reader) hide the bottom bar, so the More tab is not on screen at all and the
     # tap silently found nothing. Go home first, where the bar always is.
-    tap_text 'الرئيسية' >/dev/null 2>&1; sleep 2
+    go_home >/dev/null 2>&1; tap_text 'الرئيسية' >/dev/null 2>&1; sleep 2
     tap_text 'المزيد'; sleep 2
     # The More page is a long list and this WebView is slow: give it up to ~10s before retrying.
     _ok=0; for _w in 1 2 3 4; do has_text 'الأقسام' && { _ok=1; break; }; sleep 2; done
@@ -263,7 +275,7 @@ step back_deep_returns_to_more eval "dump; grep -q 'الأقسام' artifacts/w.
 # app or the check, record what the web layer actually has: the App plugin, whether the page thinks it is
 # native, and whether the listener call resolves.
 node scripts/cdp-eval.mjs 9223 "JSON.stringify({app: !!window.Capacitor?.Plugins?.App, native: window.Capacitor?.isNativePlatform?.(), platform: window.Capacitor?.getPlatform?.()})" > artifacts/back-env.txt 2>&1
-step back_home_shows_hint eval "tap_text 'الرئيسية' && sleep 2 && tap_text 'الرئيسية'; sleep 2 && adb shell input keyevent KEYCODE_BACK; sleep 1.5; node scripts/cdp-eval.mjs 9223 \"(document.body.innerText||'')\" > artifacts/back-hint.txt 2>&1; adb exec-out screencap -p > artifacts/back-home-hint.png; grep -q 'اضغط رجوع' artifacts/back-hint.txt"
+step back_home_shows_hint eval "go_home >/dev/null 2>&1; tap_text 'الرئيسية' && sleep 2 && tap_text 'الرئيسية'; sleep 2 && adb shell input keyevent KEYCODE_BACK; sleep 1.5; node scripts/cdp-eval.mjs 9223 \"(document.body.innerText||'')\" > artifacts/back-hint.txt 2>&1; adb exec-out screencap -p > artifacts/back-home-hint.png; grep -q 'اضغط رجوع' artifacts/back-hint.txt"
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 4
 # This step used to assert that the process was gone (pidof). Run 47794314238 showed why that is wrong:
 # the screenshot after the second press is the launcher, so the app did leave, while Android kept the
@@ -293,11 +305,11 @@ step prayer_times_name_their_clock eval "dump && grep -q 'توقيت القاه�
 # QA pass 25: the reading position has to be saved as a person reads, not only when a surah opens. This
 # opens الملك, scrolls it, and reads the stored lastRead: the row fails unless the ayah moved.
 step reader_saves_the_verse_you_scrolled_to sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-lastread.js > artifacts/lastread.txt 2>&1; head -c 600 artifacts/lastread.txt; grep -q '\"ok\":true' artifacts/lastread.txt"
-step open_quran eval "tap_text 'القرآن' && sleep 4 && cp artifacts/w.xml artifacts/flow-quran-pre.xml; has_text 'الفاتحة'; cp artifacts/w.xml artifacts/flow-quran.xml; has_text 'الفاتحة'"
+step open_quran eval "go_home >/dev/null 2>&1; tap_text 'القرآن' && sleep 4 && cp artifacts/w.xml artifacts/flow-quran-pre.xml; has_text 'الفاتحة'; cp artifacts/w.xml artifacts/flow-quran.xml; has_text 'الفاتحة'"
   # QA pass 26: one time, two screens, two answers. This reads the prayer card and a saved reminder row and
 # requires the app to draw both in the same digit system, and reports which one it is.
 step times_use_one_digit_system sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-times.js > artifacts/times.txt 2>&1; head -c 600 artifacts/times.txt; grep -q '\"ok\":true' artifacts/times.txt"
-step open_more eval "tap_text 'المزيد' && has_text 'الاستماع للقرآن'"
+step open_more eval "go_home >/dev/null 2>&1; tap_text 'المزيد' && has_text 'الاستماع للقرآن'"
   cp artifacts/w.xml artifacts/flow-more-open.xml
   # Zakat: a negative amount must not be taken silently (delivery list, 7:41).
   tap_first_edit() {
