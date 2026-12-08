@@ -46,7 +46,7 @@ probe() { CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { const s = docum
 to_signin() {
   for _i in 1 2 3 4 5 6 7 8 9 10; do
     if has_text 'id="yq-user"' || grep -q 'yq-user' artifacts/w.xml; then return 0; fi
-    tap_text 'تخطي' >/dev/null 2>&1 || adb shell input swipe 500 1500 500 600
+    tap_text 'تخطي' >/dev/null 2>&1 || tap_text 'Skip' >/dev/null 2>&1 || adb shell input swipe 500 1500 500 600
     sleep 3
   done
   grep -q 'yq-user' artifacts/w.xml
@@ -55,6 +55,18 @@ to_signin() {
 adb uninstall $PKG >/dev/null 2>&1
 if adb install -r "$A" > artifacts/install-a.txt 2>&1; then pass install_A; else fail install_A; fi
 launch
+# The app opens in the phone's own language (24de9f2), and this emulator is set to ar-EG, so a fresh
+# install of build A must come up Arabic. Run 48061578589 landed on the English welcome screen instead,
+# where 'تخطي' below does not exist, and five checks failed behind that one fact.
+dump
+if grep -q 'أهلاً بك في يقين' artifacts/w.xml || grep -q 'الرئيسية' artifacts/w.xml; then pass app_opens_in_the_phones_language; else fail app_opens_in_the_phones_language; fi
+# Belt and braces: set the language the app itself saves, so the walk to the sign-in wall below is
+# deterministic even if the phone's locale did not come through.
+if forward; then
+  CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { localStorage.setItem('yaqeen.device.lang','ar'); location.reload(); return 'ar'; })()" > artifacts/lang-force.txt 2>&1 || true
+  cat artifacts/lang-force.txt
+  sleep 10
+fi
 if to_signin; then pass reached_signin_on_A; else fail reached_signin_on_A; fi
 if sh scripts/emu-signin.sh > artifacts/signin-a.log 2>&1; then pass sign_in_on_A; else fail sign_in_on_A; cat artifacts/signin-a.log; fi
 if forward; then pass devtools_on_A; else fail devtools_on_A; fi

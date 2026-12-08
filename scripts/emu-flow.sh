@@ -122,7 +122,22 @@ step no_js_errors sh -c "[ \$(cat artifacts/js-errors.txt) = 0 ]"
 adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null 2>&1  # monkey run may have changed language/state
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
 adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 12
-for _i in 1 2 3 4 5 6; do has_text 'الرئيسية' && break; tap_text 'تخطي' >/dev/null 2>&1 || adb shell input swipe 500 1500 500 600; sleep 4; done
+# The app opens in the phone's own language (24de9f2: deviceLang() ?? browserLang()), so the CI phone
+# is set to ar-EG in the workflow and a fresh install here must come up Arabic. Run 48056193342 is the
+# counter-example: the same APK on an en-US emulator opened on the English welcome screen, every Arabic
+# label below missed, and the tour reported 96 FAILs that were all this one fact. The expectation is
+# stated once as its own check; the tour then forces Arabic, so a language surprise cannot cascade.
+dump
+step app_opens_in_the_phones_language eval "grep -q 'أهلاً بك في يقين' artifacts/w.xml || grep -q 'الرئيسية' artifacts/w.xml"
+SOCK_LANG=$(sock_now)
+if [ -n "$SOCK_LANG" ] && adb forward tcp:9223 localabstract:$SOCK_LANG >/dev/null 2>&1; then
+  node scripts/cdp-eval.mjs 9223 "(() => { localStorage.setItem('yaqeen.device.lang','ar'); return localStorage.getItem('yaqeen.device.lang'); })()" > artifacts/lang-force.txt 2>&1 || true
+  node scripts/cdp-eval.mjs 9223 "(() => { location.reload(); return 'reloading'; })()" >> artifacts/lang-force.txt 2>&1 || true
+  cat artifacts/lang-force.txt
+  sleep 10
+fi
+# Walk past the welcome carousel the way a person does, in whichever language it came up in.
+for _i in 1 2 3 4 5 6; do has_text 'الرئيسية' && break; tap_text 'تخطي' >/dev/null 2>&1 || tap_text 'Skip' >/dev/null 2>&1 || adb shell input swipe 500 1500 500 600; sleep 4; done
 cp artifacts/w.xml artifacts/flow-after-skip.xml
 # The account wall has no bypass, so every screen check below needs a real sign-in first.
 # Credentials come from the repository secrets (the same is_test account the browser suite uses).

@@ -1,0 +1,69 @@
+#!/bin/sh
+# The app opens in the phone's own language (24de9f2: deviceLang() ?? browserLang() ?? Arabic).
+# The two emulator jobs run on a phone set to Arabic; this one leaves the phone in its default English
+# and checks the other direction on the same APK, so "opens in the phone's language" is proven both
+# ways instead of assumed from the Arabic side. Run 48056193342 is why it exists: the release APK went
+# on an en-US phone, opened on the English welcome screen, and the Arabic-only tour reported 96 FAILs
+# that were all one fact.
+set -u
+mkdir -p artifacts
+OUT=artifacts/lang.txt; : > "$OUT"
+ADB_BIN=$(command -v adb)
+adb() { timeout 60 "$ADB_BIN" "$@"; }
+PKG=com.yaqeen.app
+APK=${EMU_APK:-app-release.apk}
+dump() { for _i in 1 2 3; do rm -f artifacts/w.xml; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb pull /sdcard/w.xml artifacts/w.xml >/dev/null 2>&1 && [ -s artifacts/w.xml ] && return 0; sleep 2; done; : > artifacts/w.xml; }
+has_text() { dump; grep -q "$1" artifacts/w.xml; }
+tap_text() {
+  dump
+  python3 - "$1" <<'PY' > artifacts/xy.txt
+import sys,re
+t=sys.argv[1]; x=open('artifacts/w.xml',encoding='utf-8').read()
+best=None
+for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x):
+    if t in m.group(1) or t in m.group(2):
+        a,b,c,d=map(int,m.groups()[2:])
+        if d-b<20 or (b+d)//2>2380: continue
+        area=(c-a)*(d-b)
+        if best is None or area<best[0]: best=(area,(a+c)//2,(b+d)//2)
+if best: print(best[1],best[2])
+PY
+  XY=$(cat artifacts/xy.txt)
+  [ -z "$XY" ] && return 1
+  adb shell input tap $XY; sleep 2; return 0
+}
+step() { # name, command...
+  _n=$1; shift
+  if "$@"; then echo "PASS $_n" >> "$OUT"; else
+    echo "FAIL $_n" >> "$OUT"
+    dump
+    { echo "== FAIL $_n"; grep -o 'text="[^"]*"' artifacts/w.xml | head -80; } >> artifacts/lang-fails.txt 2>/dev/null
+  fi
+  adb exec-out screencap -p > "artifacts/lang-$_n.png"
+}
+# The WebView's own text, so the check reads what a person reads, not the accessibility tree.
+cdp_text() {
+  P=$(adb shell pidof $PKG | tr -d '\r')
+  S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
+  [ -n "$S" ] || return 1
+  adb forward tcp:9224 localabstract:$S >/dev/null 2>&1 || return 1
+  node scripts/cdp-eval.mjs 9224 "(document.body.innerText||'').slice(0,4000)" > artifacts/lang-text.txt 2>&1
+}
+
+adb install -r "$APK" > artifacts/install.txt 2>&1 || true
+cat artifacts/install.txt
+# The phone's language is the input to the whole check, so record it before touching the app.
+{ echo "persist.sys.locale=$(adb shell getprop persist.sys.locale | tr -d '\r')"; echo "ro.product.locale=$(adb shell getprop ro.product.locale | tr -d '\r')"; } > artifacts/phone-locale.txt 2>&1
+cat artifacts/phone-locale.txt
+adb shell pm clear $PKG >/dev/null 2>&1
+adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1
+sleep 14
+
+# A fresh install on an English phone: the first screen is English.
+step fresh_install_opens_in_english_on_an_english_phone eval "dump; grep -q 'Welcome to Yaqeen' artifacts/w.xml && ! grep -q 'أهلاً بك في يقين' artifacts/w.xml"
+# Past the carousel, nothing on the screen is Arabic. The app is bilingual, so an Arabic string here
+# would mean it fell back to Arabic on an English phone.
+for _i in 1 2 3 4 5 6; do has_text 'Skip' || has_text 'Next' || break; tap_text 'Skip' >/dev/null 2>&1 || tap_text 'Next' >/dev/null 2>&1; sleep 3; done
+step english_phone_shows_no_arabic_text eval "cdp_text && head -c 400 artifacts/lang-text.txt && ! grep -qP '[\x{0600}-\x{06FF}]' artifacts/lang-text.txt"
+
+echo "== artifacts/lang.txt"; cat "$OUT"
