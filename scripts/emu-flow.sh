@@ -344,6 +344,9 @@ PYZ
     grep -q 'لا يمكن أن يكون سالباً' artifacts/w.xml
   }
   step zakat_negative_explained zakat_negative
+  # ---- QA pass 27: the nisab follows the asset, so a silver-only holding is not measured against gold ----
+  SOCK_Z=$(sock_now); [ -n "$SOCK_Z" ] && adb forward tcp:9231 localabstract:$SOCK_Z >/dev/null 2>&1
+  step zakat_silver_uses_the_silver_nisab sh -c "node scripts/cdp-eval.mjs 9231 @scripts/cdp-zakat.js > artifacts/zakat.txt 2>&1; cat artifacts/zakat.txt; grep -q '\"ok\":true' artifacts/zakat.txt"
   # ---- rows 213, 206, 9: prayer context tags, the mutashabihat lookup, reciter licence wording ----
   step prayer_tags_screen eval "more_then 'متابعة الصلاة' && sleep 3 && has_text 'وسوم صلوات اليوم'"
   # The tag proof reads the app's own state after clicking the real buttons: a pill that looks pressed
