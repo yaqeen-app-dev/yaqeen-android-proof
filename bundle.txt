@@ -1,4 +1,4 @@
-app-release.apk from yaqeen 966538c (QA pass 16: the part is written when the link is made, the Hijri date from numbers and our own month names, plainer lockout line)
-release-signed with the Yaqeen upload key (SHA-256 31156b63...), 29265187 bytes, sha256 f241a6f2736d7154850b1778ec51c34e6515bb077b416eb5a27a9c88aef6e518, bundle index-Ci-TVB1J.js
-the web deploy of the same source is index-CZsvbX4G.js; the app build differs only in its base path (/) instead of /yaqeen-android-proof/
+app-release.apk from yaqeen e0d133e (QA pass 17: every family lockout is the full hour, and the screen reads the lock from the account before it checks the code format)
+release-signed with the Yaqeen upload key (SHA-256 31156b63...), 29265306 bytes, sha256 d9c981595eb34f03531fbf2130c640bd0d01d619c1b2dccb0931a8e0ec69f5be, bundle index-EQ5LJScX.js
+the web deploy of the same source is index-op6eeCDx.js; the app build differs only in its base path (/) instead of /yaqeen-android-proof/
 app 1.0.6, versionCode 7
