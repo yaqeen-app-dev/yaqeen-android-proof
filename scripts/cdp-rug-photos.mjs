@@ -1,0 +1,195 @@
+// Drive the rug alarm's photo loop on the emulator through the DevTools protocol.
+//
+// The CI emulator runs with -camera-back none, so there is no camera to photograph. The stream the
+// page gets is a canvas that draws one of two fixed pictures, installed over getUserMedia; everything
+// else in this check is the real thing - the same WebView, the same dHash comparison, the same native
+// service and notification. The harness taps through to the photo screen itself; this script only
+// presses the camera and capture buttons and reads what the screen says afterwards.
+//
+// Usage: node scripts/cdp-rug-photos.mjs <port> <record|wrong|match>
+// Prints one JSON object; exits 0 when the check it ran passed, 1 otherwise.
+const [port, mode] = process.argv.slice(2);
+if (!port || !mode) {
+  console.error('usage: node scripts/cdp-rug-photos.mjs <port> <record|wrong|match>');
+  process.exit(2);
+}
+
+const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+const page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+if (!page) {
+  console.error('no page target');
+  process.exit(3);
+}
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((ok, bad) => {
+  ws.onopen = ok;
+  ws.onerror = () => bad(new Error('websocket failed'));
+});
+let seq = 0;
+const pending = new Map();
+ws.onmessage = (ev) => {
+  const m = JSON.parse(ev.data);
+  if (m.id && pending.has(m.id)) {
+    pending.get(m.id)(m);
+    pending.delete(m.id);
+  }
+};
+const send = (expression) =>
+  new Promise((ok) => {
+    const id = ++seq;
+    pending.set(id, ok);
+    ws.send(
+      JSON.stringify({
+        id,
+        method: 'Runtime.evaluate',
+        params: { expression, awaitPromise: true, returnByValue: true, userGesture: true },
+      }),
+    );
+  });
+const evaluate = async (expression) => {
+  const m = await send(expression);
+  const ex = m.result?.exceptionDetails;
+  if (ex) return { error: ex.exception?.description || ex.text };
+  return m.result?.result?.value;
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const done = (obj) => {
+  console.log(JSON.stringify(obj));
+  ws.close();
+  process.exit(obj && obj.ok ? 0 : 1);
+};
+
+// The synthetic camera. Two pictures that differ in the places a dHash looks at: overall brightness
+// and the left-to-right ordering inside each band. Pattern B is a different "room", not a reshuffle.
+const INSTALL = `(() => {
+  if (!window.__rugCam) {
+    const c = document.createElement('canvas');
+    c.width = 320; c.height = 240;
+    const ctx = c.getContext('2d');
+    window.__rugPattern = 'A';
+    const draw = () => {
+      const A = window.__rugPattern === 'A';
+      ctx.fillStyle = A ? '#1b3a5c' : '#c0392b';
+      ctx.fillRect(0, 0, 320, 240);
+      ctx.fillStyle = A ? '#f5f0e1' : '#101010';
+      ctx.fillRect(A ? 20 : 190, 20, 110, 90);
+      ctx.beginPath();
+      ctx.arc(A ? 250 : 60, 170, 46, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = A ? '#050505' : '#efefef';
+      ctx.fillRect(A ? 30 : 200, 150, 80, 70);
+      ctx.fillStyle = A ? '#8a8a8a' : '#3a3a3a';
+      ctx.fillRect(A ? 150 : 90, 40, 40, 160);
+    };
+    draw();
+    window.setInterval(draw, 120);
+    const stream = c.captureStream(12);
+    window.__rugCam = stream;
+    try {
+      navigator.mediaDevices.getUserMedia = async () => stream;
+    } catch (e) {
+      return { ok: false, reason: 'could not replace getUserMedia' };
+    }
+  }
+  return { ok: true, pattern: window.__rugPattern };
+})()`;
+
+const clickButton = (re) => `(() => {
+  const rx = new RegExp(${JSON.stringify(re)});
+  const b = [...document.querySelectorAll('button')].find((x) => rx.test((x.textContent || '').trim()) && !x.disabled);
+  if (!b) return { ok: false, seen: [...document.querySelectorAll('button')].map((x) => (x.textContent || '').trim()).filter(Boolean).slice(0, 20) };
+  b.click();
+  return { ok: true, hit: (b.textContent || '').trim() };
+})()`;
+
+const readScreen = `(() => ({
+  text: (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 600),
+  stored: (() => { try { return localStorage.getItem('yaqeen.rugAlarm.v1'); } catch (e) { return null; } })(),
+}))()`;
+
+const alarmState = `(async () => {
+  try {
+    const s = await window.Capacitor.Plugins.YaqeenAlarm.state();
+    return { ringing: !!s.ringing, silenced: !!s.silenced };
+  } catch (e) {
+    return { error: String(e) };
+  }
+})()`;
+
+const install = await evaluate(INSTALL);
+if (!install || install.ok !== true) done({ ok: false, stage: 'install', install });
+
+const setPattern = async (p) => {
+  const r = await evaluate(`(() => { window.__rugPattern = '${p}'; return window.__rugPattern; })()`);
+  await sleep(700); // let a frame of the new picture reach the stream
+  return r;
+};
+
+const openCam = async () => {
+  const r = await evaluate(clickButton('افتح الكاميرا|Open the camera'));
+  if (r && r.ok) await sleep(1500);
+  return r;
+};
+
+const capture = async () => {
+  const r = await evaluate(clickButton('التقط|Take the photo'));
+  await sleep(900);
+  return r;
+};
+
+if (mode === 'record') {
+  await setPattern('A');
+  const cam = await openCam();
+  const one = await capture();
+  const two = await capture();
+  const screen = await evaluate(readScreen);
+  let refs = null;
+  try {
+    refs = JSON.parse(screen.stored || 'null');
+  } catch (e) {
+    refs = null;
+  }
+  const ok =
+    !!(refs && refs.refs && /^[01]{64}$/.test(refs.refs.wudu || '') && /^[01]{64}$/.test(refs.refs.prayer || ''));
+  done({ ok, mode, cam, one, two, enabled: !!(refs && refs.enabled), screen: screen.text });
+}
+
+if (mode === 'wrong') {
+  await setPattern('B');
+  const cam = await openCam();
+  const messages = [];
+  for (let i = 0; i < 3; i++) {
+    await capture();
+    const screen = await evaluate(readScreen);
+    messages.push({
+      saysNotTheSame: /ليست نفس المكان|not the same place/i.test(screen.text),
+      stillRinging: /المنبّه يعمل|alarm is ringing/i.test(screen.text),
+    });
+  }
+  const st = await evaluate(alarmState);
+  const ok = messages.every((m) => m.saysNotTheSame && m.stillRinging) && st && st.ringing === true;
+  done({ ok, mode, cam, messages, state: st });
+}
+
+if (mode === 'match') {
+  await setPattern('A');
+  const cam = await openCam();
+  const one = await capture();
+  const screen1 = await evaluate(readScreen);
+  const two = await capture();
+  const screen2 = await evaluate(readScreen);
+  const st = await evaluate(alarmState);
+  const ok = /توقّف المنبّه|The alarm stopped/i.test(screen2.text) && st && st.ringing === false;
+  done({
+    ok,
+    mode,
+    cam,
+    one,
+    two,
+    firstSaysMatched: /طابق|Matched/i.test(screen1.text),
+    screen: screen2.text.slice(0, 200),
+    state: st,
+  });
+}
+
+done({ ok: false, reason: 'unknown mode ' + mode });
