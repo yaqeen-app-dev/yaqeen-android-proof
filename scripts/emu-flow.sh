@@ -95,7 +95,18 @@ scroll_tap() { for _j in 1 2 3 4 5 6 7 8; do tap_text "$1" && return 0; adb shel
 # «حجم الخط والإعدادات» found nothing (tap-debug.txt: hit=None) while the row was in the dump a moment
 # later, so the More list was still painting when the tap was computed. Retry the whole navigation
 # until the screen answers, instead of tapping once and hoping.
+wait_app_ready() {
+  # The splash screen has the app title only; the tab bar means the app has mounted.
+  for _wr in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    has_text 'الرئيسية' && return 0
+    sleep 2
+  done
+  echo "wait_app_ready: the home screen never painted" >> artifacts/flow-debug.txt
+  return 1
+}
+
 open_settings() {
+  wait_app_ready || true
   for _os in 1 2 3 4; do
     more_then 'حجم الخط والإعدادات' && has_text 'الإصدار' && return 0
     echo "open_settings try $_os: version label not on screen yet" >> artifacts/flow-debug.txt
@@ -108,7 +119,8 @@ open_settings() {
 # Settings screen was up, tapping «الصلاة» there landed nowhere, and the failure dump was the home
 # screen, so five voice checks measured a screen that was never opened.
 open_prayer() {
-  for _op in 1 2 3; do
+  wait_app_ready || true
+  for _op in 1 2 3 4; do
     tap_text 'الرئيسية' >/dev/null 2>&1; sleep 2
     tap_text 'الصلاة' >/dev/null 2>&1; sleep 4
     scroll_until 'صوت الأذان' 12 && return 0
@@ -120,10 +132,12 @@ open_prayer() {
 # The rug photo screen lives in the same WebView, but its devtools socket only exists once the app is
 # up. Forwarding an empty socket name left the three photo steps dying on ECONNREFUSED 127.0.0.1:9240.
 rug_forward() {
-  for _rf in 1 2 3 4 5 6; do
+  for _rf in 1 2 3 4 5 6 7 8 9 10; do
     SOCK_RUG=$(sock_now)
     if [ -n "$SOCK_RUG" ] && adb forward tcp:9240 localabstract:$SOCK_RUG >/dev/null 2>&1; then return 0; fi
-    sleep 3
+    # No socket usually means the WebView is not up: bring the app forward and look again.
+    adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1
+    sleep 4
   done
   echo "no devtools socket for the rug photo screen" >> artifacts/flow-debug.txt
   return 1
@@ -407,9 +421,9 @@ scroll_until() { # text, max swipes
   grep -q "$_su_t" artifacts/w.xml
 }
 step adhan_voice_picker_shown open_prayer
-step adhan_voice_channel_created eval "open_prayer && TAP_NO_BAR=1 tap_text 'المسجد النبوي' && sleep 9 && adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_adhan_v1_madinah artifacts/channels.txt"
+step adhan_voice_channel_created eval "open_prayer || echo open_prayer failed > artifacts/channels-nav.txt; TAP_NO_BAR=1 tap_text 'المسجد النبوي'; sleep 9; adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_adhan_v1_madinah artifacts/channels.txt"
 step adhan_voice_channel_has_its_sound eval "grep -A10 yaqeen_adhan_v1_madinah artifacts/channels.txt | grep -q adhan_madinah"
-step fajr_voice_channel_created eval "open_prayer && TAP_NO_BAR=1 tap_text 'مسجد مالمو' && sleep 9 && adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_fajr_malmo artifacts/channels.txt"
+step fajr_voice_channel_created eval "open_prayer || echo open_prayer failed > artifacts/channels-nav.txt; TAP_NO_BAR=1 tap_text 'مسجد مالمو'; sleep 9; adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_fajr_malmo artifacts/channels.txt"
 step fajr_voice_channel_has_its_sound eval "grep -A10 yaqeen_fajr_malmo artifacts/channels.txt | grep -q adhan_malmo"
 # Malmo is Opus. Posting on its channel makes the system decode the resource; the bundled mp3 channel is
 # the control. Both logs are kept so a failure can be attributed rather than guessed.
@@ -670,10 +684,10 @@ step rug_alarm_rings_with_camera_denied eval "adb shell pm revoke $PKG android.p
 # ---- the photo gate on the device ----
 # The emulator runs with -camera-back none, so the stream the page gets comes from a canvas installed
 # over getUserMedia; the hashing, the screen, the service and the notification are the real ones.
-step rug_places_recorded eval "open_settings && sleep 2 && TAP_NO_BAR=1 tap_text 'سجّل المكانين' && sleep 2 && rug_forward && node scripts/cdp-rug-photos.mjs 9240 record > artifacts/rug-record.txt 2>&1; cat artifacts/rug-record.txt; grep -q '\"ok\":true' artifacts/rug-record.txt"
+step rug_places_recorded eval "open_settings || true; sleep 2; TAP_NO_BAR=1 tap_text 'سجّل المكانين'; sleep 2; rug_forward || echo 'no devtools socket to forward' > artifacts/rug-forward.txt; node scripts/cdp-rug-photos.mjs 9240 record > artifacts/rug-record.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-record.txt; cat artifacts/rug-record.txt; grep -q '\"ok\":true' artifacts/rug-record.txt"
 step rug_alarm_opens_the_photo_screen eval "adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false > artifacts/rug-ring.txt 2>&1; sleep 12; dump; cp artifacts/w.xml artifacts/rug-ring.xml; grep -q 'المنبّه يعمل' artifacts/rug-ring.xml"
-step rug_alarm_three_wrong_photos_keep_it_ringing eval "node scripts/cdp-rug-photos.mjs 9240 wrong > artifacts/rug-wrong.txt 2>&1; cat artifacts/rug-wrong.txt; grep -q '\"ok\":true' artifacts/rug-wrong.txt"
-step rug_alarm_both_photos_stop_it eval "node scripts/cdp-rug-photos.mjs 9240 match > artifacts/rug-match.txt 2>&1; cat artifacts/rug-match.txt; grep -q '\"ok\":true' artifacts/rug-match.txt"
+step rug_alarm_three_wrong_photos_keep_it_ringing eval "rug_forward || true; node scripts/cdp-rug-photos.mjs 9240 wrong > artifacts/rug-wrong.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-wrong.txt; cat artifacts/rug-wrong.txt; grep -q '\"ok\":true' artifacts/rug-wrong.txt"
+step rug_alarm_both_photos_stop_it eval "rug_forward || true; node scripts/cdp-rug-photos.mjs 9240 match > artifacts/rug-match.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-match.txt; cat artifacts/rug-match.txt; grep -q '\"ok\":true' artifacts/rug-match.txt"
 step rug_alarm_over_the_lock_screen eval "adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell input keyevent KEYCODE_SLEEP; sleep 4; adb shell dumpsys window > artifacts/rug-lock-before.txt 2>&1; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false >/dev/null 2>&1; sleep 12; adb shell dumpsys window > artifacts/rug-lock-window.txt 2>&1; adb exec-out screencap -p > artifacts/rug-lock.png; adb shell dumpsys activity services $PKG > artifacts/rug-lock-svc.txt 2>&1; adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1; adb shell wm dismiss-keyguard >/dev/null 2>&1; adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; grep -qE 'mCurrentFocus=.*com.yaqeen.app' artifacts/rug-lock-window.txt && grep -q AlarmService artifacts/rug-lock-svc.txt"
 
 # ---- the version the user sees: it must be the version the package was built with ----
