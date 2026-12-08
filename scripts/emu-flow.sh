@@ -213,6 +213,13 @@ cp artifacts/w.xml artifacts/flow-after-skip.xml
 step sign_in sh scripts/emu-signin.sh
 step signed_in_home_visible eval "sleep 2; dump; grep -q 'الرئيسية' artifacts/w.xml || grep -q 'مواقيت' artifacts/w.xml"
 
+# QA pass 20: the language gate where a saved language is applied, and the short code under the name.
+# Both are behaviours main asked to see on a device and not only in tests. The language step writes fr
+# into both stores the app reads, reloads, reads what the app actually runs in, then puts the original
+# language back so the Arabic taps below still find the screen they expect.
+step lang_gate_refuses_a_stored_french sh -c "node scripts/cdp-lang-write.js 9235 > artifacts/lang-gate-write.txt 2>&1; sleep 12; node scripts/cdp-lang-read.js 9235 > artifacts/lang-gate.txt 2>&1; head -c 900 artifacts/lang-gate.txt; grep -q '\"ok\":true' artifacts/lang-gate.txt"
+step account_shows_its_short_code sh -c "sleep 8; node scripts/cdp-family-tag.js 9235 > artifacts/family-tag.txt 2>&1; head -c 900 artifacts/family-tag.txt; grep -q '\"ok\":true' artifacts/family-tag.txt"
+
 # ---- hardware Back (delivery list, 7:41): deep screen must stay in the app, home must
 # ---- hint once, and a second press inside the hint window must leave. All three are
 # ---- the behaviours the App.tsx backButton listener promises; this is the phone proof.
