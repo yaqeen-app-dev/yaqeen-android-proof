@@ -64,6 +64,9 @@ step fresh_install_opens_in_english_on_an_english_phone eval "dump; grep -q 'Wel
 # Past the carousel, nothing on the screen is Arabic. The app is bilingual, so an Arabic string here
 # would mean it fell back to Arabic on an English phone.
 for _i in 1 2 3 4 5 6; do has_text 'Skip' || has_text 'Next' || break; tap_text 'Skip' >/dev/null 2>&1 || tap_text 'Next' >/dev/null 2>&1; sleep 3; done
-step english_phone_shows_no_arabic_text eval "cdp_text && head -c 400 artifacts/lang-text.txt && ! grep -qP '[\x{0600}-\x{06FF}]' artifacts/lang-text.txt"
+# A word, not a glyph: the app's logo is the single Arabic letter ي by design, so a check on any Arabic
+# codepoint failed on the brand mark alone (run 48066710406) while every sentence on the screen was
+# English. Three Arabic letters in a row is a word a person reads.
+step english_phone_shows_no_arabic_text eval "cdp_text && head -c 400 artifacts/lang-text.txt && ! grep -qP '[\x{0600}-\x{06FF}]{3,}' artifacts/lang-text.txt"
 
 echo "== artifacts/lang.txt"; cat "$OUT"

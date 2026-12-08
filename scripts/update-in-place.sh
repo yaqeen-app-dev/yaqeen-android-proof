@@ -70,6 +70,11 @@ fi
 if to_signin; then pass reached_signin_on_A; else fail reached_signin_on_A; fi
 if sh scripts/emu-signin.sh > artifacts/signin-a.log 2>&1; then pass sign_in_on_A; else fail sign_in_on_A; cat artifacts/signin-a.log; fi
 if forward; then pass devtools_on_A; else fail devtools_on_A; fi
+# emu-signin writes the session into the page's storage; the app reads it on load, so a probe taken now
+# still sees the sign-in form. Run 48066714407 spent all eight retries on that form and passed the same
+# check after the reload further down, which read as a marker that was never written. Reload first.
+CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { location.reload(); return 'reloading'; })()" > /dev/null 2>&1 || true
+sleep 12
 # The probe reads the live page, and right after sign-in the WebView can still be painting: on run
 # 48056193316 the first attempt missed and the same check passed two seconds later, which left a FAIL
 # line sitting next to its own PASS and failed the job. Retry before believing a miss.

@@ -81,6 +81,7 @@ jobs:
           script: |
             mkdir -p artifacts
             set -o pipefail
+            sh scripts/set-phone-locale.sh 2>&1 | tee artifacts/phone-locale.txt
             timeout 3300 stdbuf -oL sh scripts/emu-smoke.sh 2>&1 | tee artifacts/script.log
             rc=$?
             echo "smoke exit status: $rc"

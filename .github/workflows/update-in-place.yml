@@ -57,6 +57,7 @@ jobs:
           disable-animations: true
           script: |
             mkdir -p artifacts
+            sh scripts/set-phone-locale.sh 2>&1 | tee artifacts/phone-locale.txt
             EMU_APK_A=update-A.apk EMU_APK_B=app-release.apk timeout 3300 sh scripts/update-in-place.sh 2>&1 | tee artifacts/script.log
             exit 0
 
