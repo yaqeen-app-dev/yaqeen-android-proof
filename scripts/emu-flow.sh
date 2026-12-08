@@ -217,8 +217,12 @@ step signed_in_home_visible eval "sleep 2; dump; grep -q 'الرئيسية' arti
 # Both are behaviours main asked to see on a device and not only in tests. The language step writes fr
 # into both stores the app reads, reloads, reads what the app actually runs in, then puts the original
 # language back so the Arabic taps below still find the screen they expect.
-step lang_gate_refuses_a_stored_french sh -c "node scripts/cdp-lang-write.js 9235 > artifacts/lang-gate-write.txt 2>&1; sleep 12; node scripts/cdp-lang-read.js 9235 > artifacts/lang-gate.txt 2>&1; head -c 900 artifacts/lang-gate.txt; grep -q '\"ok\":true' artifacts/lang-gate.txt"
-step account_shows_its_short_code sh -c "sleep 8; node scripts/cdp-family-tag.js 9235 > artifacts/family-tag.txt 2>&1; head -c 900 artifacts/family-tag.txt; grep -q '\"ok\":true' artifacts/family-tag.txt"
+# Both steps go through cdp-eval like every other page check: it installs the ?tour=1 seam itself
+# (one reload) and it speaks to the page. Run 48140271184 called the two page files with node on port
+# 9235, which was never forwarded, so both failed on the harness and not on the app.
+SOCK_QA20=$(sock_now); [ -n "$SOCK_QA20" ] && adb forward tcp:9223 localabstract:$SOCK_QA20 >/dev/null 2>&1
+step lang_gate_refuses_a_stored_french sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-lang-write.js > artifacts/lang-gate-write.txt 2>&1; sleep 12; node scripts/cdp-eval.mjs 9223 @scripts/cdp-lang-read.js > artifacts/lang-gate.txt 2>&1; head -c 900 artifacts/lang-gate.txt; grep -q '\"ok\":true' artifacts/lang-gate.txt"
+step account_shows_its_short_code sh -c "sleep 8; node scripts/cdp-eval.mjs 9223 @scripts/cdp-family-tag.js > artifacts/family-tag.txt 2>&1; head -c 900 artifacts/family-tag.txt; grep -q '\"ok\":true' artifacts/family-tag.txt"
 
 # ---- hardware Back (delivery list, 7:41): deep screen must stay in the app, home must
 # ---- hint once, and a second press inside the hint window must leave. All three are
