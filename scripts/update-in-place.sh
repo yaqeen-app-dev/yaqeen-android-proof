@@ -58,14 +58,25 @@ launch
 if to_signin; then pass reached_signin_on_A; else fail reached_signin_on_A; fi
 if sh scripts/emu-signin.sh > artifacts/signin-a.log 2>&1; then pass sign_in_on_A; else fail sign_in_on_A; cat artifacts/signin-a.log; fi
 if forward; then pass devtools_on_A; else fail devtools_on_A; fi
-probe > artifacts/mark.json 2>&1 || true
-cat artifacts/mark.json
-python3 - <<'PY' && pass marker_written_on_A || fail marker_written_on_A
+# The probe reads the live page, and right after sign-in the WebView can still be painting: on run
+# 48056193316 the first attempt missed and the same check passed two seconds later, which left a FAIL
+# line sitting next to its own PASS and failed the job. Retry before believing a miss.
+probe_marker_ok() {
+  for _p in 1 2 3 4 5 6 7 8; do
+    probe > artifacts/mark.json 2>&1 || true
+    cat artifacts/mark.json
+    if python3 - <<'PY'
 import json
 try: m = json.load(open('artifacts/mark.json'))
 except Exception: raise SystemExit(1)
 raise SystemExit(0 if m.get('shell') and not m.get('wall') and m.get('bundle') else 1)
 PY
+    then return 0; fi
+    sleep 2
+  done
+  return 1
+}
+if probe_marker_ok; then pass marker_written_on_A; else fail marker_written_on_A; fi
 # The marker is written only once the app is proven signed in, so it means something later.
 CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { localStorage.setItem('yq.update_probe','A'); return localStorage.getItem('yq.update_probe'); })()" > artifacts/marker-set.txt 2>&1 || true
 cat artifacts/marker-set.txt
@@ -77,7 +88,9 @@ sleep 8
 probe > artifacts/mark-after-reload.json 2>&1 || true
 cat artifacts/mark-after-reload.json
 probe > artifacts/mark.json 2>&1 || true
-python3 - <<'PY' && pass marker_written_on_A || fail marker_written_on_A
+# Its own name: two checks sharing one name wrote a FAIL and a PASS under the same label, and the
+# job gate counts the stale FAIL.
+python3 - <<'PY' && pass marker_survives_reload || fail marker_survives_reload
 import json
 try: m = json.load(open('artifacts/mark-after-reload.json'))
 except Exception: raise SystemExit(1)
