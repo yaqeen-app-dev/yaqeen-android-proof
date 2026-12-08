@@ -56,11 +56,21 @@ if (seam.value !== 'function') {
 }
 await send('Page.enable');
 
+// Phrases that change with the calendar are written as tokens and filled from the device's own date, so
+// the sweep keeps asserting the real value instead of the day it happened to be written on. Two
+// expectations rotted that way and went red on 2026-12-08 while both screens were correct: the daily
+// view was pinned to "الاثنين" (it was Monday when written) and the tracking view to the 27th of the
+// Hijri month. The tokens make those assertions self-maintaining rather than weaker.
+const wd = await evaluate("['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'][new Date().getDay()]");
+const tokens = { weekday_ar: wd.value || '' };
+const fill = (s) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in tokens && tokens[k] ? tokens[k] : m));
+
 const results = [];
 for (const spec of specs) {
   const raw = typeof spec === 'string' ? { name: spec } : spec;
-  const { expect: want, also, ...view } = raw;
-  const alsoWant = Array.isArray(also) ? also : [];
+  const { expect: wantRaw, also, ...view } = raw;
+  const want = wantRaw === undefined ? undefined : fill(wantRaw);
+  const alsoWant = (Array.isArray(also) ? also : []).map(fill);
   const label = `${view.name}${view.surah ? `-${view.surah}` : ''}${view.id ? `-${view.id}` : ''}`.replace(/[^a-zA-Z0-9-]/g, '');
   const go = await evaluate(`window.__yaqeenGo(${JSON.stringify(view)}), true`);
   await sleep(900);
