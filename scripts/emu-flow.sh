@@ -229,6 +229,9 @@ step signed_in_home_visible eval "sleep 2; dump; grep -q 'الرئيسية' arti
 SOCK_QA20=$(sock_now); [ -n "$SOCK_QA20" ] && adb forward tcp:9223 localabstract:$SOCK_QA20 >/dev/null 2>&1
 step lang_gate_refuses_a_stored_french sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-lang-write.js > artifacts/lang-gate-write.txt 2>&1; sleep 12; node scripts/cdp-eval.mjs 9223 @scripts/cdp-lang-read.js > artifacts/lang-gate.txt 2>&1; head -c 900 artifacts/lang-gate.txt; grep -q '\"ok\":true' artifacts/lang-gate.txt"
 step account_shows_its_short_code sh -c "sleep 8; node scripts/cdp-eval.mjs 9223 @scripts/cdp-family-tag.js > artifacts/family-tag.txt 2>&1; head -c 900 artifacts/family-tag.txt; grep -q '\"ok\":true' artifacts/family-tag.txt"
+# QA pass 21: the multi-ayah adhkar card on the phone, read the way the web check reads it. The number
+# on each line has to name the ayah that line quotes, in order, and never sit on a basmala line.
+step adhkar_multi_ayah_marks_in_order sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-adhkar.js > artifacts/adhkar-order.txt 2>&1; head -c 900 artifacts/adhkar-order.txt; grep -q '\"ok\":true' artifacts/adhkar-order.txt"
 
 # ---- hardware Back (delivery list, 7:41): deep screen must stay in the app, home must
 # ---- hint once, and a second press inside the hint window must leave. All three are
