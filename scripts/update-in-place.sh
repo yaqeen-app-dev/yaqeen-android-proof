@@ -40,7 +40,11 @@ sock() { P=$(adb shell pidof $PKG | tr -d '\r'); adb shell cat /proc/net/unix 2>
 forward() { S=$(sock); [ -n "$S" ] && adb forward tcp:9223 localabstract:$S >/dev/null 2>&1 && return 0; return 1; }
 launch() { adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 12; }
 # Signed in means the app shell is up: the bottom bar with الرئيسية, and no username field.
-probe() { CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { const s = document.querySelector('script[src*=\"assets/index-\"]'); const t = document.body.innerText || ''; const r = document.getElementById('root'); return { probe: localStorage.getItem('yq.update_probe'), bundle: s ? s.src.split('/').pop() : '', wall: !!document.querySelector('#yq-user'), shell: /الرئيسية/.test(t), len: t.length, root: r ? r.childElementCount : null, url: location.href }; })()"; }
+# When the page is blank the artifact has to say why, not only that it is. Run 48154366556 came up with
+# an empty #root for 40 seconds and still after a relaunch, with the new bundle name in the script tag and
+# localStorage readable, so the probe now also reports the service worker in charge, whether the bundle the
+# page asks for is actually served, and the first characters of what came back.
+probe() { CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(async () => { const s = document.querySelector('script[src*=\"assets/index-\"]'); const t = document.body.innerText || ''; const r = document.getElementById('root'); let sw = [], ctrl = null, fetchInfo = null; try { const regs = navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : []; sw = regs.map((g) => (g.active ? g.active.scriptURL + '|' + g.active.state : 'none')); ctrl = navigator.serviceWorker && navigator.serviceWorker.controller ? navigator.serviceWorker.controller.scriptURL : null; } catch (e) { sw = ['error']; } if (s) { try { const res = await fetch(s.src); const body = await res.text(); fetchInfo = { status: res.status, type: res.headers.get('content-type'), len: body.length, head: body.slice(0, 60) }; } catch (e) { fetchInfo = { error: String(e).slice(0, 80) }; } } return { probe: localStorage.getItem('yq.update_probe'), bundle: s ? s.src.split('/').pop() : '', wall: !!document.querySelector('#yq-user'), shell: /الرئيسية/.test(t), len: t.length, root: r ? r.childElementCount : null, url: location.href, sw, ctrl, fetchInfo }; })()"; }
 # First run: onboarding stands between a fresh install and the sign-in wall. Walk past it the way a
 # person does, and stop only when the wall is actually on screen.
 to_signin() {
