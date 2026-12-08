@@ -29,19 +29,41 @@
     return { num, text: text.slice(0, 24), basmala: /^بسم الله/.test(text) };
   });
   const marks = read.filter((r) => r.num !== null).map((r) => r.num);
+  // QA pass 22: the ornate brackets. Cairo, the UI face, carries U+FD3E/U+FD3F but draws them as thin
+  // parentheses, so the app puts a two-codepoint face (Amiri) first for them. A computed font-family
+  // alone would not prove the glyph, so this measures it: at 100px the ornate mark advances about
+  // 0.71em in Amiri and 0.245em in Cairo, so a bracket wider than 1.3 parens can only be the ornate
+  // glyph. The first ayah line of the card opens with U+FD3F and the last closes with U+FD3E.
+  const probe = document.createElement('span');
+  probe.style.cssText = 'position:absolute;left:-9999px;top:0;font-size:100px;white-space:pre';
+  probe.style.fontFamily = getComputedStyle(card).fontFamily;
+  document.body.appendChild(probe);
+  probe.textContent = '\uFD3F';
+  const ornateWidth = Math.round(probe.getBoundingClientRect().width);
+  probe.textContent = '(';
+  const parenWidth = Math.round(probe.getBoundingClientRect().width);
+  probe.remove();
+  const opens = lines.some((d) => (d.innerText || '').includes('\uFD3F'));
+  const closes = lines.some((d) => (d.innerText || '').includes('\uFD3E'));
   const marksOnBasmala = read.filter((r) => r.basmala && r.num !== null).length;
   const emptyNumbered = read.filter((r) => r.num !== null && r.text.length < 8).length;
   const ok =
     marks.length === want.length &&
     marks.every((n, i) => n === want[i]) &&
     marksOnBasmala === 0 &&
-    emptyNumbered === 0;
+    emptyNumbered === 0 &&
+    opens &&
+    closes &&
+    ornateWidth > parenWidth * 1.3;
   return {
     ok,
     lines: lines.length,
     marks,
     marksOnBasmala,
     emptyNumbered,
+    ornateWidth,
+    parenWidth,
+    brackets: { opens, closes },
     first: read[0]?.text ?? null,
     last: read[read.length - 1]?.text ?? null,
   };
