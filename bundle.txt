@@ -1,4 +1,4 @@
-app-release.apk from yaqeen e0d133e (QA pass 17: every family lockout is the full hour, and the screen reads the lock from the account before it checks the code format)
-release-signed with the Yaqeen upload key (SHA-256 31156b63...), 29265306 bytes, sha256 d9c981595eb34f03531fbf2130c640bd0d01d619c1b2dccb0931a8e0ec69f5be, bundle index-EQ5LJScX.js
-the web deploy of the same source is index-op6eeCDx.js; the app build differs only in its base path (/) instead of /yaqeen-android-proof/
+app-release.apk from yaqeen bc48989 (QA pass 17: the lockout is stored and commits, an hour every time, read from the account before the code format)
+release-signed with the Yaqeen upload key (SHA-256 31156b63...), 29265386 bytes, sha256 12abcfedf9971d7c5bbc68ea44373234f2550530ccbbb74c57424880be62fb6e, bundle index-CXBX-OFS.js
+the web deploy of the same source is index-Bkg7NpRc.js; the app build differs only in its base path (/) instead of /yaqeen-android-proof/
 app 1.0.6, versionCode 7
