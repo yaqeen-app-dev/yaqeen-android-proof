@@ -153,7 +153,7 @@ if [ "${EMU_ONLY:-}" = alarm ]; then
   echo "EMU_ONLY=alarm: skipping the feature tour, straight to the native alarm chain" >> artifacts/flow-debug.txt
 else
   step home_screen has_text 'الرئيسية'
-  step prayer_times_listed eval "tap_text '☾ الصلاة' && sleep 4 && has_text 'الفجر'; cp artifacts/w.xml artifacts/flow-prayer.xml; has_text 'الفجر'"
+  step prayer_times_listed eval "tap_text 'الصلاة' && sleep 4 && has_text 'الفجر'; cp artifacts/w.xml artifacts/flow-prayer.xml; has_text 'الفجر'"
   # Layout on the real device: the header tagline must not sit under the character image, and the
 # date must be its own line, not glued to the city sentence (both seen on the API 30 screenshot).
 SOCK_L=$(sock_now); [ -n "$SOCK_L" ] && adb forward tcp:9223 localabstract:$SOCK_L >/dev/null 2>&1
@@ -330,7 +330,7 @@ scroll_until() { # text, max swipes
   dump
   grep -q "$_su_t" artifacts/w.xml
 }
-step adhan_voice_picker_shown eval "tap_text '☾ الصلاة' && sleep 4 && scroll_until 'المسجد النبوي' 12"
+step adhan_voice_picker_shown eval "tap_text 'الصلاة' && sleep 4 && scroll_until 'المسجد النبوي' 12"
 step adhan_voice_channel_created eval "scroll_until 'المسجد النبوي' 12 && TAP_NO_BAR=1 tap_text 'المسجد النبوي' && sleep 9 && adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_adhan_v1_madinah artifacts/channels.txt"
 step adhan_voice_channel_has_its_sound eval "grep -A10 yaqeen_adhan_v1_madinah artifacts/channels.txt | grep -q adhan_madinah"
 step fajr_voice_channel_created eval "scroll_until 'مسجد مالمو' 12 && TAP_NO_BAR=1 tap_text 'مسجد مالمو' && sleep 9 && adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_fajr_malmo artifacts/channels.txt"
