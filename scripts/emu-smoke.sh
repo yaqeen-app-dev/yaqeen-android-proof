@@ -27,9 +27,15 @@ say "package: $PKG"
 
 launch() {
   $ADB shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
-  sleep 15
+  # Poll instead of one fixed sleep. On a cold emulator the first launch took sixteen seconds in run
+  # 48138318440, the old fifteen-second sleep declared the app dead, and the relaunch is what actually
+  # started it - so the gate failed a launch that was merely slow.
+  for _i in $(seq 1 30); do
+    $ADB shell pidof "$PKG" | grep -q . && break
+    sleep 2
+  done
   $ADB shell pidof "$PKG" | grep -q . || {
-    say "app not running after launch; relaunching once"
+    say "app not running after 60 s; relaunching once"
     $ADB shell dumpsys activity exit-info "$PKG" >> artifacts/exit-info.txt 2>&1
     $ADB shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
     sleep 15
@@ -75,7 +81,7 @@ $ADB shell monkey -p "$PKG" --throttle 300 -s 42 300 > artifacts/monkey.txt 2>&1
 $ADB exec-out screencap -p > artifacts/04-after-monkey.png
 $ADB logcat -d > artifacts/logcat.txt
 if grep -q "js.error" artifacts/logcat.txt; then say "JS error in the app"; grep "js.error" artifacts/logcat.txt | head -3; exit 1; fi
-if grep -q "FATAL EXCEPTION" artifacts/logcat.txt || grep -q "ANR in $PKG" artifacts/logcat.txt || grep -qE "Fatal signal .*$PKG" artifacts/logcat.txt; then say "CRASH or ANR found (Java or native)"; exit 1; fi
+if grep -A6 "FATAL EXCEPTION" artifacts/logcat.txt | grep -q "Process: $PKG" || grep -q "ANR in $PKG" artifacts/logcat.txt || grep -qE "Fatal signal .*$PKG" artifacts/logcat.txt; then say "CRASH or ANR found (Java or native)"; exit 1; fi
 # The app can be killed by the system instead of crashing. On run 47988901202 the emulator's Google Play
 # Services processes died at 04:47:58 and the platform killed the app 34ms later ("depends on provider
 # com.google.android.gms/.fonts.provider.FontsProvider in dying proc com.google.android.gms.persistent"),
@@ -86,7 +92,7 @@ if ! $ADB shell pidof "$PKG" > /dev/null; then
   KILL=$(grep -E "Killing .*$PKG|Force removing ActivityRecord.*$PKG" artifacts/logcat.txt 2>/dev/null | tail -3)
   echo "$KILL" > artifacts/after-monkey-kill.txt
   echo "$KILL"
-  if grep -q "FATAL EXCEPTION" artifacts/logcat.txt || grep -q "ANR in $PKG" artifacts/logcat.txt || grep -qE "Fatal signal .*$PKG" artifacts/logcat.txt; then
+  if grep -A6 "FATAL EXCEPTION" artifacts/logcat.txt | grep -q "Process: $PKG" || grep -q "ANR in $PKG" artifacts/logcat.txt || grep -qE "Fatal signal .*$PKG" artifacts/logcat.txt; then
     say "CRASH or ANR found after the monkey run"; exit 1
   fi
   case "$KILL" in
