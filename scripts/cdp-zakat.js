@@ -58,6 +58,13 @@
     !!zeroNisab && zeroNisab.value.trim() === '—' &&
     !!zeroDue && zeroDue.value.trim() === '—';
 
+  // Leave the screen on the result card, keyboard down, so the screenshot the harness takes after this
+  // step shows the numbers rather than the input the script happened to finish typing into.
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const resultCard = Array.from(document.querySelectorAll('.card')).find((c) => /إجمالي الأصول/.test(c.textContent || ''));
+  if (resultCard) resultCard.scrollIntoView({ block: 'center' });
+  await wait(500);
+
   return {
     ok: silverOk && zeroOk,
     silverOk,
