@@ -59,8 +59,11 @@ adb shell pm clear $PKG >/dev/null 2>&1
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1
 sleep 14
 
-# A fresh install on an English phone: the first screen is English.
-step fresh_install_opens_in_english_on_an_english_phone eval "dump; grep -q 'Welcome to Yaqeen' artifacts/w.xml && ! grep -q 'أهلاً بك في يقين' artifacts/w.xml"
+# A fresh install on an English phone: the first screen is English. The welcome carousel paints a few
+# seconds after the process starts, and the first run of this check read an empty screen and reported a
+# failure while the very dump attached to that failure showed the English welcome (48074720598). Wait for
+# the screen to be there before judging it.
+step fresh_install_opens_in_english_on_an_english_phone eval "for _i in 1 2 3 4 5 6 7 8; do dump; grep -q 'Welcome to Yaqeen' artifacts/w.xml && break; sleep 3; done; grep -q 'Welcome to Yaqeen' artifacts/w.xml && ! grep -q 'أهلاً بك في يقين' artifacts/w.xml"
 # Past the carousel, nothing on the screen is Arabic. The app is bilingual, so an Arabic string here
 # would mean it fell back to Arabic on an English phone.
 for _i in 1 2 3 4 5 6; do has_text 'Skip' || has_text 'Next' || break; tap_text 'Skip' >/dev/null 2>&1 || tap_text 'Next' >/dev/null 2>&1; sleep 3; done

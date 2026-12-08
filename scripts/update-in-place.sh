@@ -58,7 +58,14 @@ launch
 # The app opens in the phone's own language (24de9f2), and this emulator is set to ar-EG, so a fresh
 # install of build A must come up Arabic. Run 48061578589 landed on the English welcome screen instead,
 # where 'تخطي' below does not exist, and five checks failed behind that one fact.
-dump
+# The screen needs a moment after the process starts, and this launch follows a framework restart for the
+# locale: a dump taken too early reads as "the app is not Arabic" when it is only "not painted yet"
+# (run 48074725370, where every check after it passed).
+for _l in 1 2 3 4 5 6 7 8; do
+  dump
+  if grep -q 'أهلاً بك في يقين' artifacts/w.xml || grep -q 'الرئيسية' artifacts/w.xml; then break; fi
+  sleep 3
+done
 if grep -q 'أهلاً بك في يقين' artifacts/w.xml || grep -q 'الرئيسية' artifacts/w.xml; then pass app_opens_in_the_phones_language; else fail app_opens_in_the_phones_language; fi
 # Belt and braces: set the language the app itself saves, so the walk to the sign-in wall below is
 # deterministic even if the phone's locale did not come through.
