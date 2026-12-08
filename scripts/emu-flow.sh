@@ -568,6 +568,16 @@ step tafsir_opens_under_the_ayah sh -c "node scripts/cdp-eval.mjs 9235 @scripts/
 SOCK_HL=$(sock_now); [ -n "$SOCK_HL" ] && adb forward tcp:9236 localabstract:$SOCK_HL >/dev/null 2>&1
 step word_highlight_moves_during_playback sh -c "node scripts/cdp-eval.mjs 9236 @scripts/cdp-highlight.js > artifacts/highlight.txt 2>&1; head -c 900 artifacts/highlight.txt; grep -q '\"ok\":true' artifacts/highlight.txt"
 
+# ---- the rug alarm: the sound that has to outlast the notification ----
+# A notification sound plays once, so the alarm that must ring until the two photos match comes from a
+# foreground service. These steps prove the service starts, holds its own channel, starts its harsher
+# Fajr tone without a media error, and stops when the page asks. The photo gate itself is proven in
+# the web suite (src/lib/photoMatch.ts, src/lib/rugAlarm.ts).
+step rug_alarm_service_starts eval "adb shell am start-foreground-service -n com.yaqeen.app/.AlarmService -a com.yaqeen.app.ALARM_START --ez fajr false > artifacts/rug-start.txt 2>&1; cat artifacts/rug-start.txt; sleep 4; adb shell dumpsys activity services com.yaqeen.app > artifacts/rug-services.txt 2>&1; grep -q AlarmService artifacts/rug-services.txt"
+step rug_alarm_has_its_channel eval "adb shell dumpsys notification --noredact > artifacts/rug-channels.txt 2>&1; grep -q yaqeen_rug_alarm artifacts/rug-channels.txt"
+step rug_alarm_fajr_tone_opens eval "adb shell am stopservice -n com.yaqeen.app/.AlarmService >/dev/null 2>&1; sleep 2; adb logcat -c; adb shell am start-foreground-service -n com.yaqeen.app/.AlarmService -a com.yaqeen.app.ALARM_START --ez fajr true >/dev/null 2>&1; sleep 5; adb logcat -d > artifacts/rug-audio.txt 2>&1; ! grep -qiE 'MediaPlayer.*(error|failed)|Failed to open|Could not open|NotFoundException' artifacts/rug-audio.txt"
+step rug_alarm_stops_when_asked eval "adb shell am stopservice -n com.yaqeen.app/.AlarmService >/dev/null 2>&1; sleep 3; adb shell dumpsys activity services com.yaqeen.app > artifacts/rug-services-after.txt 2>&1; ! grep -q AlarmService artifacts/rug-services-after.txt"
+
 # ---- the version the user sees: it must be the version the package was built with ----
 # One number from one place (package.json). set-version.mjs writes gradle from it; this proves the
 # third place, the label in Settings, so the two can never drift apart again.
