@@ -12,7 +12,9 @@
   };
   const meridiem = (s) => {
     const t = String(s || '');
-    if (/[\u0635\u0645]\b|\u0635\u0646/.test(t)) return 'ar';
+    // \b is ASCII-only in JS regex, so it never matched an Arabic letter followed by the PDI
+    // isolate: run 48181401357 reported homeMeridiem "none" for a time that plainly ends in ص.
+    if (/[\u0635\u0645]/.test(t)) return 'ar';
     if (/am|pm/i.test(t)) return 'latin';
     return 'none';
   };
@@ -21,7 +23,14 @@
   const homeTime = (document.querySelector('.at') || {}).textContent || '';
   if (window.__yaqeenGo) window.__yaqeenGo({ name: 'reminders' });
   await wait(1800);
-  const rows = Array.from(document.querySelectorAll('strong')).map((el) => el.textContent || '').filter((t) => /\d/.test(t) || /[\u0660-\u0669]/.test(t));
+  let rows = Array.from(document.querySelectorAll('strong')).map((el) => el.textContent || '').filter((t) => /\d/.test(t) || /[\u0660-\u0669]/.test(t));
+  if (!rows.length) {
+    // A fresh install has no reminders to compare against (run 48181401357 returned reminderRows: []),
+    // so compare the prayer list instead: it always draws its times through the same formatter.
+    if (window.__yaqeenGo) window.__yaqeenGo({ name: 'prayer' });
+    await wait(1800);
+    rows = Array.from(document.querySelectorAll('.time-row .val')).map((el) => el.textContent || '').filter((t) => /\d/.test(t) || /[\u0660-\u0669]/.test(t));
+  }
   const field = (document.querySelector('input[type="time"]') || {}).value || '';
   const homeKind = kind(homeTime);
   const rowKind = rows.length ? kind(rows[0]) : 'none';

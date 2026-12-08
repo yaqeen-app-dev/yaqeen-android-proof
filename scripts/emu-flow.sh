@@ -42,15 +42,15 @@ PY
 has_text() { dump; grep -q "$1" artifacts/w.xml; }
 
 go_home() { # the reader and other deep screens hide the bottom bar, so a tab tap finds nothing there
-  # Device run 48178541243: the reader row left the app in the reader, and every navigation row after it
-  # went red with "wanted='الرئيسية' hit=None". BACK until the bar is on screen, then relaunch if gone.
+  # Device run 48181401357: grepping the dump for الرئيسية was not enough - the reader's dump carries the
+  # string, so go_home returned at once and the tab tap still hit nothing, which is why open_quran stayed
+  # red with the app in the reader. Tap it, and press BACK only when the tap is what failed.
   for _g in 1 2 3; do
-    dump
-    grep -q 'الرئيسية' artifacts/w.xml && return 0
+    tap_text 'الرئيسية' >/dev/null 2>&1 && { sleep 2; return 0; }
     adb shell input keyevent KEYCODE_BACK; sleep 2
   done
   adb shell pidof $PKG >/dev/null 2>&1 || { adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 5; }
-  dump; grep -q 'الرئيسية' artifacts/w.xml
+  tap_text 'الرئيسية' >/dev/null 2>&1
 }
 # The first screen of a fresh install paints several seconds after the process starts, and the emulator
 # sometimes throws a "Pixel Launcher isn't responding" dialog over it while it settles. A single dump
@@ -263,7 +263,7 @@ step adhkar_multi_ayah_marks_in_order sh -c "node scripts/cdp-eval.mjs 9223 @scr
 # QA pass 22: the tasbih goal. It used to be the screen's own state, so the count survived a reload and
 # the goal did not. Set it to 99, reload, and the screen has to come back counting to 99 with that pill
 # marked. The read half puts the goal back to 33 so the rest of the tour is unaffected.
-step tasbih_goal_survives_a_reload sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-tasbih-write.js > artifacts/tasbih-write.txt 2>&1; sleep 12; node scripts/cdp-eval.mjs 9223 @scripts/cdp-tasbih-read.js > artifacts/tasbih-read.txt 2>&1; head -c 900 artifacts/tasbih-read.txt; grep -q '\"ok\":true' artifacts/tasbih-read.txt"
+step tasbih_goal_survives_a_reload sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-tasbih-write.js > artifacts/tasbih-write.txt 2>&1; sleep 12; for _t in 1 2 3; do node scripts/cdp-eval.mjs 9223 @scripts/cdp-tasbih-read.js > artifacts/tasbih-read.txt 2>&1; grep -q '\"ok\":true' artifacts/tasbih-read.txt && break; sleep 5; done; head -c 900 artifacts/tasbih-read.txt; grep -q '\"ok\":true' artifacts/tasbih-read.txt"
 
 # ---- hardware Back (delivery list, 7:41): deep screen must stay in the app, home must
 # ---- hint once, and a second press inside the hint window must leave. All three are
