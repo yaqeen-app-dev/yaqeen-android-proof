@@ -83,6 +83,13 @@ for (const spec of specs) {
     fs.writeFileSync(`${outDir}/view-${label}.png`, Buffer.from(cap.result.data, 'base64'));
     shot = true;
   }
+// A hand-typed Arabic phrase can carry its combining marks in the other order (shadda before fatha or
+// after) and still render identically. That once failed the basmala row while the app's own text was
+// right: the app had lam-shadda-fatha and the expectation had lam-fatha-shadda. Compare the marks of
+// each run in one fixed order on both sides, so mark order alone can never fail a row.
+const marks = (v) =>
+  String(v || '').replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]+/g, (m) => [...m].sort().join(''));
+
   const row = {
     view: label,
     len: info.value?.len ?? 0,
@@ -91,9 +98,9 @@ for (const spec of specs) {
     unlabeled: info.value?.unlabeled ?? 0,
     shot,
     expect: want || null,
-    expectOk: want ? String(info.value?.text || '').includes(want) : null,
+    expectOk: want ? marks(info.value?.text).includes(marks(want)) : null,
     also: alsoWant,
-    alsoMiss: alsoWant.filter((p) => !String(info.value?.text || '').includes(p)),
+    alsoMiss: alsoWant.filter((p) => !marks(info.value?.text).includes(marks(p))),
     error: go.error || null,
     // The rendered text is kept so a row's proof phrase can be taken from what the screen
     // actually shows, instead of being guessed from the source.
