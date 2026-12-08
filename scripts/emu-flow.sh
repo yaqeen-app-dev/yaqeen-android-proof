@@ -635,6 +635,18 @@ step rug_alarm_over_the_lock_screen eval "adb shell am stopservice -n $PKG/.Alar
 # third place, the label in Settings, so the two can never drift apart again.
 step settings_shows_app_version eval "more_then 'حجم الخط والإعدادات'; sh scripts/version-check.sh"
 
+# ---- Urdu on the phone: English text inside a right-to-left screen keeps its punctuation (QA pass 15) ----
+# The rule is one CSS declaration, and the proof measures where the full stop renders rather than trusting
+# the declaration. This runs before the first-run step because that step wipes the app's data, and it
+# leaves the app in Urdu, which nothing after it reads.
+SOCK_UR=$(sock_now); [ -n "$SOCK_UR" ] && adb forward tcp:9241 localabstract:$SOCK_UR >/dev/null 2>&1
+node scripts/cdp-eval.mjs 9241 "(() => { localStorage.setItem('yaqeen.device.lang','ur'); location.reload(); return 'reloading'; })()" > artifacts/urdu-reload.txt 2>&1 || true
+cat artifacts/urdu-reload.txt
+sleep 12
+node scripts/cdp-eval.mjs 9241 @scripts/urdu-bidi-probe.js > artifacts/urdu-bidi.txt 2>&1 || true
+cat artifacts/urdu-bidi.txt
+step urdu_english_text_keeps_its_punctuation grep -q '"ok":true' artifacts/urdu-bidi.txt
+
 # ---- row 241: the first-run setup, on a device that has never opened the app ----
 # This runs last on purpose: it wipes the app's data, so nothing after it may need the session.
 step first_run_setup_shows sh scripts/first-run-check.sh
