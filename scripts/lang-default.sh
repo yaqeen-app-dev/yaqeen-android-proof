@@ -47,7 +47,9 @@ cdp_text() {
   S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
   [ -n "$S" ] || return 1
   adb forward tcp:9224 localabstract:$S >/dev/null 2>&1 || return 1
-  node scripts/cdp-eval.mjs 9224 "(document.body.innerText||'').slice(0,4000)" > artifacts/lang-text.txt 2>&1
+  # Quran text is Arabic in every language, so it is not "untranslated chrome": the verse of the day is
+  # marked data-quran and left out of the text this check judges (run 48084740767 failed on the verse).
+  node scripts/cdp-eval.mjs 9224 "(() => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const n = w.currentNode; if (n.parentElement && n.parentElement.closest('[data-quran]')) continue; out.push(n.textContent); } return out.join('\n').slice(0, 4000); })()" > artifacts/lang-text.txt 2>&1
 }
 
 adb install -r "$APK" > artifacts/install.txt 2>&1 || true
