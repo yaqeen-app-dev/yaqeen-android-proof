@@ -233,6 +233,9 @@ step date_own_line grep -q '"date":true' artifacts/layout.txt
 # Device run 48103692780: the English home screen read "Asr 00:36 pm". The WebView resolved the
 # requested 12-hour clock to the h11 cycle, which prints noon as 00; formatTime pins h12 now.
 step prayer_times_use_a_real_twelve_hour_clock sh scripts/noon-check.sh
+# The times are on a named clock now, and on the emulator (phone zone UTC, city Cairo) the line has to
+# say how far apart they are, not just name the city (QA pass 18).
+step prayer_times_name_their_clock eval "dump && grep -q 'توقيت القاهرة' artifacts/w.xml"
 step open_quran eval "tap_text 'القرآن' && sleep 4 && cp artifacts/w.xml artifacts/flow-quran-pre.xml; has_text 'الفاتحة'; cp artifacts/w.xml artifacts/flow-quran.xml; has_text 'الفاتحة'"
   step open_more eval "tap_text 'المزيد' && has_text 'الاستماع للقرآن'"
   cp artifacts/w.xml artifacts/flow-more-open.xml
