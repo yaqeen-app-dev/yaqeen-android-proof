@@ -59,7 +59,7 @@ const setValue = (selector, value) =>
 // in. Every check after it then ran against a guest app: the Account screen showed the sign-in form
 // and the account row failed, which read like an app defect for a whole run (48163125281).
 const hasSession = async () =>
-  (await evaluate("(() => !!Object.keys(localStorage).find((k) => /^sb-.*-auth-token/.test(k)))()")).value === true;
+  (await evaluate("(() => !!Object.keys(localStorage).find((k) => k === 'yaqeen.auth' || /^sb-.*-auth-token/.test(k)))()")).value === true;
 const onWall = async () =>
   (await evaluate("(() => !!document.querySelector('#yq-user'))()")).value === true;
 

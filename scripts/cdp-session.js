@@ -13,7 +13,9 @@
   } catch (e) {
     return { ok: false, why: 'storage blocked' };
   }
-  const authKey = keys.find((k) => /^sb-.*-auth-token/.test(k)) || null;
+  // The app sets storageKey 'yaqeen.auth' on its Supabase client, so the session is there and not under
+  // the default sb-<ref>-auth-token. Reading only the default made a signed-in app look signed out.
+  const authKey = keys.find((k) => k === 'yaqeen.auth' || /^sb-.*-auth-token/.test(k)) || null;
   let authUser = null;
   let authExpires = null;
   if (authKey) {
