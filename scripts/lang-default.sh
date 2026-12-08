@@ -49,7 +49,10 @@ cdp_text() {
   adb forward tcp:9224 localabstract:$S >/dev/null 2>&1 || return 1
   # Quran text is Arabic in every language, so it is not "untranslated chrome": the verse of the day is
   # marked data-quran and left out of the text this check judges (run 48084740767 failed on the verse).
-  node scripts/cdp-eval.mjs 9224 "(() => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const n = w.currentNode; if (n.parentElement && n.parentElement.closest('[data-quran]')) continue; out.push(n.textContent); } return out.join('\n').slice(0, 4000); })()" > artifacts/lang-text.txt 2>&1
+  # Reading the page text needs no test seam, so it must not ask for one: cdp-eval exits with "test seam
+  # did not appear" when it cannot install ?tour=1, and that line landed in lang-text.txt where the check
+  # then looked for English words in it. Run 48140271184's language-default job failed for exactly that.
+  CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9224 "(() => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const n = w.currentNode; if (n.parentElement && n.parentElement.closest('[data-quran]')) continue; out.push(n.textContent); } return out.join('\n').slice(0, 4000); })()" > artifacts/lang-text.txt 2>&1
 }
 
 adb install -r "$APK" > artifacts/install.txt 2>&1 || true
