@@ -1,4 +1,4 @@
-app-release.apk from yaqeen 62e2cb5 (1.0.10: the language gate now sits where a saved language is applied, not only at the picker, and every account shows its short code under the name)
-release-signed with the Yaqeen upload key (SHA-256 31156b63...), 29278807 bytes, sha256 810f4366732a6002b3f0c233af65e85dd712712da9ca503106b988a33314c278, bundle index-B2UCg6jg.js
-that bundle is byte-identical to the web deploy (sha256 b798ca7e66140b327b3766792bf9fb01776c938031d6327713d94dcd6254fe4d); only the base path in index.html differs
-app 1.0.10, versionCode 11
+app-release.apk from yaqeen 3ca083d (1.0.11: an adhkar card that holds more than one ayah now draws one block per ayah, so the ayat and their marks appear in Quran order, basmala outside the surah)
+release-signed with the Yaqeen upload key (SHA-256 31156b63...), 29283708 bytes, sha256 97249c66a74920ebb4d7de932682e638c765677cdf434ccb77507df13844ec66, bundle index-DYHpueEf.js
+that bundle is byte-identical to the web deploy (sha256 c05d526657df51de53c68d8f61c2c3c568ea20e30f5cd7980e6b11e0ddb1b168); the APK's index.html is identical to dist/index.html
+app 1.0.11, versionCode 12
