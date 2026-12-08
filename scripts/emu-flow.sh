@@ -211,6 +211,11 @@ fi
 # probe off the ?tour=1 reload, so it records the page the app really booted.
 CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { const r = document.getElementById('root'); const s = [...document.scripts].map(x => x.src).filter(Boolean); return { url: location.href, title: document.title, bundle: (s.join(' ').match(/index-[A-Za-z0-9_-]+\.js/) || [])[0] || null, rootChildren: r ? r.childElementCount : null, bodyLen: (document.body.innerText || '').length, seam: typeof window.__yaqeenGo }; })()" > artifacts/blank-diag.txt 2>&1 || true
 cat artifacts/blank-diag.txt
+# Diagnostic only, and it reloads the page once: the exceptions, console lines and failed requests the
+# page produced while booting. A blank screen with an empty #root cannot say whether the bundle never
+# ran or ran and threw, and this is what says which.
+node scripts/cdp-errors.mjs 9223 15 > artifacts/boot-errors.txt 2>&1 || true
+head -c 1200 artifacts/boot-errors.txt
 # Walk past the welcome carousel the way a person does, in whichever language it came up in.
 for _i in 1 2 3 4 5 6; do has_text 'الرئيسية' && break; tap_text 'تخطي' >/dev/null 2>&1 || tap_text 'Skip' >/dev/null 2>&1 || adb shell input swipe 500 1500 500 600; sleep 4; done
 cp artifacts/w.xml artifacts/flow-after-skip.xml
