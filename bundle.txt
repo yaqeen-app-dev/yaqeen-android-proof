@@ -1,4 +1,4 @@
-app-release.apk from yaqeen bafe11b (QA pass 15: the family role travels with the account, the right-to-left text rule, the Urdu name for Indonesian)
-release-signed with the Yaqeen upload key (SHA-256 31156b63...), 29264910 bytes, sha256 b5667927ecce7b90a364fd6e5c13eeeb91a14f481e4f8a22461bab9114e9bd76, bundle index-yn4q8HYB.js
-the web deploy of the same source is index-C_--gUZf.js; the app build differs only in its base path (/) instead of /yaqeen-android-proof/
+app-release.apk from yaqeen 966538c (QA pass 16: the part is written when the link is made, the Hijri date from numbers and our own month names, plainer lockout line)
+release-signed with the Yaqeen upload key (SHA-256 31156b63...), 29265187 bytes, sha256 f241a6f2736d7154850b1778ec51c34e6515bb077b416eb5a27a9c88aef6e518, bundle index-Ci-TVB1J.js
+the web deploy of the same source is index-CZsvbX4G.js; the app build differs only in its base path (/) instead of /yaqeen-android-proof/
 app 1.0.6, versionCode 7
