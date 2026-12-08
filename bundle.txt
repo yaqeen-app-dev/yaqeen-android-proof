@@ -1,7 +1,5 @@
-yaqeen 1.0.13 (versionCode 14)
-apk sha256 5cc968895a2ce5bbd38252a981bdec7ea4176e3a2ca35daadde26b031253d397
-apk bytes 29283708
-bundle index-BVW7mwGt.js sha256 e7105efc7e677225bf42fc8493c17eb8896827e84c9da0118a966ccebb28bd6d
-css index-Bb4RNgcT.css
-sw cache yaqeen-f52580d-8f50a454
-built with --base=/ (app root); packaged index.html has no /yaqeen-android-proof/
+yaqeen 1.0.14 (versionCode 15)
+apk sha256 7dc95ca545e6e147fc51d10762f0a65f25c92a359b358fefce3267fd670d7f5b
+apk bytes 29284003
+bundle assets/index-DW1NadPW.js sha256 b030aedfcd122de03aa0f1cef14390e3e6b33fa37185123c28ae3ae003b3370e
+built with --base=/ ; packaged index.html names /assets/
