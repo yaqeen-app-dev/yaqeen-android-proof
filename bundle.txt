@@ -1,4 +1,7 @@
-app-release.apk from yaqeen fc1ab55 (1.0.12: the ornate Quranic brackets ﴿ ﴾ draw as the ornate marks, and the adhkar multi-ayah card draws one block per ayah so the ayat stay in Quran order)
-release-signed with the Yaqeen upload key (SHA-256 31156b63...), 29283766 bytes, sha256 2ec35d0344234709b5a12cae9f2586657acd253a492f3f0f9b4e3a798ee3ef88, bundle index-C_cW8XHw.js (sha256 4d308a79...), stylesheet index-CK_CKqKN.css (sha256 308eb887...)
-the bundle and the stylesheet are byte-identical to the web deploy
-app 1.0.12, versionCode 13
+yaqeen 1.0.13 (versionCode 14)
+apk sha256 5cc968895a2ce5bbd38252a981bdec7ea4176e3a2ca35daadde26b031253d397
+apk bytes 29283708
+bundle index-BVW7mwGt.js sha256 e7105efc7e677225bf42fc8493c17eb8896827e84c9da0118a966ccebb28bd6d
+css index-Bb4RNgcT.css
+sw cache yaqeen-f52580d-8f50a454
+built with --base=/ (app root); packaged index.html has no /yaqeen-android-proof/
