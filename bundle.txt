@@ -1,2 +1,2 @@
 app-release.apk from yaqeen 94ea5dc (rug alarm silence, cap, photo screen)
-built 2026-12-08 13:48 local, debug variant, 30642596 bytes
+release-signed with the Yaqeen upload key (SHA-256 31156b63...), 29264395 bytes, bundle index-Dy7diEY5.js
