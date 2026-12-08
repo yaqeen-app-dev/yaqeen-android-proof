@@ -40,7 +40,7 @@ sock() { P=$(adb shell pidof $PKG | tr -d '\r'); adb shell cat /proc/net/unix 2>
 forward() { S=$(sock); [ -n "$S" ] && adb forward tcp:9223 localabstract:$S >/dev/null 2>&1 && return 0; return 1; }
 launch() { adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 12; }
 # Signed in means the app shell is up: the bottom bar with الرئيسية, and no username field.
-probe() { CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { const s = document.querySelector('script[src*=\"assets/index-\"]'); const t = document.body.innerText || ''; return { probe: localStorage.getItem('yq.update_probe'), bundle: s ? s.src.split('/').pop() : '', wall: !!document.querySelector('#yq-user'), shell: /الرئيسية/.test(t) }; })()"; }
+probe() { CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { const s = document.querySelector('script[src*=\"assets/index-\"]'); const t = document.body.innerText || ''; const r = document.getElementById('root'); return { probe: localStorage.getItem('yq.update_probe'), bundle: s ? s.src.split('/').pop() : '', wall: !!document.querySelector('#yq-user'), shell: /الرئيسية/.test(t), len: t.length, root: r ? r.childElementCount : null, url: location.href }; })()"; }
 # First run: onboarding stands between a fresh install and the sign-in wall. Walk past it the way a
 # person does, and stop only when the wall is actually on screen.
 to_signin() {
@@ -125,7 +125,35 @@ if adb install -r "$B" > artifacts/install-b.txt 2>&1; then pass install_B_over_
 launch
 if forward; then pass devtools_on_B; else fail devtools_on_B; fi
 cp -f artifacts/mark-after-reload.json artifacts/mark.json
-probe > artifacts/verify.json 2>&1 || true
+# The first launch after an update can paint late: the new APK is dexopted on that start, and run
+# 48149422441 judged a single probe 12 seconds after the install, found a white page, and reported the
+# update as signing the person out while the session and the marker were both still there. Wait for the
+# app to paint, record every attempt, and say plainly if it took a relaunch to get there.
+: > artifacts/verify-attempts.txt
+probe_after_update() {
+  for _p in 1 2 3 4 5 6 7 8 9 10; do
+    probe > artifacts/verify.json 2>&1 || true
+    cat artifacts/verify.json >> artifacts/verify-attempts.txt
+    if python3 - <<'PY'
+import json
+try: m = json.load(open('artifacts/verify.json'))
+except Exception: raise SystemExit(1)
+raise SystemExit(0 if m.get('shell') else 1)
+PY
+    then return 0; fi
+    sleep 4
+  done
+  return 1
+}
+if probe_after_update; then :; else
+  echo "no shell in 40s after the update; relaunching once" >> artifacts/verify-attempts.txt
+  adb shell am force-stop $PKG >/dev/null 2>&1
+  sleep 2
+  launch
+  forward || true
+  probe_after_update || true
+  adb exec-out screencap -p > artifacts/after-update-relaunch.png
+fi
 cat artifacts/verify.json
 adb exec-out screencap -p > artifacts/after-update.png
 python3 - <<'PY'
