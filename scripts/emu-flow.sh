@@ -272,15 +272,15 @@ step intro_dismissed eval "for _t in 1 2 3; do node scripts/cdp-eval.mjs 9223 @s
 step sign_in sh scripts/emu-signin.sh
 # Home text is not proof of a sign-in: a guest sees the same home screen. This asserts the stored
 # session, so a silent guest-mode run cannot pass the row that every account check depends on.
-step signed_in_home_visible sh -c "sleep 2; dump; node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-signed-in.txt 2>&1; head -c 400 artifacts/session-signed-in.txt; grep -q '\"ok\":true' artifacts/session-signed-in.txt"
+step signed_in_home_visible sh -c "sleep 2; dump; node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-signed-in.txt 2>&1; head -c 400 artifacts/session-signed-in.txt; json_ok artifacts/session-signed-in.txt"
 # The carousel comes back after sign-in, and that is the app working as designed: App.tsx shows it when
 # the ACCOUNT's settings say onboarded:false and someone is signed in, and seedForNewAccount forces that
 # flag for a new account so a second person on the same phone still sees the introduction. The dismissal
 # before sign-in therefore does not cover this screen, and it has to happen again here.
-step intro_dismissed_after_sign_in eval "for _t in 1 2 3; do node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro-dismiss-after-signin.txt 2>&1 && grep -q '\"ok\":true' artifacts/intro-dismiss-after-signin.txt && break; sleep 3; done; cat artifacts/intro-dismiss-after-signin.txt; grep -q '\"ok\":true' artifacts/intro-dismiss-after-signin.txt"
+step intro_dismissed_after_sign_in eval "for _t in 1 2 3; do node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro-dismiss-after-signin.txt 2>&1 && json_ok artifacts/intro-dismiss-after-signin.txt && break; sleep 3; done; cat artifacts/intro-dismiss-after-signin.txt; json_ok artifacts/intro-dismiss-after-signin.txt"
 # The session as storage holds it, before the language gate touches anything: the baseline the two
 # reads after it are compared against.
-step session_before_the_language_step sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-before.txt 2>&1; head -c 700 artifacts/session-before.txt; grep -q '\"ok\":true' artifacts/session-before.txt"
+step session_before_the_language_step sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-before.txt 2>&1; head -c 700 artifacts/session-before.txt; json_ok artifacts/session-before.txt"
 
 # QA pass 20: the language gate where a saved language is applied, and the short code under the name.
 # Both are behaviours main asked to see on a device and not only in tests. The language step writes fr
@@ -290,19 +290,19 @@ step session_before_the_language_step sh -c "node scripts/cdp-eval.mjs 9223 @scr
 # (one reload) and it speaks to the page. Run 48140271184 called the two page files with node on port
 # 9235, which was never forwarded, so both failed on the harness and not on the app.
 SOCK_QA20=$(sock_now); [ -n "$SOCK_QA20" ] && adb forward tcp:9223 localabstract:$SOCK_QA20 >/dev/null 2>&1
-step lang_gate_refuses_a_stored_french sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-lang-write.js > artifacts/lang-gate-write.txt 2>&1; sleep 12; node scripts/cdp-eval.mjs 9223 @scripts/cdp-lang-read.js > artifacts/lang-gate.txt 2>&1; head -c 900 artifacts/lang-gate.txt; grep -q '\"ok\":true' artifacts/lang-gate.txt"
+step lang_gate_refuses_a_stored_french sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-lang-write.js > artifacts/lang-gate-write.txt 2>&1; sleep 12; node scripts/cdp-eval.mjs 9223 @scripts/cdp-lang-read.js > artifacts/lang-gate.txt 2>&1; head -c 900 artifacts/lang-gate.txt; json_ok artifacts/lang-gate.txt"
 # The same read straight after the language step reloaded the app. If the session is gone here, the
 # language write or the reload dropped it; if it is still here, the Account screen was simply showing a
 # state the check did not wait for, and the fix belongs in the check.
-step session_after_the_language_step sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-after.txt 2>&1; head -c 700 artifacts/session-after.txt; grep -q '\"ok\":true' artifacts/session-after.txt"
-step account_shows_its_short_code sh -c "sleep 8; node scripts/cdp-eval.mjs 9223 @scripts/cdp-family-tag.js > artifacts/family-tag.txt 2>&1; head -c 900 artifacts/family-tag.txt; grep -q '\"ok\":true' artifacts/family-tag.txt"
+step session_after_the_language_step sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-after.txt 2>&1; head -c 700 artifacts/session-after.txt; json_ok artifacts/session-after.txt"
+step account_shows_its_short_code sh -c "sleep 8; node scripts/cdp-eval.mjs 9223 @scripts/cdp-family-tag.js > artifacts/family-tag.txt 2>&1; head -c 900 artifacts/family-tag.txt; json_ok artifacts/family-tag.txt"
 # QA pass 21: the multi-ayah adhkar card on the phone, read the way the web check reads it. The number
 # on each line has to name the ayah that line quotes, in order, and never sit on a basmala line.
-step adhkar_multi_ayah_marks_in_order sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-adhkar.js > artifacts/adhkar-order.txt 2>&1; head -c 900 artifacts/adhkar-order.txt; grep -q '\"ok\":true' artifacts/adhkar-order.txt"
+step adhkar_multi_ayah_marks_in_order sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-adhkar.js > artifacts/adhkar-order.txt 2>&1; head -c 900 artifacts/adhkar-order.txt; json_ok artifacts/adhkar-order.txt"
 # QA pass 22: the tasbih goal. It used to be the screen's own state, so the count survived a reload and
 # the goal did not. Set it to 99, reload, and the screen has to come back counting to 99 with that pill
 # marked. The read half puts the goal back to 33 so the rest of the tour is unaffected.
-step tasbih_goal_survives_a_reload sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-tasbih-write.js > artifacts/tasbih-write.txt 2>&1; sleep 12; for _t in 1 2 3; do node scripts/cdp-eval.mjs 9223 @scripts/cdp-tasbih-read.js > artifacts/tasbih-read.txt 2>&1; grep -q '\"ok\":true' artifacts/tasbih-read.txt && break; sleep 5; done; head -c 900 artifacts/tasbih-read.txt; grep -q '\"ok\":true' artifacts/tasbih-read.txt"
+step tasbih_goal_survives_a_reload sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-tasbih-write.js > artifacts/tasbih-write.txt 2>&1; sleep 12; for _t in 1 2 3; do node scripts/cdp-eval.mjs 9223 @scripts/cdp-tasbih-read.js > artifacts/tasbih-read.txt 2>&1; json_ok artifacts/tasbih-read.txt && break; sleep 5; done; head -c 900 artifacts/tasbih-read.txt; json_ok artifacts/tasbih-read.txt"
 
 # ---- hardware Back (delivery list, 7:41): deep screen must stay in the app, home must
 # ---- hint once, and a second press inside the hint window must leave. All three are
@@ -343,11 +343,11 @@ step prayer_times_use_a_real_twelve_hour_clock sh scripts/noon-check.sh
 step prayer_times_name_their_clock eval "dump && grep -q 'توقيت القاهرة' artifacts/w.xml"
 # QA pass 25: the reading position has to be saved as a person reads, not only when a surah opens. This
 # opens الملك, scrolls it, and reads the stored lastRead: the row fails unless the ayah moved.
-step reader_saves_the_verse_you_scrolled_to sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-lastread.js > artifacts/lastread.txt 2>&1; head -c 600 artifacts/lastread.txt; grep -q '\"ok\":true' artifacts/lastread.txt"
+step reader_saves_the_verse_you_scrolled_to sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-lastread.js > artifacts/lastread.txt 2>&1; head -c 600 artifacts/lastread.txt; json_ok artifacts/lastread.txt"
 step open_quran eval "go_home >/dev/null 2>&1; tap_text 'القرآن' && sleep 4 && cp artifacts/w.xml artifacts/flow-quran-pre.xml; has_text 'الفاتحة'; cp artifacts/w.xml artifacts/flow-quran.xml; has_text 'الفاتحة'"
   # QA pass 26: one time, two screens, two answers. This reads the prayer card and a saved reminder row and
 # requires the app to draw both in the same digit system, and reports which one it is.
-step times_use_one_digit_system sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-times.js > artifacts/times.txt 2>&1; head -c 600 artifacts/times.txt; grep -q '\"ok\":true' artifacts/times.txt"
+step times_use_one_digit_system sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-times.js > artifacts/times.txt 2>&1; head -c 600 artifacts/times.txt; json_ok artifacts/times.txt"
 step open_more eval "go_home >/dev/null 2>&1; tap_text 'المزيد' && has_text 'الاستماع للقرآن'"
   cp artifacts/w.xml artifacts/flow-more-open.xml
   # Zakat: a negative amount must not be taken silently (delivery list, 7:41).
@@ -385,40 +385,40 @@ PYZ
   step zakat_negative_explained zakat_negative
   # ---- QA pass 27: the nisab follows the asset, so a silver-only holding is not measured against gold ----
   SOCK_Z=$(sock_now); [ -n "$SOCK_Z" ] && adb forward tcp:9231 localabstract:$SOCK_Z >/dev/null 2>&1
-  step zakat_silver_uses_the_silver_nisab sh -c "node scripts/cdp-eval.mjs 9231 @scripts/cdp-zakat.js > artifacts/zakat.txt 2>&1; cat artifacts/zakat.txt; grep -q '\"ok\":true' artifacts/zakat.txt"
+  step zakat_silver_uses_the_silver_nisab sh -c "node scripts/cdp-eval.mjs 9231 @scripts/cdp-zakat.js > artifacts/zakat.txt 2>&1; cat artifacts/zakat.txt; json_ok artifacts/zakat.txt"
   # ---- QA pass 29: a paternal sister beside one full sister takes the sixth that completes two thirds ----
   SOCK_MI=$(sock_now); [ -n "$SOCK_MI" ] && adb forward tcp:9233 localabstract:$SOCK_MI >/dev/null 2>&1
-  step mirath_paternal_sister_beside_full_sister sh -c "node scripts/cdp-eval.mjs 9233 @scripts/cdp-mirath.js > artifacts/mirath.txt 2>&1; cat artifacts/mirath.txt; grep -q '\"ok\":true' artifacts/mirath.txt"
+  step mirath_paternal_sister_beside_full_sister sh -c "node scripts/cdp-eval.mjs 9233 @scripts/cdp-mirath.js > artifacts/mirath.txt 2>&1; cat artifacts/mirath.txt; json_ok artifacts/mirath.txt"
   # ---- QA pass 33: the wudu game is seven steps, and order-and-continuity is a rule, not a step ----
   step kids_wudu_seven_steps eval "more_then 'ركن الصغار' && sleep 3 && has_text 'اضغط الخطوات'"
   SOCK_W=$(sock_now); [ -n "$SOCK_W" ] && adb forward tcp:9234 localabstract:$SOCK_W >/dev/null 2>&1
-  step kids_wudu_seven_steps_proof sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js >/dev/null 2>&1 || true; node scripts/cdp-eval.mjs 9234 @scripts/cdp-kids-wudu.js > artifacts/wudu.txt 2>&1; cat artifacts/wudu.txt; grep -q '\"ok\":true' artifacts/wudu.txt"
+  step kids_wudu_seven_steps_proof sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js >/dev/null 2>&1 || true; node scripts/cdp-eval.mjs 9234 @scripts/cdp-kids-wudu.js > artifacts/wudu.txt 2>&1; cat artifacts/wudu.txt; json_ok artifacts/wudu.txt"
 
   # ---- QA pass 36: no ASCII digits on an Arabic screen, walked across the main screens ----
   SOCK_D=$(sock_now); [ -n "$SOCK_D" ] && adb forward tcp:9235 localabstract:$SOCK_D >/dev/null 2>&1
-  step arabic_digits_on_main_screens sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js >/dev/null 2>&1 || true; node scripts/cdp-eval.mjs 9235 @scripts/cdp-digit-sweep.js > artifacts/digits.txt 2>&1; cat artifacts/digits.txt; grep -q '\"ok\":true' artifacts/digits.txt"
+  step arabic_digits_on_main_screens sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js >/dev/null 2>&1 || true; node scripts/cdp-eval.mjs 9235 @scripts/cdp-digit-sweep.js > artifacts/digits.txt 2>&1; cat artifacts/digits.txt; json_ok artifacts/digits.txt"
 
   # ---- QA pass 37: the reset button asks in the page, because a WebView never shows window.confirm ----
   SOCK_C=$(sock_now); [ -n "$SOCK_C" ] && adb forward tcp:9238 localabstract:$SOCK_C >/dev/null 2>&1
-  step reset_asks_in_the_page sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js >/dev/null 2>&1 || true; node scripts/cdp-eval.mjs 9238 @scripts/cdp-confirm.js > artifacts/confirm.txt 2>&1; cat artifacts/confirm.txt; grep -q '\"ok\":true' artifacts/confirm.txt"
+  step reset_asks_in_the_page sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js >/dev/null 2>&1 || true; node scripts/cdp-eval.mjs 9238 @scripts/cdp-confirm.js > artifacts/confirm.txt 2>&1; cat artifacts/confirm.txt; json_ok artifacts/confirm.txt"
 
   # ---- QA pass 31/36: a second account on the same install opens clean and gets the intro ----
   SOCK_S=$(sock_now); [ -n "$SOCK_S" ] && adb forward tcp:9236 localabstract:$SOCK_S >/dev/null 2>&1
-  step second_account_opens_clean sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js >/dev/null 2>&1 || true; node scripts/cdp-eval.mjs 9236 @scripts/cdp-second-account.js > artifacts/secondaccount.txt 2>&1; cat artifacts/secondaccount.txt; grep -q '\"ok\":true' artifacts/secondaccount.txt"
+  step second_account_opens_clean sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js >/dev/null 2>&1 || true; node scripts/cdp-eval.mjs 9236 @scripts/cdp-second-account.js > artifacts/secondaccount.txt 2>&1; cat artifacts/secondaccount.txt; json_ok artifacts/secondaccount.txt"
   # The row above signs out to create its accounts and puts the session keys back itself, but the app
   # only reads them on mount. Run 48224084070 left it signed out and every row after measured the
   # account wall, so the session is reloaded and then proven to be back before anything below runs.
-  step session_restored_after_second_account sh -c "node scripts/cdp-eval.mjs 9236 '(() => { setTimeout(() => location.reload(), 60); return { ok: true }; })()' >/dev/null 2>&1 || true; sleep 5; node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-restored.txt 2>&1; head -c 300 artifacts/session-restored.txt; grep -q '\"ok\":true' artifacts/session-restored.txt"
+  step session_restored_after_second_account sh -c "node scripts/cdp-eval.mjs 9236 '(() => { setTimeout(() => location.reload(), 60); return { ok: true }; })()' >/dev/null 2>&1 || true; sleep 5; node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-restored.txt 2>&1; head -c 300 artifacts/session-restored.txt; json_ok artifacts/session-restored.txt"
 
   # ---- rows 213, 206, 9: prayer context tags, the mutashabihat lookup, reciter licence wording ----
   step prayer_tags_screen eval "more_then 'متابعة الصلاة' && sleep 3 && has_text 'وسوم صلوات اليوم'"
   # The tag proof reads the app's own state after clicking the real buttons: a pill that looks pressed
   # while nothing was stored was exactly the failure this row is about.
   SOCK_T=$(sock_now); [ -n "$SOCK_T" ] && adb forward tcp:9225 localabstract:$SOCK_T >/dev/null 2>&1
-  step prayer_tag_stored sh -c "node scripts/cdp-eval.mjs 9225 @scripts/cdp-tags.js > artifacts/tags.txt 2>&1; cat artifacts/tags.txt; grep -q '\"ok\":true' artifacts/tags.txt"
+  step prayer_tag_stored sh -c "node scripts/cdp-eval.mjs 9225 @scripts/cdp-tags.js > artifacts/tags.txt 2>&1; cat artifacts/tags.txt; json_ok artifacts/tags.txt"
   step reciters_licence_words eval "more_then 'قرّاء العالم' && sleep 3 && has_text 'متاح في القارئ' && has_text 'الرخصة قيد الفحص'"
   SOCK_M=$(sock_now); [ -n "$SOCK_M" ] && adb forward tcp:9229 localabstract:$SOCK_M >/dev/null 2>&1
-  step mutashabihat_example sh -c "node scripts/cdp-eval.mjs 9229 @scripts/cdp-repeats.js > artifacts/repeats.txt 2>&1; cat artifacts/repeats.txt; grep -q '\"ok\":true' artifacts/repeats.txt"
+  step mutashabihat_example sh -c "node scripts/cdp-eval.mjs 9229 @scripts/cdp-repeats.js > artifacts/repeats.txt 2>&1; cat artifacts/repeats.txt; json_ok artifacts/repeats.txt"
   # ---- row 9: the reader plays all four playable reciters end to end (real <audio> time) ----
   SOCK_R=$(sock_now); [ -n "$SOCK_R" ] && adb forward tcp:9226 localabstract:$SOCK_R >/dev/null 2>&1
   # The old assertion was grep '"ok":true', which also matches each reciter's own flag, so the check
@@ -507,7 +507,7 @@ if [ "${EMU_ONLY:-}" = alarm ]; then
 fi
 
 # --- devtools: only the voice checks below need it
-step cdp_settings_injected eval "node scripts/cdp-eval.mjs 9223 @scripts/cdp-setup.js > artifacts/cdp-setup.txt 2>&1; grep -q '\"ok\":true' artifacts/cdp-setup.txt"
+step cdp_settings_injected eval "node scripts/cdp-eval.mjs 9223 @scripts/cdp-setup.js > artifacts/cdp-setup.txt 2>&1; json_ok artifacts/cdp-setup.txt"
 # The devtools connection is a test instrument, not part of the app. Close it by restarting the app
 # before the adhan block: the GPU-process crash that killed three runs happened right after this
 # attachment, and the settings it wrote are in localStorage, so they survive the restart.
@@ -613,7 +613,7 @@ step voice_real_tap_recorded eval "tap_text_any 'تحكم صوتي' && sleep 1 &
 # and the app never reaches the listen screen: run 47821721981 kept that dialog in its artifact.
 adb shell pm grant $PKG android.permission.RECORD_AUDIO >/dev/null 2>&1 || true
 node scripts/cdp-eval.mjs 9223 @scripts/cdp-voice.js > artifacts/voice-intent.txt 2>&1
-step voice_intent_path_works eval "grep -q '\"ok\":true' artifacts/voice-intent.txt"
+step voice_intent_path_works eval "json_ok artifacts/voice-intent.txt"
 
 # --- optional reminders: rows 38, 39, 43, 178, 181, 186, 210 claim delivery is unproven. Each
 # --- toggle must put real alarms into the OS, so the count is the evidence, then one fires.
@@ -698,7 +698,7 @@ fi
 
 # ---- R1-R14: the replacement features, each opened and read on the device ----
 SOCK_RS=$(sock_now); [ -n "$SOCK_RS" ] && adb forward tcp:9230 localabstract:$SOCK_RS >/dev/null 2>&1
-step replacement_features sh -c "node scripts/cdp-eval.mjs 9230 @scripts/cdp-rs.js > artifacts/rs.txt 2>&1; head -c 600 artifacts/rs.txt; grep -q '\"ok\":true' artifacts/rs.txt"
+step replacement_features sh -c "node scripts/cdp-eval.mjs 9230 @scripts/cdp-rs.js > artifacts/rs.txt 2>&1; head -c 600 artifacts/rs.txt; json_ok artifacts/rs.txt"
 # each approved replacement feature gets its own result line, read from the device run above
 step replacement_sajdah_places eval "grep -o '\"R1\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
 step replacement_quran_index_juz_manzil eval "grep -o '\"R2\":{\"ok\":[a-z]*' artifacts/rs.txt | grep -q true"
@@ -718,14 +718,14 @@ step replacement_first_last_verse eval "grep -o '\"R14\":{\"ok\":[a-z]*' artifac
 
 # ---- row 103: the private journal is ciphertext at rest and still opens after a restart ----
 SOCK_J=$(sock_now); [ -n "$SOCK_J" ] && adb forward tcp:9227 localabstract:$SOCK_J >/dev/null 2>&1
-step journal_write_encrypted eval "node scripts/cdp-eval.mjs 9227 @scripts/cdp-journal.js > artifacts/journal-write.txt 2>&1; cat artifacts/journal-write.txt; grep -q '\"ok\":true' artifacts/journal-write.txt"
+step journal_write_encrypted eval "node scripts/cdp-eval.mjs 9227 @scripts/cdp-journal.js > artifacts/journal-write.txt 2>&1; cat artifacts/journal-write.txt; json_ok artifacts/journal-write.txt"
 restart_app
 SOCK_J2=$(sock_now); [ -n "$SOCK_J2" ] && adb forward tcp:9227 localabstract:$SOCK_J2 >/dev/null 2>&1
-step journal_survives_restart eval "node scripts/cdp-eval.mjs 9227 @scripts/cdp-journal-read.js > artifacts/journal-read.txt 2>&1; cat artifacts/journal-read.txt; grep -q '\"ok\":true' artifacts/journal-read.txt"
+step journal_survives_restart eval "node scripts/cdp-eval.mjs 9227 @scripts/cdp-journal-read.js > artifacts/journal-read.txt 2>&1; cat artifacts/journal-read.txt; json_ok artifacts/journal-read.txt"
 
 # ---- row 159: every control on the five nav tabs must have an accessible name ----
 SOCK_A=$(sock_now); [ -n "$SOCK_A" ] && adb forward tcp:9228 localabstract:$SOCK_A >/dev/null 2>&1
-step a11y_five_tabs_named eval "node scripts/cdp-eval.mjs 9228 @scripts/cdp-a11y.js > artifacts/a11y-tabs.txt 2>&1; cat artifacts/a11y-tabs.txt; grep -q '\"ok\":true' artifacts/a11y-tabs.txt"
+step a11y_five_tabs_named eval "node scripts/cdp-eval.mjs 9228 @scripts/cdp-a11y.js > artifacts/a11y-tabs.txt 2>&1; cat artifacts/a11y-tabs.txt; json_ok artifacts/a11y-tabs.txt"
 
 # --- named row checks from the work order (seed a state, open the screen, assert the render)
 if [ "${EMU_ROWS:-1}" = 1 ]; then
@@ -775,17 +775,17 @@ step voice_steps_speak_through_device_engine sh -c "node scripts/cdp-eval.mjs 92
 
 # ---- row 144: the figure of the prayer movements, step for step with the app's own guide ----
 SOCK_PF=$(sock_now); [ -n "$SOCK_PF" ] && adb forward tcp:9233 localabstract:$SOCK_PF >/dev/null 2>&1
-step prayer_figure_matches_guide_steps sh -c "node scripts/cdp-eval.mjs 9233 @scripts/cdp-pfigure.js > artifacts/pfigure.txt 2>&1; head -c 900 artifacts/pfigure.txt; grep -q '\"ok\":true' artifacts/pfigure.txt"
+step prayer_figure_matches_guide_steps sh -c "node scripts/cdp-eval.mjs 9233 @scripts/cdp-pfigure.js > artifacts/pfigure.txt 2>&1; head -c 900 artifacts/pfigure.txt; json_ok artifacts/pfigure.txt"
 # ---- row 151: the NASA images beside the verses, credited and sourced ----
 SOCK_CS=$(sock_now); [ -n "$SOCK_CS" ] && adb forward tcp:9234 localabstract:$SOCK_CS >/dev/null 2>&1
-step cosmos_images_and_verses_render sh -c "node scripts/cdp-eval.mjs 9234 @scripts/cdp-cosmos.js > artifacts/cosmos.txt 2>&1; head -c 900 artifacts/cosmos.txt; grep -q '\"ok\":true' artifacts/cosmos.txt"
+step cosmos_images_and_verses_render sh -c "node scripts/cdp-eval.mjs 9234 @scripts/cdp-cosmos.js > artifacts/cosmos.txt 2>&1; head -c 900 artifacts/cosmos.txt; json_ok artifacts/cosmos.txt"
 
 # ---- row 22: the tafsir under each ayah, opened from the reader itself ----
 SOCK_TF=$(sock_now); [ -n "$SOCK_TF" ] && adb forward tcp:9235 localabstract:$SOCK_TF >/dev/null 2>&1
-step tafsir_opens_under_the_ayah sh -c "node scripts/cdp-eval.mjs 9235 @scripts/cdp-tafsir.js > artifacts/tafsir.txt 2>&1; head -c 900 artifacts/tafsir.txt; grep -q '\"ok\":true' artifacts/tafsir.txt"
+step tafsir_opens_under_the_ayah sh -c "node scripts/cdp-eval.mjs 9235 @scripts/cdp-tafsir.js > artifacts/tafsir.txt 2>&1; head -c 900 artifacts/tafsir.txt; json_ok artifacts/tafsir.txt"
 # ---- row 47: the word being recited, highlighted and moving with the recitation ----
 SOCK_HL=$(sock_now); [ -n "$SOCK_HL" ] && adb forward tcp:9236 localabstract:$SOCK_HL >/dev/null 2>&1
-step word_highlight_moves_during_playback sh -c "node scripts/cdp-eval.mjs 9236 @scripts/cdp-highlight.js > artifacts/highlight.txt 2>&1; head -c 900 artifacts/highlight.txt; grep -q '\"ok\":true' artifacts/highlight.txt"
+step word_highlight_moves_during_playback sh -c "node scripts/cdp-eval.mjs 9236 @scripts/cdp-highlight.js > artifacts/highlight.txt 2>&1; head -c 900 artifacts/highlight.txt; json_ok artifacts/highlight.txt"
 
 # ---- the rug alarm: the sound that has to outlast the notification ----
 # A notification sound plays once, so the alarm that must ring until the two photos match comes from a
