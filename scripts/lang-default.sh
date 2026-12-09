@@ -55,14 +55,34 @@ cdp_text() {
   CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9224 "(() => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const n = w.currentNode; if (n.parentElement && n.parentElement.closest('[data-quran]')) continue; out.push(n.textContent); } return out.join('\n').slice(0, 4000); })()" > artifacts/lang-text.txt 2>&1
 }
 
-adb install -r "$APK" > artifacts/install.txt 2>&1 || true
+# A row named "fresh install" has to own that starting state. install -r over an app that is already
+# there keeps its data, and pm clear's output was thrown away, so a run where the phone arrived
+# already onboarded looked exactly like an app that skips its own welcome screen. Uninstall, install,
+# and keep every line of output. Run 48290423121: the row failed on the home screen with no record of
+# what state the phone was in, which is the one thing that decides whose fault it is.
+adb uninstall $PKG > artifacts/uninstall.txt 2>&1 || true
+cat artifacts/uninstall.txt
+adb install "$APK" > artifacts/install.txt 2>&1 || true
 cat artifacts/install.txt
 # The phone's language is the input to the whole check, so record it before touching the app.
 { echo "persist.sys.locale=$(adb shell getprop persist.sys.locale | tr -d '\r')"; echo "ro.product.locale=$(adb shell getprop ro.product.locale | tr -d '\r')"; } > artifacts/phone-locale.txt 2>&1
 cat artifacts/phone-locale.txt
-adb shell pm clear $PKG >/dev/null 2>&1
+adb shell pm clear $PKG > artifacts/pmclear.txt 2>&1 || true
+cat artifacts/pmclear.txt
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1
 sleep 14
+# What the app believes about its own first run, in the app's own store: a red row now says whether
+# the app skipped the welcome or the phone was already past it. The debug socket has to be forwarded
+# here, because the first screen_text call is the one that used to do it and this read comes first.
+flags() {
+  P=$(adb shell pidof $PKG | tr -d '\r')
+  S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
+  [ -n "$S" ] || { echo "no webview debug socket"; return 1; }
+  adb forward tcp:9224 localabstract:$S >/dev/null 2>&1 || return 1
+  CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9224 "(() => { const o = {}; const s = localStorage.getItem('yaqeen.settings.v1'); o.settings_onboarded = s ? JSON.parse(s).onboarded : 'no-store'; o.device_onboarded = localStorage.getItem('yaqeen.device.onboarded'); return JSON.stringify(o); })()" > artifacts/lang-flags.txt 2>&1 || true
+  cat artifacts/lang-flags.txt
+}
+flags || true
 
 # A fresh install paints several seconds after the process starts, and the emulator sometimes throws a
 # "Pixel Launcher isn't responding" dialog over it while it settles. Run 48076254190 judged a single
