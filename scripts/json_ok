@@ -1,0 +1,6 @@
+#!/bin/sh
+# Same check as the json_ok() function in emu-flow.sh, as a real command so that rows which run
+# through `sh -c` can use it: a child shell cannot see the parent's function (dash has no export -f),
+# and in run 48267883312 every such row failed with "json_ok: not found" while the JSON it was given
+# was fine. The function stays for the rows that run in this shell; both call this logic.
+node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));process.exit(j&&j.ok===true?0:1)}catch(e){process.exit(1)}' "$1"

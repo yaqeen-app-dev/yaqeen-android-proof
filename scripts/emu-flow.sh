@@ -110,6 +110,11 @@ step() { # name, command...
 json_ok() { # file
   node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));process.exit(j&&j.ok===true?0:1)}catch(e){process.exit(1)}' "$1"
 }
+# The same check also exists as scripts/json_ok on PATH. A row written `step name sh -c "..."` runs in
+# a child shell, which cannot see this function: run 48267883312 reddened every such row with
+# "json_ok: not found" while its JSON was fine. Children now find the command; this shell keeps the
+# function, and both run the same node check.
+PATH="$(cd "$(dirname "$0")" && pwd)/scripts:$PATH"; export PATH
 
 sock_now() {
   for _try in 1 2; do
@@ -760,7 +765,7 @@ adb shell dumpsys notification --noredact > artifacts/notif-adhan-posted.txt 2>/
 adb shell dumpsys audio > artifacts/audio-after-adhan.txt 2>/dev/null
 step adhan_notification_posted_on_adhan_channel eval "for _i in 1 2 3 4 5 6 7 8; do grep -q 'channel=yaqeen_adhan_v1' artifacts/notif-adhan-posted.txt && break; sleep 3; adb shell dumpsys notification --noredact > artifacts/notif-adhan-posted.txt 2>/dev/null; done; adb shell dumpsys alarm > artifacts/alarm-after-adhan-post.txt 2>&1; grep -q 'channel=yaqeen_adhan_v1' artifacts/notif-adhan-posted.txt"
 step adhan_audio_player_started eval "grep -qi 'USAGE_NOTIFICATION' artifacts/audio-after-adhan.txt"
-step adhan_audio_bundled_in_apk eval "P=$(adb shell pm path $PKG | sed -n 's/^package://p' | tr -d '\r' | head -1); echo \"installed apk: $P\" > artifacts/apk-path.txt; adb pull \"$P\" artifacts/installed.apk >> artifacts/apk-path.txt 2>&1; unzip -l artifacts/installed.apk > artifacts/apk-list.txt 2>&1; grep -E 'assets/public/adhan/' artifacts/apk-list.txt >> artifacts/apk-path.txt; unzip -p artifacts/installed.apk 'assets/public/assets/*.js' > artifacts/bundle-in-apk.js 2>/dev/null; : > artifacts/apk-missing.txt; for s in adhan_default adhan_andrewler adhan_madinah adhan_malmo; do grep -q \"$s\" artifacts/bundle-in-apk.js || echo \"bundle does not name $s\" >> artifacts/apk-missing.txt; done; cat artifacts/apk-missing.txt; [ $(awk '/assets\/public\/adhan\/adhan_/ && $1 >= 1000000 {n++} END {print n+0}' artifacts/apk-list.txt) -ge 4 ] && [ ! -s artifacts/apk-missing.txt ] && ! grep -qiE '\.mp3$' artifacts/apk-list.txt"
+step adhan_audio_bundled_in_apk sh scripts/apk-audio-check.sh
 step adhan_channel_registered eval "adb shell dumpsys notification | grep -qi 'com.yaqeen.app'"
 # ---- rows 55 and 59: the camera itself, driven from inside the app on the device ----
 adb shell pm grant $PKG android.permission.CAMERA >/dev/null 2>&1 || true
