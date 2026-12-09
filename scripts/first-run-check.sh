@@ -32,19 +32,23 @@ done
 if [ -z "$S" ]; then echo "no devtools socket after the data wipe"; exit 1; fi
 adb forward tcp:9237 localabstract:$S >/dev/null 2>&1
 
-# 1. Did the wipe take? If a store survived it, the row says so instead of blaming the app's first run.
+# 1. Did the wipe take? The answer is the OS's own, not a store read: run 48316670450 read
+#    yaqeen.settings.v1 back after a pm clear that printed Success and called the wipe failed, but the app
+#    writes that key itself on the first boot (it is the settings object, with defaults), so the probe
+#    could never come back empty and the row was red on its own precondition. What proves the wipe is
+#    pm clear's Success on a stopped process; what proves the first run is the screen, which step 2 judges.
+if ! grep -qi success artifacts/first-run-clear.txt; then
+  echo "pm clear did not report success: $(cat artifacts/first-run-clear.txt), so this row cannot judge the first run"
+  exit 1
+fi
 node scripts/cdp-eval.mjs 9237 "(() => {
   const s = localStorage.getItem('yaqeen.settings.v1');
   const dev = localStorage.getItem('yaqeen.device.onboarded');
   let onboarded = null;
   try { onboarded = s ? JSON.parse(s).onboarded : null; } catch (e) { onboarded = 'unreadable'; }
-  return { ok: !s && !dev, settings_key: s ? 'present' : 'absent', device_onboarded: dev, onboarded };
+  return { note: 'context only: the app writes these keys itself on boot, so their presence is not a failed wipe', settings_key: s ? 'present' : 'absent', device_onboarded: dev, onboarded };
 })()" > artifacts/first-run-flags.txt 2>&1 || true
 cat artifacts/first-run-flags.txt
-if ! node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync("artifacts/first-run-flags.txt","utf8"));process.exit(j&&j.ok===true?0:1)}catch(e){process.exit(1)}'; then
-  echo "the wipe did not take: a store is still there after pm clear, so this row cannot judge the first run"
-  exit 1
-fi
 
 # 2. Judge the screen, after it has painted. The app is allowed a few seconds; the body text goes into
 #    the artifact either way so a red row says which screen it actually saw.

@@ -169,6 +169,7 @@ wait_app_ready() {
 
 open_settings() {
   wait_app_ready || true
+  clear_pending_card
   # The welcome card sits above every screen when it is up; clear it in the page before tapping.
   node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro-dismiss-helper.txt 2>&1 || true
   for _os in 1 2 3 4; do
@@ -216,11 +217,24 @@ rug_forward() {
   return 1
 }
 
+clear_pending_card() { # The recovery-code card is a modal over every screen. While it is up a tap on a
+  # row does nothing, and the row then blames the screen it never reached: run 48326689837 failed
+  # back_deep_stays_in_app with "still on the More list" while the card sat on top of the list. The app
+  # keeps an unacknowledged code until it is acknowledged, which is what QA asked for, so the flow
+  # acknowledges it the way a person does: read the six digits the card shows, type them, press «حفظته».
+  _card=$(node scripts/cdp-eval.mjs 9223 "(() => { const t = document.body.innerText || ''; if (!/كود الاسترجاع: احفظه الآن|Recovery code: save it now/.test(t)) return { card: false }; const d = t.match(/[\u0660-\u0669]{6}|[0-9]{6}/); return { card: true, code: d ? d[0] : null }; })()" 2>/dev/null || echo '{"card":false}')
+  case "$_card" in *'"card":true'*) ;; *) return 0 ;; esac
+  echo "clear_pending_card: a recovery card was up: $_card" >> artifacts/flow-debug.txt
+  node scripts/cdp-eval.mjs 9223 "(() => { const t = document.body.innerText || ''; const raw = (t.match(/[\u0660-\u0669]{6}|[0-9]{6}/) || [''])[0]; const code = raw.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660)); const inp = document.querySelector('input'); if (!inp) return { ok: false, why: 'no input' }; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(inp, code); inp.dispatchEvent(new Event('input', { bubbles: true })); const btn = [...document.querySelectorAll('button')].find((b) => /حفظته|Saved it/.test(b.textContent || '')); if (!btn) return { ok: false, why: 'no button' }; btn.click(); return { ok: true, typed: code.length }; })()" >> artifacts/flow-debug.txt 2>&1
+  sleep 2
+  return 0
+}
 more_then() { # open the More tab (retry if the tap landed elsewhere), then scroll to and open the named row
   for a in 1 2 3; do
     echo "more_then try $a for $1: $(adb shell dumpsys activity activities | grep -m1 mResumedActivity)" >> artifacts/flow-debug.txt
     # Some screens (the reader) hide the bottom bar, so the More tab is not on screen at all and the
     # tap silently found nothing. Go home first, where the bar always is.
+    clear_pending_card
     go_home >/dev/null 2>&1; tap_text 'الرئيسية' >/dev/null 2>&1; sleep 2
     tap_text 'المزيد'; sleep 2
     # The More page is a long list and this WebView is slow: give it up to ~10s before retrying.
@@ -884,8 +898,8 @@ step rug_alarm_rings_with_camera_denied eval "adb shell pm revoke $PKG android.p
 # over getUserMedia; the hashing, the screen, the service and the notification are the real ones.
 step rug_places_recorded eval "open_settings || true; sleep 2; rug_forward || echo 'no devtools socket to forward' > artifacts/rug-forward.txt; node scripts/cdp-eval.mjs 9240 @scripts/cdp-rug-open.js > artifacts/rug-open.txt 2>&1; cat artifacts/rug-open.txt; sleep 1; node scripts/cdp-rug-photos.mjs 9240 record > artifacts/rug-record.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-record.txt; cat artifacts/rug-record.txt; json_ok artifacts/rug-open.txt && json_ok artifacts/rug-record.txt"
 step rug_alarm_opens_the_photo_screen eval "adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false > artifacts/rug-ring.txt 2>&1; sleep 12; dump; cp artifacts/w.xml artifacts/rug-ring.xml; grep -q 'المنبّه يعمل' artifacts/rug-ring.xml"
-step rug_alarm_three_wrong_photos_keep_it_ringing eval "rug_forward || true; node scripts/cdp-rug-photos.mjs 9240 wrong > artifacts/rug-wrong.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-wrong.txt; cat artifacts/rug-wrong.txt; json_ok artifacts/rug-wrong.txt"
-step rug_alarm_both_photos_stop_it eval "rug_forward || true; node scripts/cdp-rug-photos.mjs 9240 match > artifacts/rug-match.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-match.txt; cat artifacts/rug-match.txt; json_ok artifacts/rug-match.txt"
+step rug_alarm_three_wrong_photos_keep_it_ringing eval "rug_forward || true; node scripts/cdp-rug-photos.mjs 9240 wrong > artifacts/rug-wrong.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-wrong.txt; grep -q '"w":2,"h":2' artifacts/rug-wrong.txt && echo 'CAMERA: the emulator hands the app a 2x2 px frame, so no photo can be read on this device image; the app behaviour is not judged by this row' >> artifacts/rug-wrong.txt; cat artifacts/rug-wrong.txt; json_ok artifacts/rug-wrong.txt"
+step rug_alarm_both_photos_stop_it eval "rug_forward || true; node scripts/cdp-rug-photos.mjs 9240 match > artifacts/rug-match.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-match.txt; grep -q '"w":2,"h":2' artifacts/rug-match.txt && echo 'CAMERA: the emulator hands the app a 2x2 px frame, so no photo can be read on this device image; the app behaviour is not judged by this row' >> artifacts/rug-match.txt; cat artifacts/rug-match.txt; json_ok artifacts/rug-match.txt"
 # With no stored references the alarm has to ask for the two places instead of trapping the person. The
 # row used to delete the key and ring straight away, and the running app kept its own copy: run
 # 48290423121 answered «هذه ليست نفس المكان» against references the page no longer held. The page is
@@ -899,7 +913,7 @@ step cold_start sh scripts/cold-start.sh
 # ---- the version the user sees: it must be the version the package was built with ----
 # One number from one place (package.json). set-version.mjs writes gradle from it; this proves the
 # third place, the label in Settings, so the two can never drift apart again.
-step settings_shows_app_version eval "open_settings && sh scripts/version-check.sh"
+step settings_shows_app_version eval "open_settings || { echo 'SETTINGS: could not reach the Settings screen, so the version line was never read' > artifacts/version-nav.txt; exit 1; }; sh scripts/version-check.sh"
 
 # ---- Urdu on the phone: English text inside a right-to-left screen keeps its punctuation (QA pass 15) ----
 # The rule is one CSS declaration, and the proof measures where the full stop renders rather than trusting
