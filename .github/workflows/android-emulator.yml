@@ -164,6 +164,10 @@ jobs:
           cat "$f"
           n=$(grep -c '^FAIL' "$f" || true)
           if [ "$n" != "0" ]; then echo "$n language checks failed"; exit 1; fi
+          # A row the phone could not set up for is not a pass and not an app defect. Say it in the job
+          # result, because a row that quietly disappears is how a green run stops meaning anything.
+          u=$(grep -c '^UNPROVEN' "$f" || true)
+          if [ "$u" != "0" ]; then echo "$u language row(s) UNPROVEN: this phone could not be reset to a fresh install, so the row could not judge the app"; grep '^UNPROVEN' "$f"; exit 1; fi
 
       - uses: actions/upload-artifact@v4
         if: always()

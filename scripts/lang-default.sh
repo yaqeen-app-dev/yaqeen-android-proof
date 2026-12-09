@@ -76,6 +76,11 @@ if grep -qi failure artifacts/uninstall.txt; then
   cat artifacts/uninstall-retry.txt
   echo "UNINSTALL: the app could not be removed, so the install below keeps its data; the pm clear is what makes this a fresh start" >> artifacts/uninstall.txt
 fi
+# The uninstall keeps coming back DELETE_FAILED_INTERNAL_ERROR on this image, and pm clear has left the
+# WebView store behind often enough that the row could not tell an app that skips its welcome from a phone
+# that was already past it. Take the app's data directory away as root before installing, and record it.
+{ adb root 2>&1; sleep 3; adb shell rm -rf "/data/data/$PKG" 2>&1; adb shell ls "/data/data/$PKG" 2>&1; } > artifacts/root-wipe.txt 2>&1 || true
+cat artifacts/root-wipe.txt
 adb install "$APK" > artifacts/install.txt 2>&1 || true
 cat artifacts/install.txt
 # The phone's language is the input to the whole check, so record it before touching the app.
@@ -100,6 +105,7 @@ flags() {
   grep -q '"settings_onboarded":true' artifacts/lang-flags.txt && echo "STORE SURVIVED THE WIPE: the app reports onboarded=true before any screen was tapped, so this run cannot judge a fresh install" >> artifacts/lang-flags.txt
 }
 flags || true
+cp -f artifacts/lang-flags.txt artifacts/lang-flags-after.txt 2>/dev/null || true
 
 # pm clear can report Success and the WebView store still come back. Run 48337829122: the uninstall failed
 # twice, the install over the surviving app kept its data, and the flags read onboarded=true before any
@@ -157,7 +163,22 @@ no_arabic_word() {
   ' "$1"
 }
 
-step fresh_install_opens_in_english_on_an_english_phone eval 'for _i in 1 2 3 4 5 6 7 8 9 10; do screen_text > artifacts/lang-screen.txt; grep -q "Welcome to Yaqeen" artifacts/lang-screen.txt && break; wait_for_paint; sleep 4; done; head -c 400 artifacts/lang-screen.txt; grep -q "Welcome to Yaqeen" artifacts/lang-screen.txt && no_arabic_word artifacts/lang-screen.txt'
+# A row named "fresh install" has to own a fresh install. Run 48352027789 (1.0.49) failed here while the
+# app's own store already said onboarded=true before any screen was tapped: the phone was past the welcome
+# screen, so the row was judging the language of a phone it had not reset and blaming the app for a screen
+# it never had a chance to show. When the wipe cannot be trusted, say UNPROVEN, loudly, and do not call it
+# an app defect. When the store really was empty, the row still has to see the welcome screen or fail.
+fresh_lang_check() {
+  if grep -q 'STORE SURVIVED THE WIPE' artifacts/lang-flags-after.txt 2>/dev/null; then
+    echo "UNPROVEN fresh_install_opens_in_english_on_an_english_phone: the app store survived every wipe on this phone (uninstall failed, pm clear and the in-app wipe left onboarded=true), so this run cannot judge a fresh install" >> "$OUT"
+    echo "UNPROVEN fresh_install_opens_in_english_on_an_english_phone :: store survived" >> artifacts/lang-unproven.txt
+    return 0
+  fi
+  for _i in 1 2 3 4 5 6 7 8 9 10; do screen_text > artifacts/lang-screen.txt; grep -q "Welcome to Yaqeen" artifacts/lang-screen.txt && break; wait_for_paint; sleep 4; done
+  head -c 400 artifacts/lang-screen.txt
+  grep -q "Welcome to Yaqeen" artifacts/lang-screen.txt && no_arabic_word artifacts/lang-screen.txt
+}
+step fresh_install_opens_in_english_on_an_english_phone fresh_lang_check
 # Past the carousel, nothing on the screen is Arabic. The app is bilingual, so an Arabic string here
 # would mean it fell back to Arabic on an English phone.
 for _i in 1 2 3 4 5 6; do has_text 'Skip' || has_text 'Next' || break; tap_text 'Skip' >/dev/null 2>&1 || tap_text 'Next' >/dev/null 2>&1; sleep 3; done
@@ -167,3 +188,6 @@ for _i in 1 2 3 4 5 6; do has_text 'Skip' || has_text 'Next' || break; tap_text 
 step english_phone_shows_no_arabic_text eval "cdp_text && head -c 400 artifacts/lang-text.txt && no_arabic_word artifacts/lang-text.txt"
 
 echo "== artifacts/lang.txt"; cat "$OUT"
+if grep -q '^UNPROVEN' "$OUT" 2>/dev/null; then
+  echo "== rows this phone could not judge:"; grep '^UNPROVEN' "$OUT"
+fi
