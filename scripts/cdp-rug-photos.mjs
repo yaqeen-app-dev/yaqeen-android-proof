@@ -190,6 +190,32 @@ if (mode === 'wrong') {
   done({ ok, mode, cam, messages, state: st });
 }
 
+// A ring that starts with no references has nothing to compare, so the screen asks for the two photos
+// instead. This mode rings from that state: two fresh captures, and the alarm has to stop because the
+// person just photographed both places.
+if (mode === 'fresh') {
+  await setPattern('A');
+  const before = await evaluate(alarmState);
+  const cam = await openCam();
+  const one = await capture();
+  const mid = await evaluate(readScreen);
+  const two = await capture();
+  const screen = await evaluate(readScreen);
+  const st = await evaluate(alarmState);
+  const ok = /توقّف المنبّه|The alarm stopped/i.test(screen.text) && st && st.ringing === false;
+  done({
+    ok,
+    mode,
+    before,
+    cam,
+    one,
+    two,
+    askedToRecord: /لا توجد صور محفوظة|No photos are saved/i.test(mid.text),
+    screen: screen.text.slice(0, 240),
+    state: st,
+  });
+}
+
 if (mode === 'match') {
   await setPattern('A');
   const cam = await openCam();
