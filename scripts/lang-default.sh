@@ -79,7 +79,7 @@ fi
 # The uninstall keeps coming back DELETE_FAILED_INTERNAL_ERROR on this image, and pm clear has left the
 # WebView store behind often enough that the row could not tell an app that skips its welcome from a phone
 # that was already past it. Take the app's data directory away as root before installing, and record it.
-{ adb root 2>&1; sleep 3; adb shell rm -rf "/data/data/$PKG" 2>&1; adb shell ls "/data/data/$PKG" 2>&1; } > artifacts/root-wipe.txt 2>&1 || true
+{ adb root 2>&1; sleep 3; adb shell rm -rf "/data/data/$PKG" 2>&1; adb shell ls "/data/data/$PKG" 2>&1; echo "-- any yaqeen dir left:"; adb shell ls -d /data/data/*yaqeen* 2>&1; } > artifacts/root-wipe.txt 2>&1 || true
 cat artifacts/root-wipe.txt
 adb install "$APK" > artifacts/install.txt 2>&1 || true
 cat artifacts/install.txt
@@ -106,6 +106,10 @@ flags() {
   # escaped. The old pattern looked for bare quotes and never matched, so the guard that says "this run
   # cannot judge a fresh install" stayed silent on 1.0.50's run 48357586145 while the flag read true -
   # the row then judged a fresh install it had not established, and the wipe branch below never ran.
+  # Which store the flag was read from. If the key carries an account scope the app is signed in and the
+  # value came from the account, not from this install; an unscoped key means the app itself wrote it.
+  CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9224 "JSON.stringify(Object.keys(localStorage).filter((k) => k.indexOf('yaqeen') === 0))" > artifacts/lang-keys.txt 2>&1 || true
+  cat artifacts/lang-keys.txt
   grep -qE 'onboarded.{0,6}true' artifacts/lang-flags.txt && echo "STORE SURVIVED THE WIPE: the app reports onboarded=true before any screen was tapped, so this run cannot judge a fresh install" >> artifacts/lang-flags.txt
 }
 flags || true
