@@ -119,6 +119,8 @@ wait_app_ready() {
 
 open_settings() {
   wait_app_ready || true
+  # The welcome card sits above every screen when it is up; clear it in the page before tapping.
+  node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro-dismiss.txt 2>&1 || true
   for _os in 1 2 3 4; do
     more_then 'حجم الخط والإعدادات' && has_text 'الإصدار' && return 0
     echo "open_settings try $_os: version label not on screen yet" >> artifacts/flow-debug.txt
@@ -132,6 +134,8 @@ open_settings() {
 # screen, so five voice checks measured a screen that was never opened.
 open_prayer() {
   wait_app_ready || true
+  # Same: the card is in the page, not in the accessibility tree, so it is cleared there first.
+  node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro-dismiss.txt 2>&1 || true
   for _op in 1 2 3 4; do
     tap_text 'الرئيسية' >/dev/null 2>&1; sleep 2
     tap_text 'الصلاة' >/dev/null 2>&1; sleep 4
@@ -233,6 +237,11 @@ head -c 1200 artifacts/boot-errors.txt
 # Walk past the welcome carousel the way a person does, in whichever language it came up in.
 for _i in 1 2 3 4 5 6; do has_text 'الرئيسية' && break; tap_text 'تخطي' >/dev/null 2>&1 || tap_text 'Skip' >/dev/null 2>&1 || adb shell input swipe 500 1500 500 600; sleep 4; done
 cp artifacts/w.xml artifacts/flow-after-skip.xml
+# The taps above go through uiautomator, which does not see the WebView's own buttons: four runs in a
+# row (48202775822, 48203796316, 48207724049, 48207950707) left the app on the welcome card while every
+# row below measured it. The card's buttons are in the page, so the dismissal is done there, and the
+# run now fails loudly if it does not reach home instead of quietly measuring the card.
+step intro_dismissed eval "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro-dismiss.txt 2>&1; cat artifacts/intro-dismiss.txt; grep -q '\"ok\":true' artifacts/intro-dismiss.txt"
 # The account wall has no bypass, so every screen check below needs a real sign-in first.
 # Credentials come from the repository secrets (the same is_test account the browser suite uses).
 step sign_in sh scripts/emu-signin.sh
@@ -353,19 +362,19 @@ PYZ
   # ---- QA pass 33: the wudu game is seven steps, and order-and-continuity is a rule, not a step ----
   step kids_wudu_seven_steps eval "more_then 'ركن الصغار' && sleep 3 && has_text 'اضغط الخطوات'"
   SOCK_W=$(sock_now); [ -n "$SOCK_W" ] && adb forward tcp:9234 localabstract:$SOCK_W >/dev/null 2>&1
-  step kids_wudu_seven_steps_proof sh -c "node scripts/cdp-eval.mjs 9234 @scripts/cdp-kids-wudu.js > artifacts/wudu.txt 2>&1; cat artifacts/wudu.txt; grep -q '\"ok\":true' artifacts/wudu.txt"
+  step kids_wudu_seven_steps_proof sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js >/dev/null 2>&1 || true; node scripts/cdp-eval.mjs 9234 @scripts/cdp-kids-wudu.js > artifacts/wudu.txt 2>&1; cat artifacts/wudu.txt; grep -q '\"ok\":true' artifacts/wudu.txt"
 
   # ---- QA pass 36: no ASCII digits on an Arabic screen, walked across the main screens ----
   SOCK_D=$(sock_now); [ -n "$SOCK_D" ] && adb forward tcp:9235 localabstract:$SOCK_D >/dev/null 2>&1
-  step arabic_digits_on_main_screens sh -c "node scripts/cdp-eval.mjs 9235 @scripts/cdp-digit-sweep.js > artifacts/digits.txt 2>&1; cat artifacts/digits.txt; grep -q '\"ok\":true' artifacts/digits.txt"
+  step arabic_digits_on_main_screens sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js >/dev/null 2>&1 || true; node scripts/cdp-eval.mjs 9235 @scripts/cdp-digit-sweep.js > artifacts/digits.txt 2>&1; cat artifacts/digits.txt; grep -q '\"ok\":true' artifacts/digits.txt"
 
   # ---- QA pass 37: the reset button asks in the page, because a WebView never shows window.confirm ----
   SOCK_C=$(sock_now); [ -n "$SOCK_C" ] && adb forward tcp:9238 localabstract:$SOCK_C >/dev/null 2>&1
-  step reset_asks_in_the_page sh -c "node scripts/cdp-eval.mjs 9238 @scripts/cdp-confirm.js > artifacts/confirm.txt 2>&1; cat artifacts/confirm.txt; grep -q '\"ok\":true' artifacts/confirm.txt"
+  step reset_asks_in_the_page sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js >/dev/null 2>&1 || true; node scripts/cdp-eval.mjs 9238 @scripts/cdp-confirm.js > artifacts/confirm.txt 2>&1; cat artifacts/confirm.txt; grep -q '\"ok\":true' artifacts/confirm.txt"
 
   # ---- QA pass 31/36: a second account on the same install opens clean and gets the intro ----
   SOCK_S=$(sock_now); [ -n "$SOCK_S" ] && adb forward tcp:9236 localabstract:$SOCK_S >/dev/null 2>&1
-  step second_account_opens_clean sh -c "node scripts/cdp-eval.mjs 9236 @scripts/cdp-second-account.js > artifacts/secondaccount.txt 2>&1; cat artifacts/secondaccount.txt; grep -q '\"ok\":true' artifacts/secondaccount.txt"
+  step second_account_opens_clean sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js >/dev/null 2>&1 || true; node scripts/cdp-eval.mjs 9236 @scripts/cdp-second-account.js > artifacts/secondaccount.txt 2>&1; cat artifacts/secondaccount.txt; grep -q '\"ok\":true' artifacts/secondaccount.txt"
 
   # ---- rows 213, 206, 9: prayer context tags, the mutashabihat lookup, reciter licence wording ----
   step prayer_tags_screen eval "more_then 'متابعة الصلاة' && sleep 3 && has_text 'وسوم صلوات اليوم'"
