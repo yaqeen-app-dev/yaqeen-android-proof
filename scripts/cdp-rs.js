@@ -3,11 +3,26 @@
   // browser pass is browser evidence, not device proof.
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const text = () => document.body.innerText || '';
+  // A label that a copy pass lengthens must not stop a click: run 48255179360 lost five channel rows
+  // to an exact-text chip match after «المسجد النبوي» became «أذان من المسجد النبوي (تسجيل)». Exact
+  // first, then the shortest button whose text contains the label; the route is reported.
+  const findBtn = (label) => {
+    const list = [...document.querySelectorAll('button')].filter((b) => (b.textContent || '').trim());
+    const exact = list.find((b) => (b.textContent || '').trim() === label);
+    if (exact) return { el: exact, route: 'exact' };
+    const near = list
+      .filter((b) => (b.textContent || '').includes(label))
+      .sort((a, c) => (a.textContent || '').trim().length - (c.textContent || '').trim().length)[0];
+    return near ? { el: near, route: 'substring' } : null;
+  };
+
+  const outRoute = {};
   const clickTab = async (label) => {
-    const b = [...document.querySelectorAll('button')].find((x) => (x.textContent || '').trim() === label);
-    if (!b) return false;
-    b.click();
+    const hit = findBtn(label);
+    if (!hit) return false;
+    hit.el.click();
     await wait(900);
+    outRoute[label] = hit.route;
     return true;
   };
   const out = {};

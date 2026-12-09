@@ -131,10 +131,29 @@ const openCam = async () => {
   return r;
 };
 
+// Run 48255179360: «التقط» was pressed 1.5 s after the camera opened, the video element still had
+// videoWidth 0, hashOfVideoFrame answered null and the screen said «الصورة لم تُقرأ» - so nothing was
+// ever recorded and the two rows that need a reference had nothing to compare against. The frame is
+// now waited for, and its width, height and readyState go into the artifact either way, so a capture
+// that still finds no frame says so instead of looking like an app that cannot read photos.
+const frameState = `(() => {
+  const v = document.querySelector('video');
+  return v ? { w: v.videoWidth, h: v.videoHeight, rs: v.readyState, paused: v.paused } : null;
+})()`;
+const waitFrame = async (ms = 8000) => {
+  const t0 = Date.now();
+  let f = await evaluate(frameState);
+  while ((!f || !f.w || f.rs < 2) && Date.now() - t0 < ms) {
+    await sleep(300);
+    f = await evaluate(frameState);
+  }
+  return f;
+};
 const capture = async () => {
-  const r = await evaluate(clickButton('التقط|Take the photo'));
+  const frame = await waitFrame();
+  const r = (await evaluate(clickButton('التقط|Take the photo'))) || {};
   await sleep(900);
-  return r;
+  return { ...r, frame };
 };
 
 if (mode === 'record') {

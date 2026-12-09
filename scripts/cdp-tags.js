@@ -5,6 +5,19 @@
   // button looks pressed - plus the seven-day line that separates on time from late.
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const clickText = (t) => {
+  // A label that a copy pass lengthens must not stop a click: run 48255179360 lost five channel rows
+  // to an exact-text chip match after «المسجد النبوي» became «أذان من المسجد النبوي (تسجيل)». Exact
+  // first, then the shortest button whose text contains the label; the route is reported.
+  const findBtn = (label) => {
+    const list = [...document.querySelectorAll('button')].filter((b) => (b.textContent || '').trim());
+    const exact = list.find((b) => (b.textContent || '').trim() === label);
+    if (exact) return { el: exact, route: 'exact' };
+    const near = list
+      .filter((b) => (b.textContent || '').includes(label))
+      .sort((a, c) => (a.textContent || '').trim().length - (c.textContent || '').trim().length)[0];
+    return near ? { el: near, route: 'substring' } : null;
+  };
+
     const b = [...document.querySelectorAll('button')].find((x) => (x.textContent || '').includes(t));
     if (b) { b.click(); return true; }
     return false;
@@ -18,7 +31,7 @@
   let chips = null;
   for (let i = 0; i < 20; i++) {
     await wait(250);
-    chips = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === 'في المسجد');
+    chips = (findBtn('في المسجد') || {}).el || null;
     if (chips) break;
   }
   const tagged = chips ? (chips.click(), true) : false;

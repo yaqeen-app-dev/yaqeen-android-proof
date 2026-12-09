@@ -104,6 +104,13 @@ step() { # name, command...
 }
 # Helpers are defined before the first step uses them: dash resolves a function at call time,
 # so a definition further down the file is simply "not found" when the step runs.
+# A row that greps the text '"ok":true' anywhere in a result file passes on a nested field: run
+# 48255179360 recorded rug_places_recorded as PASS while rug-record.txt began {"ok":false, because the
+# camera sub-result inside it carried "ok":true. These rows now ask the JSON itself for its top-level ok.
+json_ok() { # file
+  node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));process.exit(j&&j.ok===true?0:1)}catch(e){process.exit(1)}' "$1"
+}
+
 sock_now() {
   for _try in 1 2; do
     P=$(adb shell pidof $PKG | tr -d '\r')
@@ -543,9 +550,9 @@ step adhan_voice_picker_shown open_prayer
 # channel was asked for. The chip is a real button in the page, so the click now goes through the
 # WebView, and the row also fails if that click did not report ok.
 SOCK_V=$(sock_now); [ -n "$SOCK_V" ] && adb forward tcp:9229 localabstract:$SOCK_V >/dev/null 2>&1
-step adhan_voice_channel_created eval "open_prayer || echo open_prayer failed > artifacts/channels-nav.txt; node scripts/cdp-eval.mjs 9229 @scripts/cdp-pick-voice.js > artifacts/voice-pick.txt 2>&1; cat artifacts/voice-pick.txt; sleep 5; adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_adhan_v1_madinah artifacts/channels.txt && grep -q '\"ok\":true' artifacts/voice-pick.txt"
+step adhan_voice_channel_created eval "open_prayer || echo open_prayer failed > artifacts/channels-nav.txt; node scripts/cdp-eval.mjs 9229 @scripts/cdp-pick-voice.js > artifacts/voice-pick.txt 2>&1; cat artifacts/voice-pick.txt; sleep 5; adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_adhan_v1_madinah artifacts/channels.txt && json_ok artifacts/voice-pick.txt"
 step adhan_voice_channel_has_its_sound eval "grep -A10 yaqeen_adhan_v1_madinah artifacts/channels.txt | grep -q adhan_madinah"
-step fajr_voice_channel_created eval "grep -q yaqeen_fajr_malmo artifacts/channels.txt && grep -q '\"ok\":true' artifacts/voice-pick.txt"
+step fajr_voice_channel_created eval "grep -q yaqeen_fajr_malmo artifacts/channels.txt && json_ok artifacts/voice-pick.txt"
 step fajr_voice_channel_has_its_sound eval "grep -A10 yaqeen_fajr_malmo artifacts/channels.txt | grep -q adhan_malmo"
 # Malmo is Opus. Posting on its channel makes the system decode the resource; the bundled mp3 channel is
 # the control. Both logs are kept so a failure can be attributed rather than guessed.
@@ -753,7 +760,7 @@ adb shell dumpsys notification --noredact > artifacts/notif-adhan-posted.txt 2>/
 adb shell dumpsys audio > artifacts/audio-after-adhan.txt 2>/dev/null
 step adhan_notification_posted_on_adhan_channel eval "grep -q 'channel=yaqeen_adhan_v1' artifacts/notif-adhan-posted.txt"
 step adhan_audio_player_started eval "grep -qi 'USAGE_NOTIFICATION' artifacts/audio-after-adhan.txt"
-step adhan_audio_bundled_in_apk eval "unzip -l app-release.apk | grep -qE 'res/[A-Za-z0-9_]+\\.mp3'"
+step adhan_audio_bundled_in_apk eval "P=$(adb shell pm path $PKG | sed -n 's/^package://p' | tr -d '\r' | head -1); echo \"installed apk: $P\" > artifacts/apk-path.txt; adb pull \"$P\" artifacts/installed.apk >> artifacts/apk-path.txt 2>&1; unzip -l artifacts/installed.apk > artifacts/apk-list.txt 2>&1; grep -E 'assets/public/adhan/' artifacts/apk-list.txt >> artifacts/apk-path.txt; unzip -p artifacts/installed.apk 'assets/public/assets/*.js' > artifacts/bundle-in-apk.js 2>/dev/null; : > artifacts/apk-missing.txt; for s in adhan_default adhan_andrewler adhan_madinah adhan_malmo; do grep -q \"$s\" artifacts/bundle-in-apk.js || echo \"bundle does not name $s\" >> artifacts/apk-missing.txt; done; cat artifacts/apk-missing.txt; [ $(awk '/assets\/public\/adhan\/adhan_/ && $1 >= 1000000 {n++} END {print n+0}' artifacts/apk-list.txt) -ge 4 ] && [ ! -s artifacts/apk-missing.txt ] && ! grep -qiE '\.mp3$' artifacts/apk-list.txt"
 step adhan_channel_registered eval "adb shell dumpsys notification | grep -qi 'com.yaqeen.app'"
 # ---- rows 55 and 59: the camera itself, driven from inside the app on the device ----
 adb shell pm grant $PKG android.permission.CAMERA >/dev/null 2>&1 || true
@@ -806,10 +813,10 @@ step rug_alarm_rings_with_camera_denied eval "adb shell pm revoke $PKG android.p
 # ---- the photo gate on the device ----
 # The emulator runs with -camera-back none, so the stream the page gets comes from a canvas installed
 # over getUserMedia; the hashing, the screen, the service and the notification are the real ones.
-step rug_places_recorded eval "open_settings || true; sleep 2; rug_forward || echo 'no devtools socket to forward' > artifacts/rug-forward.txt; node scripts/cdp-eval.mjs 9240 @scripts/cdp-rug-open.js > artifacts/rug-open.txt 2>&1; cat artifacts/rug-open.txt; sleep 1; node scripts/cdp-rug-photos.mjs 9240 record > artifacts/rug-record.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-record.txt; cat artifacts/rug-record.txt; grep -q '\"ok\":true' artifacts/rug-open.txt && grep -q '\"ok\":true' artifacts/rug-record.txt"
+step rug_places_recorded eval "open_settings || true; sleep 2; rug_forward || echo 'no devtools socket to forward' > artifacts/rug-forward.txt; node scripts/cdp-eval.mjs 9240 @scripts/cdp-rug-open.js > artifacts/rug-open.txt 2>&1; cat artifacts/rug-open.txt; sleep 1; node scripts/cdp-rug-photos.mjs 9240 record > artifacts/rug-record.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-record.txt; cat artifacts/rug-record.txt; json_ok artifacts/rug-open.txt && json_ok artifacts/rug-record.txt"
 step rug_alarm_opens_the_photo_screen eval "adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false > artifacts/rug-ring.txt 2>&1; sleep 12; dump; cp artifacts/w.xml artifacts/rug-ring.xml; grep -q 'المنبّه يعمل' artifacts/rug-ring.xml"
-step rug_alarm_three_wrong_photos_keep_it_ringing eval "rug_forward || true; node scripts/cdp-rug-photos.mjs 9240 wrong > artifacts/rug-wrong.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-wrong.txt; cat artifacts/rug-wrong.txt; grep -q '\"ok\":true' artifacts/rug-wrong.txt"
-step rug_alarm_both_photos_stop_it eval "rug_forward || true; node scripts/cdp-rug-photos.mjs 9240 match > artifacts/rug-match.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-match.txt; cat artifacts/rug-match.txt; grep -q '\"ok\":true' artifacts/rug-match.txt"
+step rug_alarm_three_wrong_photos_keep_it_ringing eval "rug_forward || true; node scripts/cdp-rug-photos.mjs 9240 wrong > artifacts/rug-wrong.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-wrong.txt; cat artifacts/rug-wrong.txt; json_ok artifacts/rug-wrong.txt"
+step rug_alarm_both_photos_stop_it eval "rug_forward || true; node scripts/cdp-rug-photos.mjs 9240 match > artifacts/rug-match.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-match.txt; cat artifacts/rug-match.txt; json_ok artifacts/rug-match.txt"
 step rug_alarm_over_the_lock_screen eval "adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell input keyevent KEYCODE_SLEEP; sleep 4; adb shell dumpsys window > artifacts/rug-lock-before.txt 2>&1; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false >/dev/null 2>&1; sleep 12; adb shell dumpsys window > artifacts/rug-lock-window.txt 2>&1; adb exec-out screencap -p > artifacts/rug-lock.png; adb shell dumpsys activity services $PKG > artifacts/rug-lock-svc.txt 2>&1; adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1; adb shell wm dismiss-keyguard >/dev/null 2>&1; adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; grep -qE 'mCurrentFocus=.*com.yaqeen.app' artifacts/rug-lock-window.txt && grep -q AlarmService artifacts/rug-lock-svc.txt"
 
 # ---- the version the user sees: it must be the version the package was built with ----
