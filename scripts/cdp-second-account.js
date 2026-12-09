@@ -77,7 +77,13 @@
     const raw = (txt().match(/([0-9٠-٩]{6})/) || [])[1] || '';
     const toLatin = (s) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
     const code = toLatin(raw);
-    if (!code) return 'no-recovery-code';
+    if (!code) {
+      // Say what was actually on screen: a bare "no-recovery-code" cannot tell a slow screen from a
+      // refused signup, and the next reader should not have to guess which.
+      out.screen = txt().replace(/\s+/g, ' ').slice(0, 500);
+      out.buttons = Array.from(document.querySelectorAll('button')).map((b) => (b.textContent || '').trim()).slice(0, 20);
+      return 'no-recovery-code';
+    }
     const retype = Array.from(document.querySelectorAll('input')).find((i) => /مرة أخرى|again/i.test(i.placeholder || ''));
     if (!retype) return 'no-retype-field';
     setInput(retype, code);
@@ -99,8 +105,11 @@
   };
 
   // ---- account one: create it, put money in the budget, sign out ----
+  // A fresh name each run: a fixed one collides with the account a previous run created, and the signup
+  // then fails for a reason that has nothing to do with the app.
+  const stamp = Date.now().toString(36);
   out.phase = 'account1';
-  const one = await signUp('qa.leak1', 'Yaqeen-test-1');
+  const one = await signUp('qa.leak1' + stamp, 'Yaqeen-test-1');
   log('account1', one);
   if (one !== 'ok') { restore(); return out; return; }
   go('budget');
@@ -119,7 +128,7 @@
 
   // ---- account two: create it, and it must open clean ----
   out.phase = 'account2';
-  const two = await signUp('qa.leak2', 'Yaqeen-test-2');
+  const two = await signUp('qa.leak2' + stamp, 'Yaqeen-test-2');
   log('account2', two);
   // The session has to survive the code acknowledgement and reach the home screen, which is what four
   // QA reproductions said it did not (the account existed, yaqeen.user.v1 was null).
