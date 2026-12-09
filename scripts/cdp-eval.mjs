@@ -61,6 +61,30 @@ if (!ready) {
   process.exit(4);
 }
 
+// ---- audit, Dec 9: every row must be able to fail -------------------------------------------------
+// Three questions, asked of every row in emu-flow.sh (see the header there): can it pass while
+// measuring nothing, does it own its starting state, and does what it looks for prove it is on the
+// right screen? Two of the answers belong here, at the one place every page expression goes through.
+//
+// 1. The welcome carousel is cleared before the expression runs, because six runs in a row measured it
+//    instead of their own screen. A row that needs the carousel (cdp-firstrun) sets CDP_KEEP_INTRO=1.
+// 2. A result that carries ok:false now fails the run on its exit code, so a row cannot pass on a grep
+//    that happens to match somewhere else in the artifact.
+if (process.env.CDP_KEEP_INTRO !== '1') {
+  await send(`(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const btns = () => Array.from(document.querySelectorAll('button'));
+    const label = (b) => (b.textContent || '').trim();
+    const card = () => btns().find((b) => /^(تخطي|Skip|التالي|Next)$/.test(label(b)));
+    for (let i = 0; i < 10 && card(); i++) {
+      const skip = btns().find((b) => /^(تخطي|Skip)$/.test(label(b)));
+      (skip || card()).click();
+      await wait(1100);
+    }
+    return !card();
+  })()`);
+}
+
 const m = await send(expr);
 ws.close();
 if (m.result?.exceptionDetails) {
@@ -74,5 +98,9 @@ const value = m.result?.result?.value;
 if (value === null || value === undefined) {
   console.error('the expression resolved to ' + String(value) + ' - nothing was measured');
   process.exit(5);
+}
+if (typeof value === 'object' && value.ok === false) {
+  console.error('the row reported ok:false - ' + JSON.stringify(value).slice(0, 400));
+  process.exit(6);
 }
 console.log(JSON.stringify(value));

@@ -18,7 +18,19 @@
   const click = async (label) => {
     const list = buttons().filter((b) => (b.textContent || '').trim() === label);
     if (!list.length) {
-      return { ok: false, label, reason: 'chip not in the page', seen: buttons().map((b) => b.textContent.trim()).slice(0, 60) };
+      // One more try: the screen may still have been settling when the first look happened.
+      await wait(1500);
+      const again = buttons().filter((b) => (b.textContent || '').trim() === label);
+      if (!again.length) {
+        return {
+          ok: false,
+          label,
+          reason: 'chip not in the page',
+          onPrayer: /صوت الأذان/.test(document.body.innerText || ''),
+          seen: buttons().map((b) => b.textContent.trim()).slice(0, 60),
+        };
+      }
+      list.push(...again);
     }
     const el = list[0];
     el.scrollIntoView({ block: 'center' });
