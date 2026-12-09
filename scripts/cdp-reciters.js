@@ -19,7 +19,13 @@
     const b = playBtn();
     if (!b) { out.push({ id, ok: false, why: 'no play button' }); continue; }
     b.click();
-    await wait(9000);
+    // A fixed 9 s window was enough for three reciters and not for the first: on 1.0.50's api34 run the
+    // Alafasy file had the right src, was not paused and had no error, but readyState was 1 (metadata
+    // only), so it was still buffering when the row gave up. The first file pays for DNS, TLS and an
+    // uncached mp3; the next three ride the warm connection. Wait for the element to be able to play,
+    // then for the clock to move, and only call it a failure when neither happens.
+    for (let i = 0; i < 20 && audio.readyState < 3; i++) await wait(1000);
+    for (let i = 0; i < 12 && audio.currentTime <= 0.4; i++) await wait(1000);
     out.push({
       id,
       src: (audio.currentSrc || audio.src || '').slice(0, 120),
