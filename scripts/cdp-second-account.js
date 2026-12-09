@@ -3,8 +3,20 @@
   // never saw the first-run intro. This drives the real sign-up flow twice on the same install: the first
   // account puts money in the budget, signs out, the second account signs up, and the row requires an
   // empty budget, the intro shown again, and no device-level key holding money-shaped data.
+  //
+  // Three questions this row answers about itself (main's audit rule):
+  //  1. Can it pass while measuring nothing? No: it must see a code card with six digits, retype them,
+  //     reach the intro, put 5000 in account one's budget and find it absent in account two.
+  //  2. Does it own its starting state? Yes: it signs out if it opens signed in, and it restores the
+  //     harness's own session on every exit path.
+  //  3. Does what it looks for prove it is on the right screen? Only with a dump: so the row now records
+  //     the page text, the buttons and the inputs at EVERY phase, pass or fail. Main, 07:55: a row that
+  //     records evidence only on failure can only tell you what went wrong once you already know where to
+  //     look, and this row has cost a night.
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const out = { ok: false, phase: 'start', steps: [] };
+  // `dumps` is attached by reference, so every early return carries everything recorded up to that point.
+  const dumps = [];
+  const out = { ok: false, phase: 'start', steps: [], dumps };
   // This row signs out to create accounts, so it must put the harness's session back before it ends.
   // Run 48224084070: it signed out and stopped at account1, and every row after it measured the account
   // wall - voice-pick reported seen:["دخول","حساب جديد"] with onPrayer:false.
@@ -30,6 +42,14 @@
   };
   const fill = (id, v) => { const el = document.getElementById(id); if (!el) return false; setInput(el, v); return true; };
   const tap = async (re, sel) => { const el = byText(re, sel); if (!el) return false; el.click(); await wait(900); return true; };
+  // The whole evidence: what the page says, what can be pressed, what can be typed into.
+  const snapScreen = (at) => {
+    const buttons = Array.from(document.querySelectorAll('button, .btn, .pill'))
+      .map((b) => (b.textContent || '').replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    const inputs = Array.from(document.querySelectorAll('input')).map((i) => i.id || i.placeholder || i.type || 'input');
+    dumps.push({ at, screen: txt().replace(/\s+/g, ' ').slice(0, 800), buttons: buttons.slice(0, 30), inputs: inputs.slice(0, 12) });
+  };
 
   // The device-level keys that may hold money are none: anything outside the per-account store and the
   // named device keys that looks like a budget is a leak, whichever key it is.
@@ -45,9 +65,15 @@
     return bad;
   };
 
-  const signUp = async (user, pw) => {
+  // Two different cards can stand where the code should be, and until now both came back as the single
+  // word "no-recovery-code". src/ui/recoveryGate.tsx:75 shows the code; :56 shows «لم نتمكن من إنشاء كود
+  // الاسترجاع الآن» when the server refused to mint one. They are different defects and the row says which.
+  const codeCardFailed = () => /لم نتمكن من إنشاء كود|recovery code could not be created/i.test(txt());
+
+  const signUp = async (user, pw, tag) => {
     if (!go('account')) return 'no-account-screen';
     await wait(1200);
+    snapScreen(tag + ':account');
     // Run 48216015314: this row returned account1=no-signup-button on a device the harness had already
     // signed in. The account screen shows the signed-in profile, and AuthPanel only offers «حساب جديد»
     // while signed out. The row owns its starting state: if that button is missing, sign out and retry.
@@ -56,6 +82,7 @@
         await wait(1800);
         if (!go('account')) return 'no-account-screen';
         await wait(1200);
+        snapScreen(tag + ':account-after-signout');
       }
     }
     if (!(await tap(/حساب جديد|Create account/))) return 'no-signup-button';
@@ -70,20 +97,18 @@
     if (male) { male.click(); await wait(300); }
     const muslim = chips.find((c) => /^(مسلم|Muslim)$/.test((c.textContent || '').trim()));
     if (muslim) { muslim.click(); await wait(300); }
+    snapScreen(tag + ':form-filled');
     if (!(await tap(/^إنشاء الحساب$|^Create account$/))) return 'no-submit';
     // The recovery code is printed in Arabic-Indic digits since 1.0.27, and the retype field takes it
     // in either script, so the row has to read both - it waited for [0-9]{6} and never saw the code.
-    for (let i = 0; i < 20 && !/[0-9٠-٩]{6}/.test(txt()); i++) await wait(700);
+    // 30s, because a refused mint answers at once but a slow one does not.
+    for (let i = 0; i < 43 && !/[0-9٠-٩]{6}/.test(txt()) && !codeCardFailed(); i++) await wait(700);
+    snapScreen(tag + ':after-submit');
+    if (codeCardFailed()) return 'code-card-failed';
     const raw = (txt().match(/([0-9٠-٩]{6})/) || [])[1] || '';
     const toLatin = (s) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
     const code = toLatin(raw);
-    if (!code) {
-      // Say what was actually on screen: a bare "no-recovery-code" cannot tell a slow screen from a
-      // refused signup, and the next reader should not have to guess which.
-      out.screen = txt().replace(/\s+/g, ' ').slice(0, 500);
-      out.buttons = Array.from(document.querySelectorAll('button')).map((b) => (b.textContent || '').trim()).slice(0, 20);
-      return 'no-recovery-code';
-    }
+    if (!code) return 'no-recovery-code';
     const retype = Array.from(document.querySelectorAll('input')).find((i) => /مرة أخرى|again/i.test(i.placeholder || ''));
     if (!retype) return 'no-retype-field';
     setInput(retype, code);
@@ -91,9 +116,11 @@
     // 1.0.28 cut this button back to «حفظته» alone, with the instruction on the card.
     if (!(await tap(/^حفظته$|حفظته، ابدأ|Saved it/))) return 'no-saved-button';
     for (let i = 0; i < 16 && !/ابدأ|Start/.test(txt()); i++) await wait(700);
+    snapScreen(tag + ':after-ack');
     const intro = /اختر اللغة|Choose your language|حدد موقعك|Set your location/.test(txt());
     await tap(/^ابدأ$|^Start$/);
     await wait(1500);
+    snapScreen(tag + ':started');
     return intro ? 'ok' : 'no-intro';
   };
 
@@ -109,38 +136,43 @@
   // then fails for a reason that has nothing to do with the app.
   const stamp = Date.now().toString(36);
   out.phase = 'account1';
-  const one = await signUp('qa.leak1' + stamp, 'Yaqeen-test-1');
+  snapScreen('start');
+  const one = await signUp('qa.leak1' + stamp, 'Yaqeen-test-1', 'account1');
   log('account1', one);
-  if (one !== 'ok') { restore(); return out; return; }
+  if (one !== 'ok') { restore(); return out; }
   go('budget');
   await wait(1200);
   const income = document.querySelector('input[type="number"]');
   if (income) { setInput(income, '5000'); await wait(600); }
   log('account1_budget', /٥٬٠٠٠|5000/.test(txt()) ? 'set' : 'not-set');
+  snapScreen('account1:budget');
 
   out.phase = 'signout';
   go('account');
   await wait(1200);
   const signedOut = await tap(/خروج|Sign out|تسجيل الخروج/);
   await wait(1500);
+  snapScreen('signed-out');
   log('signout', signedOut ? 'pressed' : 'no-button');
-  if (!signedOut) { restore(); return out; return; }
+  if (!signedOut) { restore(); return out; }
 
   // ---- account two: create it, and it must open clean ----
   out.phase = 'account2';
-  const two = await signUp('qa.leak2' + stamp, 'Yaqeen-test-2');
+  const two = await signUp('qa.leak2' + stamp, 'Yaqeen-test-2', 'account2');
   log('account2', two);
   // The session has to survive the code acknowledgement and reach the home screen, which is what four
   // QA reproductions said it did not (the account existed, yaqeen.user.v1 was null).
   log('session_after_ack2', localStorage.getItem('yaqeen.user.v1') ? 'in' : 'null');
   log('screen_after_ack2', /الصلاة القادمة|Next prayer|ورد اليوم/.test(txt()) ? 'home' : 'not-home');
-  if (two !== 'ok') { restore(); return out; return; }
+  snapScreen('account2:end');
+  if (two !== 'ok') { restore(); return out; }
 
   out.phase = 'checks';
   log('budget2', await budgetEmpty());
   log('money_offenders', JSON.stringify(moneyOffenders()));
   const session = localStorage.getItem('yaqeen.user.v1');
   log('session', session ? 'in' : 'null');
+  snapScreen('checks:budget2');
   out.ok =
     out.steps.includes('account2=ok') &&
     out.steps.includes('budget2=empty') &&
