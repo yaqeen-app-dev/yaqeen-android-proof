@@ -44,7 +44,9 @@
   const keys = Object.keys(localStorage).filter((k) => k.startsWith('yaqeen.'));
   out.keptSettings = keys.some((k) => k.startsWith('yaqeen.settings.v1'));
   out.keys = keys;
-  out.ok = out.dialogShown && /سيتم حذف إعداداتك/.test(out.dialogText || '') && out.closedAfterCancel && out.keptSettings;
+  // Run 48216015314: the 1.0.28 copy pass rewrote this line to «سيُحذف كل ما هو محفوظ على هذا الجهاز
+  // لحسابك: ...» and the check still looked for the old «سيتم حذف إعداداتك», so a working dialog was red.
+  out.ok = out.dialogShown && /سيُحذف كل ما هو محفوظ/.test(out.dialogText || '') && out.dialogButtons.includes('امسح كل شيء') && out.closedAfterCancel && out.keptSettings;
   if (!out.ok) out.why = 'a condition above is false';
   return out;
 })();

@@ -241,7 +241,7 @@ cp artifacts/w.xml artifacts/flow-after-skip.xml
 # row (48202775822, 48203796316, 48207724049, 48207950707) left the app on the welcome card while every
 # row below measured it. The card's buttons are in the page, so the dismissal is done there, and the
 # run now fails loudly if it does not reach home instead of quietly measuring the card.
-step intro_dismissed eval "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro-dismiss.txt 2>&1; cat artifacts/intro-dismiss.txt; grep -q '\"ok\":true' artifacts/intro-dismiss.txt"
+step intro_dismissed eval "for _t in 1 2 3; do node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro-dismiss.txt 2>&1 && grep -q '\"ok\":true' artifacts/intro-dismiss.txt && break; sleep 3; done; cat artifacts/intro-dismiss.txt; grep -q '\"ok\":true' artifacts/intro-dismiss.txt"
 # The account wall has no bypass, so every screen check below needs a real sign-in first.
 # Credentials come from the repository secrets (the same is_test account the browser suite uses).
 step sign_in sh scripts/emu-signin.sh
@@ -252,7 +252,7 @@ step signed_in_home_visible sh -c "sleep 2; dump; node scripts/cdp-eval.mjs 9223
 # the ACCOUNT's settings say onboarded:false and someone is signed in, and seedForNewAccount forces that
 # flag for a new account so a second person on the same phone still sees the introduction. The dismissal
 # before sign-in therefore does not cover this screen, and it has to happen again here.
-step intro_dismissed_after_sign_in eval "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro-dismiss-after-signin.txt 2>&1; cat artifacts/intro-dismiss-after-signin.txt; grep -q '\"ok\":true' artifacts/intro-dismiss-after-signin.txt"
+step intro_dismissed_after_sign_in eval "for _t in 1 2 3; do node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro-dismiss-after-signin.txt 2>&1 && grep -q '\"ok\":true' artifacts/intro-dismiss-after-signin.txt && break; sleep 3; done; cat artifacts/intro-dismiss-after-signin.txt; grep -q '\"ok\":true' artifacts/intro-dismiss-after-signin.txt"
 # The session as storage holds it, before the language gate touches anything: the baseline the two
 # reads after it are compared against.
 step session_before_the_language_step sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-before.txt 2>&1; head -c 700 artifacts/session-before.txt"
