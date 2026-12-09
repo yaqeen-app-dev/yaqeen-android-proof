@@ -398,6 +398,10 @@ PYZ
   # ---- QA pass 31/36: a second account on the same install opens clean and gets the intro ----
   SOCK_S=$(sock_now); [ -n "$SOCK_S" ] && adb forward tcp:9236 localabstract:$SOCK_S >/dev/null 2>&1
   step second_account_opens_clean sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js >/dev/null 2>&1 || true; node scripts/cdp-eval.mjs 9236 @scripts/cdp-second-account.js > artifacts/secondaccount.txt 2>&1; cat artifacts/secondaccount.txt; grep -q '\"ok\":true' artifacts/secondaccount.txt"
+  # The row above signs out to create its accounts and puts the session keys back itself, but the app
+  # only reads them on mount. Run 48224084070 left it signed out and every row after measured the
+  # account wall, so the session is reloaded and then proven to be back before anything below runs.
+  step session_restored_after_second_account sh -c "node scripts/cdp-eval.mjs 9236 '(() => { setTimeout(() => location.reload(), 60); return { ok: true }; })()' >/dev/null 2>&1 || true; sleep 5; node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-restored.txt 2>&1; head -c 300 artifacts/session-restored.txt; grep -q '\"ok\":true' artifacts/session-restored.txt"
 
   # ---- rows 213, 206, 9: prayer context tags, the mutashabihat lookup, reciter licence wording ----
   step prayer_tags_screen eval "more_then 'متابعة الصلاة' && sleep 3 && has_text 'وسوم صلوات اليوم'"

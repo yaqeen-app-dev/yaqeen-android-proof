@@ -5,6 +5,20 @@
   // empty budget, the intro shown again, and no device-level key holding money-shaped data.
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const out = { ok: false, phase: 'start', steps: [] };
+  // This row signs out to create accounts, so it must put the harness's session back before it ends.
+  // Run 48224084070: it signed out and stopped at account1, and every row after it measured the account
+  // wall - voice-pick reported seen:["دخول","حساب جديد"] with onPrayer:false.
+  const snap = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i) || '';
+    if (k.startsWith('yaqeen.')) snap[k] = localStorage.getItem(k);
+  }
+  const restore = () => {
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith('yaqeen.') && !(k in snap)) localStorage.removeItem(k);
+    }
+    for (const k of Object.keys(snap)) localStorage.setItem(k, snap[k]);
+  };
   const log = (k, v) => out.steps.push(k + '=' + v);
   const txt = () => document.body.innerText || '';
   const go = (name, extra) => { try { window.__yaqeenGo({ name, ...(extra || {}) }); return true; } catch { return false; } };
@@ -57,14 +71,19 @@
     const muslim = chips.find((c) => /^(مسلم|Muslim)$/.test((c.textContent || '').trim()));
     if (muslim) { muslim.click(); await wait(300); }
     if (!(await tap(/^إنشاء الحساب$|^Create account$/))) return 'no-submit';
-    for (let i = 0; i < 20 && !/[0-9]{6}/.test(txt()); i++) await wait(700);
-    const code = (txt().match(/\b([0-9]{6})\b/) || [])[1];
+    // The recovery code is printed in Arabic-Indic digits since 1.0.27, and the retype field takes it
+    // in either script, so the row has to read both - it waited for [0-9]{6} and never saw the code.
+    for (let i = 0; i < 20 && !/[0-9٠-٩]{6}/.test(txt()); i++) await wait(700);
+    const raw = (txt().match(/([0-9٠-٩]{6})/) || [])[1] || '';
+    const toLatin = (s) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+    const code = toLatin(raw);
     if (!code) return 'no-recovery-code';
     const retype = Array.from(document.querySelectorAll('input')).find((i) => /مرة أخرى|again/i.test(i.placeholder || ''));
     if (!retype) return 'no-retype-field';
     setInput(retype, code);
     await wait(400);
-    if (!(await tap(/حفظته، ابدأ|Saved it, start/))) return 'no-saved-button';
+    // 1.0.28 cut this button back to «حفظته» alone, with the instruction on the card.
+    if (!(await tap(/^حفظته$|حفظته، ابدأ|Saved it/))) return 'no-saved-button';
     for (let i = 0; i < 16 && !/ابدأ|Start/.test(txt()); i++) await wait(700);
     const intro = /اختر اللغة|Choose your language|حدد موقعك|Set your location/.test(txt());
     await tap(/^ابدأ$|^Start$/);
@@ -83,7 +102,7 @@
   out.phase = 'account1';
   const one = await signUp('qa.leak1', 'Yaqeen-test-1');
   log('account1', one);
-  if (one !== 'ok') { return out; return; }
+  if (one !== 'ok') { restore(); return out; return; }
   go('budget');
   await wait(1200);
   const income = document.querySelector('input[type="number"]');
@@ -96,7 +115,7 @@
   const signedOut = await tap(/خروج|Sign out|تسجيل الخروج/);
   await wait(1500);
   log('signout', signedOut ? 'pressed' : 'no-button');
-  if (!signedOut) { return out; return; }
+  if (!signedOut) { restore(); return out; return; }
 
   // ---- account two: create it, and it must open clean ----
   out.phase = 'account2';
@@ -106,7 +125,7 @@
   // QA reproductions said it did not (the account existed, yaqeen.user.v1 was null).
   log('session_after_ack2', localStorage.getItem('yaqeen.user.v1') ? 'in' : 'null');
   log('screen_after_ack2', /الصلاة القادمة|Next prayer|ورد اليوم/.test(txt()) ? 'home' : 'not-home');
-  if (two !== 'ok') { return out; return; }
+  if (two !== 'ok') { restore(); return out; return; }
 
   out.phase = 'checks';
   log('budget2', await budgetEmpty());
@@ -119,5 +138,5 @@
     out.steps.includes('money_offenders=[]') &&
     out.steps.includes('session=in') &&
     out.steps.includes('account1_budget=set');
-  return out;
+  restore(); return out;
 })();
