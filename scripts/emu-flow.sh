@@ -355,6 +355,10 @@ PYZ
   SOCK_W=$(sock_now); [ -n "$SOCK_W" ] && adb forward tcp:9234 localabstract:$SOCK_W >/dev/null 2>&1
   step kids_wudu_seven_steps_proof sh -c "node scripts/cdp-eval.mjs 9234 @scripts/cdp-kids-wudu.js > artifacts/wudu.txt 2>&1; cat artifacts/wudu.txt; grep -q '\"ok\":true' artifacts/wudu.txt"
 
+  # ---- QA pass 36: no ASCII digits on an Arabic screen, walked across the main screens ----
+  SOCK_D=$(sock_now); [ -n "$SOCK_D" ] && adb forward tcp:9235 localabstract:$SOCK_D >/dev/null 2>&1
+  step arabic_digits_on_main_screens sh -c "node scripts/cdp-eval.mjs 9235 @scripts/cdp-digit-sweep.js > artifacts/digits.txt 2>&1; cat artifacts/digits.txt; grep -q '\"ok\":true' artifacts/digits.txt"
+
   # ---- rows 213, 206, 9: prayer context tags, the mutashabihat lookup, reciter licence wording ----
   step prayer_tags_screen eval "more_then 'متابعة الصلاة' && sleep 3 && has_text 'وسوم صلوات اليوم'"
   # The tag proof reads the app's own state after clicking the real buttons: a pill that looks pressed
