@@ -70,6 +70,44 @@
   // الاسترجاع الآن» when the server refused to mint one. They are different defects and the row says which.
   const codeCardFailed = () => /لم نتمكن من إنشاء كود|recovery code could not be created/i.test(txt());
 
+  // If the app could not mint a code, the row asks the server itself with the session the app is holding,
+  // so the artifact carries a status and a message instead of the word "null": an expired token, a
+  // network failure and a server refusal need three different fixes and used to look identical.
+  const probeCode = async () => {
+    let tok = null;
+    try { tok = JSON.parse(localStorage.getItem('yaqeen.auth') || '{}').access_token || null; } catch { tok = null; }
+    const diag = (typeof window.__yaqeenCodeDiag === 'object' ? window.__yaqeenCodeDiag : null);
+    if (!tok) return { hasToken: false, diag };
+    const code = String(Math.floor(Math.random() * 1000000)).padStart(6, '0');
+    try {
+      const r = await fetch('https://hyzpqafzqhnabddbpsuh.supabase.co/rest/v1/rpc/set_recovery_code', {
+        method: 'POST',
+        headers: {
+          apikey: 'sb_publishable_xDPoBNzljXcavPzX6Cwxhg_klUiT3uy',
+          Authorization: 'Bearer ' + tok,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ p_code: code }),
+      });
+      const body = await r.text();
+      return { hasToken: true, status: r.status, body: body.slice(0, 300), diag };
+    } catch (e) {
+      return { hasToken: true, status: 'fetch-failed', body: String(e), diag };
+    }
+  };
+
+  // Pressing a required chip by an EXACT label is how this row spent a night failing: the Muslim chip reads
+  // «مسلم / مسلمة» (src/lib/profile.ts:13) and the row looked for «مسلم», so the chip was never pressed, the
+  // submit refused for a missing required answer, no card appeared and the row blamed the app.
+  const pressChip = async (re) => {
+    const el = Array.from(document.querySelectorAll('button, .chip, .pill'))
+      .find((c) => re.test((c.textContent || '').replace(/\s+/g, ' ').trim()));
+    if (!el) return false;
+    el.click();
+    await wait(400);
+    return true;
+  };
+
   const signUp = async (user, pw, tag) => {
     if (!go('account')) return 'no-account-screen';
     await wait(1200);
@@ -91,20 +129,21 @@
     fill('yq-family', 'تجربة');
     fill('yq-user', user);
     fill('yq-pw', pw);
-    // The required chips: gender and muslim. Press the first of each group.
-    const chips = Array.from(document.querySelectorAll('.pill, .chip, button'));
-    const male = chips.find((c) => /^(ذكر|Male)$/.test((c.textContent || '').trim()));
-    if (male) { male.click(); await wait(300); }
-    const muslim = chips.find((c) => /^(مسلم|Muslim)$/.test((c.textContent || '').trim()));
-    if (muslim) { muslim.click(); await wait(300); }
+    // The required chips: gender and muslim. src/lib/profile.ts owns the labels.
+    const gotGender = await pressChip(/^(ذكر|Male)$/);
+    const gotMuslim = await pressChip(/^مسلم \/ مسلمة$|^Muslim$/);
+    log(tag + '_chips', 'gender=' + (gotGender ? 'yes' : 'no') + ',muslim=' + (gotMuslim ? 'yes' : 'no'));
     snapScreen(tag + ':form-filled');
+    // A missing required chip means the submit will refuse and no card will ever appear; say that here
+    // rather than reporting the absence of a card as if the app had failed to make one.
+    if (!gotGender || !gotMuslim) return 'no-required-chip';
     if (!(await tap(/^إنشاء الحساب$|^Create account$/))) return 'no-submit';
     // The recovery code is printed in Arabic-Indic digits since 1.0.27, and the retype field takes it
     // in either script, so the row has to read both - it waited for [0-9]{6} and never saw the code.
     // 30s, because a refused mint answers at once but a slow one does not.
     for (let i = 0; i < 43 && !/[0-9٠-٩]{6}/.test(txt()) && !codeCardFailed(); i++) await wait(700);
     snapScreen(tag + ':after-submit');
-    if (codeCardFailed()) return 'code-card-failed';
+    if (codeCardFailed()) { out.codeProbe = await probeCode(); return 'code-card-failed'; }
     const raw = (txt().match(/([0-9٠-٩]{6})/) || [])[1] || '';
     const toLatin = (s) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
     const code = toLatin(raw);
