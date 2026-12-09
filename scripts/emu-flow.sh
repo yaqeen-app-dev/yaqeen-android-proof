@@ -112,9 +112,13 @@ json_ok() { # file
 }
 # The same check also exists as scripts/json_ok on PATH. A row written `step name sh -c "..."` runs in
 # a child shell, which cannot see this function: run 48267883312 reddened every such row with
-# "json_ok: not found" while its JSON was fine. Children now find the command; this shell keeps the
-# function, and both run the same node check.
-PATH="$(cd "$(dirname "$0")" && pwd)/scripts:$PATH"; export PATH
+# "json_ok: not found" while its JSON was fine. This shell keeps the function; children find the command.
+#
+# This line added "/scripts" to a path that was already the scripts directory (dirname of
+# scripts/emu-flow.sh), so it pointed at scripts/scripts and the command stayed unfindable: run
+# 48276026545 still had 26 rows red with "sh: 1: json_ok: not found". dirname already ends in the right
+# place, so the entry is that directory itself.
+PATH="$(cd "$(dirname "$0")" && pwd):$PATH"; export PATH
 
 sock_now() {
   for _try in 1 2; do
@@ -277,6 +281,12 @@ step intro_dismissed eval "for _t in 1 2 3; do node scripts/cdp-eval.mjs 9223 @s
 step sign_in sh scripts/emu-signin.sh
 # Home text is not proof of a sign-in: a guest sees the same home screen. This asserts the stored
 # session, so a silent guest-mode run cannot pass the row that every account check depends on.
+# A row that proves the line above still works: the same check, run from a child shell, on a file whose
+# top-level ok is true. It is not about the app; it fails the run when the PATH wiring breaks again, which
+# is what turned 26 app rows red in run 48276026545 with the app fine. The negative direction is proven by
+# running the same command with the scripts directory off PATH (see scripts/json_ok-probe.sh).
+step json_ok_resolves_in_a_child_shell sh scripts/json_ok-probe.sh
+
 step signed_in_home_visible sh -c "sleep 2; dump; node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-signed-in.txt 2>&1; head -c 400 artifacts/session-signed-in.txt; json_ok artifacts/session-signed-in.txt"
 # The carousel comes back after sign-in, and that is the app working as designed: App.tsx shows it when
 # the ACCOUNT's settings say onboarded:false and someone is signed in, and seedForNewAccount forces that
