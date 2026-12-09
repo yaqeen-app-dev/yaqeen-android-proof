@@ -22,7 +22,7 @@ on:
 jobs:
   emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 100
     if: ${{ inputs.speech_only != '1' }}
     strategy:
       fail-fast: false
@@ -82,7 +82,10 @@ jobs:
             mkdir -p artifacts
             set -o pipefail
             sh scripts/set-phone-locale.sh 2>&1 | tee artifacts/phone-locale.txt
-            timeout 3300 stdbuf -oL sh scripts/emu-smoke.sh 2>&1 | tee artifacts/script.log
+            # 3300 s was less than the flow now needs: run 48277102357 was cut off after
+            # rug_alarm_rings_with_camera_denied at 57 minutes, with the photo rows, the camera rows and
+            # everything after them never run. The cap is raised to 75 minutes, inside the job's own limit.
+            timeout 4500 stdbuf -oL sh scripts/emu-smoke.sh 2>&1 | tee artifacts/script.log
             rc=$?
             echo "smoke exit status: $rc"
             cp -f artifacts/script.log artifacts/api-${{ matrix.api }}-script.log 2>/dev/null || true
