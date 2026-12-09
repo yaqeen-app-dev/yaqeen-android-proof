@@ -100,6 +100,11 @@ if (value === null || value === undefined) {
   process.exit(5);
 }
 if (typeof value === 'object' && value.ok === false) {
+  // The artifact must hold the whole row, dumps included. Printing only the 400-character error line left
+  // run 48239859942's session artifact 648 bytes long, so every page dump the row had recorded on its way
+  // to failing never reached the artifact - the row failed, and the evidence for why was thrown away by
+  // the printer rather than by the row.
+  console.log(JSON.stringify(value));
   console.error('the row reported ok:false - ' + JSON.stringify(value).slice(0, 400));
   process.exit(6);
 }
