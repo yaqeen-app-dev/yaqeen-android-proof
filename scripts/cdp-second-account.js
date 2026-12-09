@@ -92,6 +92,10 @@
   out.phase = 'account2';
   const two = await signUp('qa.leak2', 'Yaqeen-test-2');
   log('account2', two);
+  // The session has to survive the code acknowledgement and reach the home screen, which is what four
+  // QA reproductions said it did not (the account existed, yaqeen.user.v1 was null).
+  log('session_after_ack2', localStorage.getItem('yaqeen.user.v1') ? 'in' : 'null');
+  log('screen_after_ack2', /الصلاة القادمة|Next prayer|ورد اليوم/.test(txt()) ? 'home' : 'not-home');
   if (two !== 'ok') { console.log(JSON.stringify(out)); return; }
 
   out.phase = 'checks';
