@@ -73,7 +73,7 @@
   out.phase = 'account1';
   const one = await signUp('qa.leak1', 'Yaqeen-test-1');
   log('account1', one);
-  if (one !== 'ok') { console.log(JSON.stringify(out)); return; }
+  if (one !== 'ok') { return out; return; }
   go('budget');
   await wait(1200);
   const income = document.querySelector('input[type="number"]');
@@ -86,7 +86,7 @@
   const signedOut = await tap(/خروج|Sign out|تسجيل الخروج/);
   await wait(1500);
   log('signout', signedOut ? 'pressed' : 'no-button');
-  if (!signedOut) { console.log(JSON.stringify(out)); return; }
+  if (!signedOut) { return out; return; }
 
   // ---- account two: create it, and it must open clean ----
   out.phase = 'account2';
@@ -96,7 +96,7 @@
   // QA reproductions said it did not (the account existed, yaqeen.user.v1 was null).
   log('session_after_ack2', localStorage.getItem('yaqeen.user.v1') ? 'in' : 'null');
   log('screen_after_ack2', /الصلاة القادمة|Next prayer|ورد اليوم/.test(txt()) ? 'home' : 'not-home');
-  if (two !== 'ok') { console.log(JSON.stringify(out)); return; }
+  if (two !== 'ok') { return out; return; }
 
   out.phase = 'checks';
   log('budget2', await budgetEmpty());
@@ -109,5 +109,5 @@
     out.steps.includes('money_offenders=[]') &&
     out.steps.includes('session=in') &&
     out.steps.includes('account1_budget=set');
-  console.log(JSON.stringify(out));
+  return out;
 })();

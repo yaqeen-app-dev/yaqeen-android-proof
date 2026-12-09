@@ -10,8 +10,7 @@
     window.__yaqeenGo({ name: 'settings' });
   } catch (e) {
     out.why = 'navigation failed: ' + e;
-    console.log(JSON.stringify(out));
-    return;
+    return out;
   }
   await wait(1600);
 
@@ -19,8 +18,7 @@
   if (!reset) {
     out.why = 'no reset button on the settings screen';
     out.buttons = buttons().slice(0, 30);
-    console.log(JSON.stringify(out));
-    return;
+    return out;
   }
   reset.click();
   await wait(700);
@@ -30,16 +28,14 @@
   out.dialogText = dialog ? (dialog.innerText || '').replace(/\n+/g, ' | ') : null;
   if (!dialog) {
     out.why = 'the reset button drew no dialog in the page';
-    console.log(JSON.stringify(out));
-    return;
+    return out;
   }
 
   const cancel = [...dialog.querySelectorAll('button')].find((b) => /إلغاء|Cancel/.test(b.textContent || ''));
   out.dialogButtons = [...dialog.querySelectorAll('button')].map((b) => (b.textContent || '').trim());
   if (!cancel) {
     out.why = 'the dialog has no cancel button';
-    console.log(JSON.stringify(out));
-    return;
+    return out;
   }
   cancel.click();
   await wait(600);
@@ -50,5 +46,5 @@
   out.keys = keys;
   out.ok = out.dialogShown && /سيتم حذف إعداداتك/.test(out.dialogText || '') && out.closedAfterCancel && out.keptSettings;
   if (!out.ok) out.why = 'a condition above is false';
-  console.log(JSON.stringify(out));
+  return out;
 })();

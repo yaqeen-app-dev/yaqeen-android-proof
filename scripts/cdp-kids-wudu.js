@@ -29,5 +29,5 @@
   const finished = /تم الترتيب كامل/.test(document.body.innerText || '');
   const numbered = tiles().filter((it) => it.classList.contains('active')).length;
   const ok = seen.length === 7 && !hasOrderTile && ruleShown && pressed === 7 && numbered === 7 && finished;
-  console.log(JSON.stringify({ ok, tiles: seen.length, hasOrderTile, ruleShown, pressed, numbered, finished, seen }));
+  return { ok, tiles: seen.length, hasOrderTile, ruleShown, pressed, numbered, finished, seen };
 })();

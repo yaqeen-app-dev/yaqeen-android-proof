@@ -25,5 +25,5 @@
       flagged.push({ name, line });
     }
   }
-  console.log(JSON.stringify({ ok: flagged.length === 0, screens: seen.length, flagged: flagged.slice(0, 40) }));
+  return { ok: flagged.length === 0, screens: seen.length, flagged: flagged.slice(0, 40) };
 })();
