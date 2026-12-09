@@ -60,13 +60,29 @@ cdp_text() {
 # already onboarded looked exactly like an app that skips its own welcome screen. Uninstall, install,
 # and keep every line of output. Run 48290423121: the row failed on the home screen with no record of
 # what state the phone was in, which is the one thing that decides whose fault it is.
+# Run 48326689837: the uninstall came back DELETE_FAILED_INTERNAL_ERROR, the install over the surviving
+# app kept its data, and the pm clear that followed ran against a process that was still alive and wrote
+# its in-memory settings back over the wiped store. The row then read onboarded=true and blamed the app
+# for skipping a welcome screen it never had a chance to show. Stop the app first, and say in the
+# artifact when the removal failed instead of letting it pass silently.
+adb shell am force-stop $PKG >/dev/null 2>&1
+sleep 2
 adb uninstall $PKG > artifacts/uninstall.txt 2>&1 || true
 cat artifacts/uninstall.txt
+if grep -qi failure artifacts/uninstall.txt; then
+  adb shell am force-stop $PKG >/dev/null 2>&1
+  sleep 2
+  adb uninstall $PKG > artifacts/uninstall-retry.txt 2>&1 || true
+  cat artifacts/uninstall-retry.txt
+  echo "UNINSTALL: the app could not be removed, so the install below keeps its data; the pm clear is what makes this a fresh start" >> artifacts/uninstall.txt
+fi
 adb install "$APK" > artifacts/install.txt 2>&1 || true
 cat artifacts/install.txt
 # The phone's language is the input to the whole check, so record it before touching the app.
 { echo "persist.sys.locale=$(adb shell getprop persist.sys.locale | tr -d '\r')"; echo "ro.product.locale=$(adb shell getprop ro.product.locale | tr -d '\r')"; } > artifacts/phone-locale.txt 2>&1
 cat artifacts/phone-locale.txt
+adb shell am force-stop $PKG >/dev/null 2>&1
+sleep 1
 adb shell pm clear $PKG > artifacts/pmclear.txt 2>&1 || true
 cat artifacts/pmclear.txt
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1
@@ -81,6 +97,7 @@ flags() {
   adb forward tcp:9224 localabstract:$S >/dev/null 2>&1 || return 1
   CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9224 "(() => { const o = {}; const s = localStorage.getItem('yaqeen.settings.v1'); o.settings_onboarded = s ? JSON.parse(s).onboarded : 'no-store'; o.device_onboarded = localStorage.getItem('yaqeen.device.onboarded'); return JSON.stringify(o); })()" > artifacts/lang-flags.txt 2>&1 || true
   cat artifacts/lang-flags.txt
+  grep -q '"settings_onboarded":true' artifacts/lang-flags.txt && echo "STORE SURVIVED THE WIPE: the app reports onboarded=true before any screen was tapped, so this run cannot judge a fresh install" >> artifacts/lang-flags.txt
 }
 flags || true
 
