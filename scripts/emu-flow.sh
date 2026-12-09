@@ -350,6 +350,11 @@ PYZ
   # ---- QA pass 29: a paternal sister beside one full sister takes the sixth that completes two thirds ----
   SOCK_MI=$(sock_now); [ -n "$SOCK_MI" ] && adb forward tcp:9233 localabstract:$SOCK_MI >/dev/null 2>&1
   step mirath_paternal_sister_beside_full_sister sh -c "node scripts/cdp-eval.mjs 9233 @scripts/cdp-mirath.js > artifacts/mirath.txt 2>&1; cat artifacts/mirath.txt; grep -q '\"ok\":true' artifacts/mirath.txt"
+  # ---- QA pass 33: the wudu game is seven steps, and order-and-continuity is a rule, not a step ----
+  step kids_wudu_seven_steps eval "more_then 'ركن الصغار' && sleep 3 && has_text 'اضغط الخطوات'"
+  SOCK_W=$(sock_now); [ -n "$SOCK_W" ] && adb forward tcp:9234 localabstract:$SOCK_W >/dev/null 2>&1
+  step kids_wudu_seven_steps_proof sh -c "node scripts/cdp-eval.mjs 9234 @scripts/cdp-kids-wudu.js > artifacts/wudu.txt 2>&1; cat artifacts/wudu.txt; grep -q '\"ok\":true' artifacts/wudu.txt"
+
   # ---- rows 213, 206, 9: prayer context tags, the mutashabihat lookup, reciter licence wording ----
   step prayer_tags_screen eval "more_then 'متابعة الصلاة' && sleep 3 && has_text 'وسوم صلوات اليوم'"
   # The tag proof reads the app's own state after clicking the real buttons: a pill that looks pressed
