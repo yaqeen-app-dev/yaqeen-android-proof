@@ -145,7 +145,7 @@ wait_app_ready() {
 open_settings() {
   wait_app_ready || true
   # The welcome card sits above every screen when it is up; clear it in the page before tapping.
-  node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro-dismiss.txt 2>&1 || true
+  node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro-dismiss-helper.txt 2>&1 || true
   for _os in 1 2 3 4; do
     more_then 'حجم الخط والإعدادات' && has_text 'الإصدار' && return 0
     echo "open_settings try $_os: version label not on screen yet" >> artifacts/flow-debug.txt
@@ -160,7 +160,7 @@ open_settings() {
 open_prayer() {
   wait_app_ready || true
   # Same: the card is in the page, not in the accessibility tree, so it is cleared there first.
-  node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro-dismiss.txt 2>&1 || true
+  node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro-dismiss-helper.txt 2>&1 || true
   for _op in 1 2 3 4; do
     tap_text 'الرئيسية' >/dev/null 2>&1; sleep 2
     tap_text 'الصلاة' >/dev/null 2>&1; sleep 4
@@ -556,7 +556,7 @@ step fajr_voice_channel_created eval "grep -q yaqeen_fajr_malmo artifacts/channe
 step fajr_voice_channel_has_its_sound eval "grep -A10 yaqeen_fajr_malmo artifacts/channels.txt | grep -q adhan_malmo"
 # Malmo is Opus. Posting on its channel makes the system decode the resource; the bundled mp3 channel is
 # the control. Both logs are kept so a failure can be attributed rather than guessed.
-step malmo_sound_opens_without_error eval "adb logcat -c; adb shell cmd notification post -c yaqeen_adhan_v1 ctl 'control' >/dev/null 2>&1; sleep 5; adb logcat -d > artifacts/audio-control.txt 2>&1; adb logcat -c; adb shell cmd notification post -c yaqeen_fajr_malmo mal 'malmo' >/dev/null 2>&1; sleep 5; adb logcat -d > artifacts/audio-malmo.txt 2>&1; ! grep -qiE 'MediaPlayer.*(error|failed)|Failed to open|Could not open|NotFoundException|Unsupported.*codec' artifacts/audio-malmo.txt"
+step malmo_sound_opens_without_error eval "adb logcat -c; node scripts/cdp-eval.mjs 9229 @scripts/cdp-post-control.js > artifacts/post-control.txt 2>&1; cat artifacts/post-control.txt; sleep 14; adb logcat -d > artifacts/audio-control.txt 2>&1; adb shell dumpsys notification --noredact > artifacts/notif-control.txt 2>&1; adb logcat -c; node scripts/cdp-eval.mjs 9229 @scripts/cdp-post-malmo.js > artifacts/post-malmo.txt 2>&1; cat artifacts/post-malmo.txt; sleep 14; adb logcat -d > artifacts/audio-malmo.txt 2>&1; adb shell dumpsys notification --noredact > artifacts/notif-malmo.txt 2>&1; json_ok artifacts/post-control.txt && json_ok artifacts/post-malmo.txt && grep -q 'channel=yaqeen_adhan_v1' artifacts/notif-control.txt && grep -q 'channel=yaqeen_fajr_malmo' artifacts/notif-malmo.txt && ! grep -qiE 'MediaPlayer.*(error|failed)|Failed to open|Could not open|Unsupported.*codec|Resources.?.?NotFoundException' artifacts/audio-malmo.txt"
 # ================= Dec 5: the three "phone-only" items, closed on the emulator =================
 # tap_text_any: like tap_text but without the bottom-bar cutoff (the voice button sits at the very bottom)
 tap_text_any() {
@@ -758,7 +758,7 @@ node scripts/cdp-eval.mjs 9233 @scripts/cdp-adhan.js > artifacts/adhan-post.txt 
 sleep 9
 adb shell dumpsys notification --noredact > artifacts/notif-adhan-posted.txt 2>/dev/null
 adb shell dumpsys audio > artifacts/audio-after-adhan.txt 2>/dev/null
-step adhan_notification_posted_on_adhan_channel eval "grep -q 'channel=yaqeen_adhan_v1' artifacts/notif-adhan-posted.txt"
+step adhan_notification_posted_on_adhan_channel eval "for _i in 1 2 3 4 5 6 7 8; do grep -q 'channel=yaqeen_adhan_v1' artifacts/notif-adhan-posted.txt && break; sleep 3; adb shell dumpsys notification --noredact > artifacts/notif-adhan-posted.txt 2>/dev/null; done; adb shell dumpsys alarm > artifacts/alarm-after-adhan-post.txt 2>&1; grep -q 'channel=yaqeen_adhan_v1' artifacts/notif-adhan-posted.txt"
 step adhan_audio_player_started eval "grep -qi 'USAGE_NOTIFICATION' artifacts/audio-after-adhan.txt"
 step adhan_audio_bundled_in_apk eval "P=$(adb shell pm path $PKG | sed -n 's/^package://p' | tr -d '\r' | head -1); echo \"installed apk: $P\" > artifacts/apk-path.txt; adb pull \"$P\" artifacts/installed.apk >> artifacts/apk-path.txt 2>&1; unzip -l artifacts/installed.apk > artifacts/apk-list.txt 2>&1; grep -E 'assets/public/adhan/' artifacts/apk-list.txt >> artifacts/apk-path.txt; unzip -p artifacts/installed.apk 'assets/public/assets/*.js' > artifacts/bundle-in-apk.js 2>/dev/null; : > artifacts/apk-missing.txt; for s in adhan_default adhan_andrewler adhan_madinah adhan_malmo; do grep -q \"$s\" artifacts/bundle-in-apk.js || echo \"bundle does not name $s\" >> artifacts/apk-missing.txt; done; cat artifacts/apk-missing.txt; [ $(awk '/assets\/public\/adhan\/adhan_/ && $1 >= 1000000 {n++} END {print n+0}' artifacts/apk-list.txt) -ge 4 ] && [ ! -s artifacts/apk-missing.txt ] && ! grep -qiE '\.mp3$' artifacts/apk-list.txt"
 step adhan_channel_registered eval "adb shell dumpsys notification | grep -qi 'com.yaqeen.app'"

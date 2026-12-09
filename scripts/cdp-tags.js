@@ -4,7 +4,6 @@
   // attach a context tag, and read the app's own state to prove the tag was stored - not just that a
   // button looks pressed - plus the seven-day line that separates on time from late.
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const clickText = (t) => {
   // A label that a copy pass lengthens must not stop a click: run 48255179360 lost five channel rows
   // to an exact-text chip match after «المسجد النبوي» became «أذان من المسجد النبوي (تسجيل)». Exact
   // first, then the shortest button whose text contains the label; the route is reported.
@@ -17,6 +16,7 @@
       .sort((a, c) => (a.textContent || '').trim().length - (c.textContent || '').trim().length)[0];
     return near ? { el: near, route: 'substring' } : null;
   };
+  const clickText = (t) => {
 
     const b = [...document.querySelectorAll('button')].find((x) => (x.textContent || '').includes(t));
     if (b) { b.click(); return true; }
