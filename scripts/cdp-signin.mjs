@@ -100,8 +100,15 @@ if (clicked.value !== true) {
 
 // Run 48203796316: both API levels printed "still on the wall after 30s" at the first sign-in, then a
 // later probe in the same run showed the form closed with yaqeen.user.v1 stored - the emulator is just
-// slow to settle on a cold start. 30 s was the harness's patience, not the app's limit, so give it 90 s.
-for (let i = 0; i < 60; i++) {
+// slow to settle on a cold start. 30 s was the harness's patience, not the app's limit, so it went to 90 s.
+//
+// Run 48245804997: 90 s was still not enough on api30, and the artifact says why the app is slow here
+// rather than broken. supabase has already stored the auth token by then (authKey true, authUser
+// 758c8faa) and the form is still up, because src/screens/AuthPanel.tsx finishes the sign-in only after
+// hasRecoveryCode() and, when that says no, newRecoveryCode() - two extra round trips the UI waits on.
+// On the live build in a browser the same path closes the form in 1.5 s; on a cold 2-core emulator it
+// took longer than 90 s. The row keeps its subject (the app showing itself signed in) and gets 240 s.
+for (let i = 0; i < 160; i++) {
   await sleep(1500);
   const state = await evaluate("(() => ({ wall: !!document.querySelector('#yq-user'), text: (document.body.innerText || '').slice(0, 200) }))()");
   const v = state.value || {};
@@ -113,6 +120,6 @@ for (let i = 0; i < 60; i++) {
     process.exit(ok ? 0 : 7);
   }
 }
-console.error('still on the wall after 90s');
+console.error('still on the wall after 240s');
 ws.close();
 process.exit(6);
