@@ -154,25 +154,31 @@
     await wait(400);
     // 1.0.28 cut this button back to «حفظته» alone, with the instruction on the card.
     if (!(await tap(/^حفظته$|حفظته، ابدأ|Saved it/))) return 'no-saved-button';
-    // What proves a signed-in session is the HOME screen, not the welcome card. Main, 08:23: on 1.0.30 the
-    // row stopped at account1=no-intro because the app had already gone past the card - the app was right
-    // and the row was wrong about what comes next. If the card is up the row dismisses it; either way the
-    // row is only satisfied when the home screen is on the device, because that is what a session means.
-    for (let i = 0; i < 20 && !/الصلاة القادمة|Next prayer|ورد اليوم|ابدأ|Start/.test(txt()); i++) await wait(700);
-    const introUp = /اختر اللغة|Choose your language|حدد موقعك|Set your location|ابدأ|Start/.test(txt());
+    // What proves a signed-in session is the HOME screen, not the welcome carousel. Run 48243422828 (api30)
+    // showed why the earlier expectation was wrong: after the code is acknowledged the app puts up the
+    // welcome carousel for the new account (onboarded is seeded false per account, on purpose) and home
+    // only appears once that carousel is dismissed. The row therefore drives it - Skip or Next until home -
+    // and is satisfied only by home.
+    for (let i = 0; i < 20 && !/الصلاة القادمة|Next prayer|ورد اليوم|أهلاً بك في يقين|Welcome to Yaqeen/.test(txt()); i++) await wait(700);
     snapScreen(tag + ':after-ack');
-    log(tag + '_intro', introUp ? 'shown' : 'not-shown');
-    if (introUp) { await tap(/^ابدأ$|^Start$/); await wait(1500); }
-    for (let i = 0; i < 16 && !/الصلاة القادمة|Next prayer|ورد اليوم/.test(txt()); i++) await wait(700);
+    log(tag + '_welcome', /أهلاً بك في يقين|Welcome to Yaqeen/.test(txt()) ? 'shown' : 'not-shown');
+    for (let i = 0; i < 8; i++) {
+      if (/الصلاة القادمة|Next prayer|ورد اليوم/.test(txt())) break;
+      const moved = (await tap(/^تخطي$|^Skip$/)) || (await tap(/^التالي$|^Next$/)) || (await tap(/^ابدأ$|^Start$/));
+      if (!moved) await wait(900);
+    }
     snapScreen(tag + ':started');
     return /الصلاة القادمة|Next prayer|ورد اليوم/.test(txt()) ? 'ok' : 'no-home';
   };
 
-  const budgetEmpty = async () => {
-    if (!go('budget')) return 'no-budget-screen';
+  // An input's value never appears in innerText, so an empty-budget check that reads only the page text
+  // cannot see money sitting in the income field. This one reads the field itself as well as the expenses
+  // line, and returns both so the artifact says which half failed.
+  const budgetState = async () => {
+    if (!go('budget')) return { screen: 'no-budget-screen' };
     await wait(1500);
-    const t = txt();
-    return /لا مصاريف بعد|No expenses yet/.test(t) && /٥٬٠٠٠|5000/.test(t) === false ? 'empty' : 'has-data';
+    const inc = document.querySelector('input[type="number"]');
+    return { screen: 'ok', val: inc ? inc.value : 'no-field', emptyText: /لا مصاريف بعد|No expenses yet/.test(txt()) };
   };
 
   // ---- account one: create it, put money in the budget, sign out ----
@@ -184,11 +190,19 @@
   const one = await signUp('qa.leak1' + stamp, 'Yaqeen-test-1', 'account1');
   log('account1', one);
   if (one !== 'ok') { restore(); return out; }
+  const incomeEl = () => document.querySelector('input[type="number"]');
   go('budget');
+  await wait(1300);
+  if (incomeEl()) { setInput(incomeEl(), '5000'); await wait(700); }
+  const typedBack = incomeEl() ? incomeEl().value : 'no-field';
+  // Leave the screen and come back: the money has to be saved, not just typed, or account two's empty
+  // budget proves nothing at all.
+  go('home');
   await wait(1200);
-  const income = document.querySelector('input[type="number"]');
-  if (income) { setInput(income, '5000'); await wait(600); }
-  log('account1_budget', /٥٬٠٠٠|5000/.test(txt()) ? 'set' : 'not-set');
+  go('budget');
+  await wait(1400);
+  const afterReturn = incomeEl() ? incomeEl().value : 'no-field';
+  log('account1_budget', typedBack === '5000' && afterReturn === '5000' ? 'set' : 'not-set(' + typedBack + '/' + afterReturn + ')');
   snapScreen('account1:budget');
 
   out.phase = 'signout';
@@ -212,7 +226,10 @@
   if (two !== 'ok') { restore(); return out; }
 
   out.phase = 'checks';
-  log('budget2', await budgetEmpty());
+  const b2 = await budgetState();
+  log('budget2', b2.screen !== 'ok' ? b2.screen
+    : (b2.emptyText && (b2.val === '0' || b2.val === '' || b2.val === '0.0') ? 'empty' : 'has-data(' + b2.val + ')'));
+  log('budget2_detail', JSON.stringify(b2));
   log('money_offenders', JSON.stringify(moneyOffenders()));
   const session = localStorage.getItem('yaqeen.user.v1');
   log('session', session ? 'in' : 'null');
