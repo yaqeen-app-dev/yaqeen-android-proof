@@ -502,9 +502,14 @@ scroll_until() { # text, max swipes
   grep -q "$_su_t" artifacts/w.xml
 }
 step adhan_voice_picker_shown open_prayer
-step adhan_voice_channel_created eval "open_prayer || echo open_prayer failed > artifacts/channels-nav.txt; TAP_NO_BAR=1 tap_text 'المسجد النبوي'; sleep 9; adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_adhan_v1_madinah artifacts/channels.txt"
+# Run 48198883404: these four rows tapped the chip with tap_text, and the harness tap log recorded
+# wanted='المسجد النبوي' hit=None - uiautomator never sees the chip text, so no voice was chosen and no
+# channel was asked for. The chip is a real button in the page, so the click now goes through the
+# WebView, and the row also fails if that click did not report ok.
+SOCK_V=$(sock_now); [ -n "$SOCK_V" ] && adb forward tcp:9229 localabstract:$SOCK_V >/dev/null 2>&1
+step adhan_voice_channel_created eval "open_prayer || echo open_prayer failed > artifacts/channels-nav.txt; node scripts/cdp-eval.mjs 9229 @scripts/cdp-pick-voice.js > artifacts/voice-pick.txt 2>&1; cat artifacts/voice-pick.txt; sleep 5; adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_adhan_v1_madinah artifacts/channels.txt && grep -q '\"ok\":true' artifacts/voice-pick.txt"
 step adhan_voice_channel_has_its_sound eval "grep -A10 yaqeen_adhan_v1_madinah artifacts/channels.txt | grep -q adhan_madinah"
-step fajr_voice_channel_created eval "open_prayer || echo open_prayer failed > artifacts/channels-nav.txt; TAP_NO_BAR=1 tap_text 'مسجد مالمو'; sleep 9; adb shell dumpsys notification --noredact > artifacts/channels.txt 2>&1; grep -q yaqeen_fajr_malmo artifacts/channels.txt"
+step fajr_voice_channel_created eval "grep -q yaqeen_fajr_malmo artifacts/channels.txt && grep -q '\"ok\":true' artifacts/voice-pick.txt"
 step fajr_voice_channel_has_its_sound eval "grep -A10 yaqeen_fajr_malmo artifacts/channels.txt | grep -q adhan_malmo"
 # Malmo is Opus. Posting on its channel makes the system decode the resource; the bundled mp3 channel is
 # the control. Both logs are kept so a failure can be attributed rather than guessed.

@@ -67,4 +67,12 @@ if (m.result?.exceptionDetails) {
   console.error('EXCEPTION:', m.result.exceptionDetails.exception?.description || m.result.exceptionDetails.text);
   process.exit(3);
 }
-console.log(JSON.stringify(m.result?.result?.value ?? null));
+const value = m.result?.result?.value;
+// A row whose artifact can be the word null is a row that cannot fail: the harness prints what the
+// expression resolves to, so a script that forgot to return (run 48195741539) wrote "null" into its
+// artifact and four rows measured nothing. An empty or unresolved result now fails the run.
+if (value === null || value === undefined) {
+  console.error('the expression resolved to ' + String(value) + ' - nothing was measured');
+  process.exit(5);
+}
+console.log(JSON.stringify(value));
