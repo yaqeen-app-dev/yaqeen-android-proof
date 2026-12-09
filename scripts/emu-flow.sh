@@ -304,10 +304,25 @@ step account_shows_its_short_code sh -c "sleep 8; node scripts/cdp-eval.mjs 9223
 # QA pass 21: the multi-ayah adhkar card on the phone, read the way the web check reads it. The number
 # on each line has to name the ayah that line quotes, in order, and never sit on a basmala line.
 step adhkar_multi_ayah_marks_in_order sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-adhkar.js > artifacts/adhkar-order.txt 2>&1; head -c 900 artifacts/adhkar-order.txt; json_ok artifacts/adhkar-order.txt"
-# QA pass 22: the tasbih goal. It used to be the screen's own state, so the count survived a reload and
-# the goal did not. Set it to 99, reload, and the screen has to come back counting to 99 with that pill
-# marked. The read half puts the goal back to 33 so the rest of the tour is unaffected.
-step tasbih_goal_survives_a_reload sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-tasbih-write.js > artifacts/tasbih-write.txt 2>&1; sleep 12; for _t in 1 2 3; do node scripts/cdp-eval.mjs 9223 @scripts/cdp-tasbih-read.js > artifacts/tasbih-read.txt 2>&1; json_ok artifacts/tasbih-read.txt && break; sleep 5; done; head -c 900 artifacts/tasbih-read.txt; json_ok artifacts/tasbih-read.txt"
+# QA pass 24: a settings choice made in the seconds before a reload was silently reverted. The push
+# waits four seconds, and the pull on the next load then let the server's older copy win for every plain
+# scalar - the tasbih goal, the adhan voice, the digit system, the method, the theme. 1.0.35 keeps any key
+# whose local value no longer matches the snapshot this device last pulled. Four rows, main's three
+# cases, read from the stored settings key and from the account's own row: in 48267883312 the screen
+# showed the new goal while the stored value was already gone.
+SOCK_SET=$(sock_now); [ -n "$SOCK_SET" ] && adb forward tcp:9241 localabstract:$SOCK_SET >/dev/null 2>&1
+# case 1: a change made inside the push window survives the reload that follows it
+step tasbih_goal_survives_a_reload sh -c "node scripts/sync-server.mjs set tasbihTarget 33 > artifacts/srv-seed-target.txt 2>&1; node scripts/sync-server.mjs set tasbih 0 > artifacts/srv-seed-tasbih.txt 2>&1; cat artifacts/srv-seed-target.txt artifacts/srv-seed-tasbih.txt; node scripts/cdp-eval.mjs 9241 @scripts/cdp-settings-reload.js >/dev/null 2>&1; sleep 10; node scripts/cdp-eval.mjs 9241 @scripts/cdp-settings-dump.js > artifacts/settings-before.txt 2>&1; cat artifacts/settings-before.txt; node scripts/cdp-eval.mjs 9241 @scripts/cdp-settings-set99.js > artifacts/settings-set.txt 2>&1; cat artifacts/settings-set.txt; node scripts/cdp-eval.mjs 9241 @scripts/cdp-settings-reload.js >/dev/null 2>&1; sleep 10; node scripts/cdp-eval.mjs 9241 @scripts/cdp-settings-dump.js > artifacts/settings-after.txt 2>&1; cat artifacts/settings-after.txt; json_ok artifacts/srv-seed-target.txt && json_ok artifacts/srv-seed-tasbih.txt && json_ok artifacts/settings-before.txt && grep -q '\"tasbihTarget\":33' artifacts/settings-before.txt && json_ok artifacts/settings-set.txt && json_ok artifacts/settings-after.txt && grep -q '\"tasbihTarget\":99' artifacts/settings-after.txt"
+# case 1, second half: the value the merge kept still reaches the account, so the fix cannot turn a
+# reverted setting into a setting that never syncs
+step settings_kept_value_reaches_the_account sh -c "sleep 6; node scripts/sync-server.mjs get tasbihTarget > artifacts/srv-after.txt 2>&1; cat artifacts/srv-after.txt; json_ok artifacts/srv-after.txt && grep -q '\"value\":99' artifacts/srv-after.txt"
+# case 2: a scalar this device has not touched still takes the server's newer value
+step settings_server_change_still_arrives sh -c "node scripts/sync-server.mjs set tasbih 7 > artifacts/srv-tasbih.txt 2>&1; cat artifacts/srv-tasbih.txt; node scripts/cdp-eval.mjs 9241 @scripts/cdp-settings-reload.js >/dev/null 2>&1; sleep 10; node scripts/cdp-eval.mjs 9241 @scripts/cdp-settings-dump.js > artifacts/settings-server.txt 2>&1; cat artifacts/settings-server.txt; json_ok artifacts/srv-tasbih.txt && json_ok artifacts/settings-server.txt && grep -q '\"tasbih\":7' artifacts/settings-server.txt"
+# case 3: this device changes one scalar, the account changes a different one, both survive
+step settings_conflict_keeps_both sh -c "node scripts/sync-server.mjs set tasbihTarget 33 > artifacts/srv-conflict.txt 2>&1; node scripts/sync-server.mjs set tasbih 0 >> artifacts/srv-conflict.txt 2>&1; cat artifacts/srv-conflict.txt; node scripts/cdp-eval.mjs 9241 @scripts/cdp-settings-reload.js >/dev/null 2>&1; sleep 10; node scripts/cdp-eval.mjs 9241 @scripts/cdp-settings-dump.js > artifacts/settings-c0.txt 2>&1; cat artifacts/settings-c0.txt; node scripts/cdp-eval.mjs 9241 @scripts/cdp-settings-set99.js > artifacts/settings-c1.txt 2>&1; cat artifacts/settings-c1.txt; node scripts/sync-server.mjs set tasbih 11 > artifacts/srv-conflict2.txt 2>&1; cat artifacts/srv-conflict2.txt; node scripts/cdp-eval.mjs 9241 @scripts/cdp-settings-reload.js >/dev/null 2>&1; sleep 10; node scripts/cdp-eval.mjs 9241 @scripts/cdp-settings-dump.js > artifacts/settings-c2.txt 2>&1; cat artifacts/settings-c2.txt; json_ok artifacts/srv-conflict2.txt && json_ok artifacts/settings-c1.txt && json_ok artifacts/settings-c2.txt && grep -q '\"tasbihTarget\":99' artifacts/settings-c2.txt && grep -q '\"tasbih\":11' artifacts/settings-c2.txt"
+# back to the defaults the rest of the tour expects, on both sides
+node scripts/sync-server.mjs set tasbihTarget 33 >/dev/null 2>&1; node scripts/sync-server.mjs set tasbih 0 >/dev/null 2>&1
+node scripts/cdp-eval.mjs 9241 @scripts/cdp-settings-reset.js > artifacts/settings-reset.txt 2>&1 || true
 
 # ---- hardware Back (delivery list, 7:41): deep screen must stay in the app, home must
 # ---- hint once, and a second press inside the hint window must leave. All three are
@@ -437,8 +452,12 @@ step reader_plays_four_reciters sh -c "node scripts/cdp-eval.mjs 9226 @scripts/c
     adb shell input keyevent KEYCODE_BACK; sleep 3
     step back_on_home_keeps_app eval "adb shell pidof $PKG | grep -q ."
     adb shell input keyevent KEYCODE_BACK; sleep 3
+    adb logcat -c
     adb shell input keyevent KEYCODE_BACK; sleep 3
-    step back_twice_may_exit_cleanly eval "true"
+    # This row used to be `eval "true"`: it could not fail, so it measured nothing. Leaving the app is
+    # allowed; crashing on the way out is not. The log is cleared before the second press so only what
+    # that press caused is read.
+    step back_twice_may_exit_cleanly eval "! adb logcat -d | grep -A4 'FATAL EXCEPTION' | grep -q 'Process: $PKG' && ! adb logcat -d | grep -qE 'Fatal signal .*$PKG'"
     adb exec-out screencap -p > artifacts/quick-final.png
     echo "EMU_QUICK=1: stopping after the main screens" >> artifacts/flow-debug.txt
     cat "$OUT"; ! grep -q FAIL "$OUT"; exit $?
