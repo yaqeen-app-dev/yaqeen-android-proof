@@ -34,6 +34,16 @@
   const signUp = async (user, pw) => {
     if (!go('account')) return 'no-account-screen';
     await wait(1200);
+    // Run 48216015314: this row returned account1=no-signup-button on a device the harness had already
+    // signed in. The account screen shows the signed-in profile, and AuthPanel only offers «حساب جديد»
+    // while signed out. The row owns its starting state: if that button is missing, sign out and retry.
+    if (!byText(/حساب جديد|Create account/)) {
+      if (await tap(/خروج|Sign out|تسجيل الخروج/)) {
+        await wait(1800);
+        if (!go('account')) return 'no-account-screen';
+        await wait(1200);
+      }
+    }
     if (!(await tap(/حساب جديد|Create account/))) return 'no-signup-button';
     await wait(600);
     fill('yq-first', 'ولد');
