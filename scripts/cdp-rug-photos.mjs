@@ -119,6 +119,26 @@ const alarmState = `(async () => {
 const install = await evaluate(INSTALL);
 if (!install || install.ok !== true) done({ ok: false, stage: 'install', install });
 
+// Run 48290423121: the capture read a 2x2 frame with a track already "ended" - the emulator's own
+// emulated camera, not the canvas above. The override only reaches pages that ask for a stream AFTER it
+// is installed, and on the rug screen the camera is already open, so nothing ever asked. Attach the
+// canvas stream to the live video element instead and wait for real frames; the artifact says which
+// frame size it got either way.
+const attachCam = async () => {
+  const r = await evaluate(`(async () => {
+    const v = document.querySelector('video');
+    if (!v) return { ok: false, why: 'no video element on the screen' };
+    if (v.srcObject !== window.__rugCam) v.srcObject = window.__rugCam;
+    try { await v.play(); } catch (e) {}
+    for (let i = 0; i < 60; i++) {
+      if (v.videoWidth >= 16 && v.readyState >= 2) return { ok: true, w: v.videoWidth, h: v.videoHeight };
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    return { ok: false, why: 'no frames from the canvas', w: v.videoWidth, h: v.videoHeight, rs: v.readyState };
+  })()`);
+  return r;
+};
+
 const setPattern = async (p) => {
   const r = await evaluate(`(() => { window.__rugPattern = '${p}'; return window.__rugPattern; })()`);
   await sleep(700); // let a frame of the new picture reach the stream
@@ -170,6 +190,7 @@ const capture = async () => {
 
 if (mode === 'record') {
   await setPattern('A');
+  const attached = await attachCam();
   const cam = await openCam();
   const one = await capture();
   const two = await capture();
@@ -182,11 +203,12 @@ if (mode === 'record') {
   }
   const ok =
     !!(refs && refs.refs && /^[01]{64}$/.test(refs.refs.wudu || '') && /^[01]{64}$/.test(refs.refs.prayer || ''));
-  done({ ok, mode, cam, one, two, enabled: !!(refs && refs.enabled), screen: screen.text });
+  done({ ok, mode, attached, cam, one, two, enabled: !!(refs && refs.enabled), screen: screen.text });
 }
 
 if (mode === 'wrong') {
   await setPattern('B');
+  const attached = await attachCam();
   const cam = await openCam();
   const messages = [];
   for (let i = 0; i < 3; i++) {
@@ -199,7 +221,7 @@ if (mode === 'wrong') {
   }
   const st = await evaluate(alarmState);
   const ok = messages.every((m) => m.saysNotTheSame && m.stillRinging) && st && st.ringing === true;
-  done({ ok, mode, cam, messages, state: st });
+  done({ ok, mode, attached, cam, messages, state: st });
 }
 
 // A ring that starts with no references has nothing to compare, so the screen asks for the two photos
@@ -207,6 +229,7 @@ if (mode === 'wrong') {
 // person just photographed both places.
 if (mode === 'fresh') {
   await setPattern('A');
+  const attached = await attachCam();
   const before = await evaluate(alarmState);
   const cam = await openCam();
   const one = await capture();
@@ -218,6 +241,7 @@ if (mode === 'fresh') {
   done({
     ok,
     mode,
+    attached,
     before,
     cam,
     one,
@@ -230,6 +254,7 @@ if (mode === 'fresh') {
 
 if (mode === 'match') {
   await setPattern('A');
+  const attached = await attachCam();
   const cam = await openCam();
   const one = await capture();
   const screen1 = await evaluate(readScreen);
@@ -240,6 +265,7 @@ if (mode === 'match') {
   done({
     ok,
     mode,
+    attached,
     cam,
     one,
     two,

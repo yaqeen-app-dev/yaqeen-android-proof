@@ -1,0 +1,85 @@
+#!/bin/sh
+# Cold start and warm start, in milliseconds, measured on the device rather than guessed.
+#
+# What "usable" means here: the home screen has painted AND the first thing a person can tap is in the
+# DOM. A launch that shows a blank WebView for two seconds and then the home screen is not a usable
+# launch, so the clock stops at the first tappable element, not at the activity.
+#
+# Three numbers, all of them recorded whether the row passes or fails:
+#   cold   force-stopped app, launched from nothing, to first tappable home element
+#   warm   app in memory (home pressed), launched again, to the same element
+#   am     the system's own TotalTime for the cold launch, as a second opinion
+#
+# The thresholds are generous on purpose: this runs on a CI emulator with a software renderer, so the
+# number is for comparing build to build, not for a phone. A row that fails here means the app got
+# slower in a way worth knowing about, not that it is over some budget a person would feel.
+set -u
+adb_bin=$(command -v adb)
+adb() { timeout 60 "$adb_bin" "$@"; }
+PKG=com.yaqeen.app
+COLD_MAX=${COLD_MAX:-12000}
+WARM_MAX=${WARM_MAX:-6000}
+
+sock() {
+  P=$(adb shell pidof $PKG 2>/dev/null | tr -d '\r')
+  [ -z "$P" ] && return 1
+  adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r'
+}
+
+# Wait until the home screen has painted and something is tappable, then print the elapsed ms.
+wait_usable() { # start_ms port
+  _t0=$1
+  _port=$2
+  for _i in $(seq 1 120); do
+    _r=$(node scripts/cdp-eval.mjs "$_port" "(() => {
+      const t = document.body.innerText || '';
+      const home = /الصلاة القادمة|Next prayer/.test(t);
+      const tap = [...document.querySelectorAll('button, [role=button], a')].some((e) => {
+        const r = e.getBoundingClientRect();
+        return r.width > 24 && r.height > 24 && r.top >= 0;
+      });
+      return { ok: home && tap, home, tap };
+    })()" 2>/dev/null | tail -1)
+    case "$_r" in
+      *'"ok":true'*)
+        _now=$(date +%s%3N)
+        echo $((_now - _t0))
+        return 0
+        ;;
+    esac
+    sleep 0.25
+  done
+  echo -1
+  return 1
+}
+
+# ---- cold ----
+adb shell am force-stop $PKG >/dev/null 2>&1
+sleep 3
+T0=$(date +%s%3N)
+AM=$(adb shell am start -W -n $PKG/.MainActivity 2>&1 | tr -d '\r')
+TOTAL=$(printf '%s' "$AM" | sed -n 's/^TotalTime: *\([0-9]*\).*/\1/p' | head -1)
+S=$(sock) || S=""
+if [ -z "$S" ]; then echo "cold: no devtools socket after launch"; exit 1; fi
+adb forward tcp:9250 localabstract:$S >/dev/null 2>&1
+COLD=$(wait_usable "$T0" 9250) || COLD=-1
+printf '%s\n' "$AM" > artifacts/cold-start-am.txt
+
+# ---- warm: home button, then launch again from memory ----
+adb shell input keyevent KEYCODE_HOME >/dev/null 2>&1
+sleep 2
+T1=$(date +%s%3N)
+adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1
+S=$(sock) || S=""
+if [ -n "$S" ]; then
+  adb forward tcp:9251 localabstract:$S >/dev/null 2>&1
+  WARM=$(wait_usable "$T1" 9251) || WARM=-1
+else
+  WARM=-1
+fi
+
+printf '{"ok":%s,"cold_ms":%s,"warm_ms":%s,"am_total_ms":%s,"cold_max":%s,"warm_max":%s}\n' \
+  "$( [ "$COLD" -gt 0 ] && [ "$COLD" -le "$COLD_MAX" ] && [ "$WARM" -gt 0 ] && [ "$WARM" -le "$WARM_MAX" ] && echo true || echo false )" \
+  "${COLD:--1}" "${WARM:--1}" "${TOTAL:-null}" "$COLD_MAX" "$WARM_MAX" > artifacts/cold-start.txt
+cat artifacts/cold-start.txt
+node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync("artifacts/cold-start.txt","utf8"));process.exit(j&&j.ok===true?0:1)}catch(e){process.exit(1)}'

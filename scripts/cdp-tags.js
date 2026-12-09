@@ -42,9 +42,13 @@
   const todayTags = (st.prayerTags || {})[key] || {};
   const tagCount = Object.values(todayTags).reduce((n, l) => n + (Array.isArray(l) ? l.length : 0), 0);
   const el = document.querySelector('[data-check="week-ontime-late"]');
-  // The two numbers on that line are Arabic-Indic on the Arabic screen, which is the app's own rule: a
-  // number a person reads takes the script of the sentence around it. /\d/ is ASCII-only, so this row
-  // reported "the seven-day line is missing" on a screen that was showing «١ / ٠». Run 48290423121.
-  const weekLine = !!el && /[0-9\u0660-\u0669]+\s*[/\u2044]\s*[0-9\u0660-\u0669]+/.test(el.textContent || '');
-  return { ok: onScreen && weekLine && tagCount >= 1, onScreen, weekLine, tagCount, logged: ((st.prayerLog || {})[key] || []).length, tags: todayTags };
+  // Read the value span, not the whole row. Run 48290423121 reported weekLine:false on a screen that was
+  // showing «آخر ٧ أيام: في وقتها / متأخرة  ١ / ٠»: the pattern ran over the row's own label, whose «٧» is
+  // Arabic-Indic, so it never needed the two numbers and never found them either. The digits are
+  // Arabic-Indic because this is the Arabic screen (the app's digit rule), so the pattern asks for those.
+  const valEl = el ? el.querySelector('.val') : null;
+  const valText = valEl ? (valEl.textContent || '').trim() : '';
+  const nums = valText.match(/[\u0660-\u0669]+/g) || [];
+  const weekLine = !!el && nums.length >= 2 && valText.includes('/');
+  return { ok: onScreen && weekLine && tagCount >= 1, onScreen, weekLine, weekText: valText, tagCount, logged: ((st.prayerLog || {})[key] || []).length, tags: todayTags };
 })()

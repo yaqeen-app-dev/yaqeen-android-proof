@@ -88,12 +88,28 @@ wait_for_paint() { # up to ~48s for any text on the screen
   done
   return 1
 }
+# FAST=1 runs a short list and skips the rest. This exists because a full flow is 40-70 minutes and a
+# mistake in the basics should cost ten, not seventy: run it before every full run, and treat the full
+# run as the only verdict. The list is deliberately the rows that answer "did I break the app", not the
+# rows that take longest to prove.
+fast_row() {
+  case "$1" in
+    app_text_visible|app_alive|no_js_errors|app_opens_in_the_phones_language|intro_dismissed) return 0 ;;
+    sign_in|json_ok_resolves_in_a_child_shell|signed_in_home_visible) return 0 ;;
+    session_before_the_language_step|account_shows_its_short_code|adhkar_multi_ayah_marks_in_order) return 0 ;;
+    prayer_tag_stored|prayer_month_card_agrees_with_the_calendar|settings_shows_app_version) return 0 ;;
+    cold_start|sweep_views_use_one_digit_system|tasbih_goal_survives_a_reload) return 0 ;;
+    settings_kept_value_reaches_the_account) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 step() { # name, command...
   # The name lives in a variable that nothing else may touch. dash has no local scope: a helper that
   # reuses the same name silently rewrites the step's name, and the run then reports "PASS 373" instead
   # of "PASS reminder_duha_witr_night" (run 47990007978). A check whose name is a number is a check the
   # ledger cannot cite, so this name is private by convention: only this function uses _step_name.
   _step_name=$1; shift
+  if [ "${FAST:-0}" = 1 ] && ! fast_row "$_step_name"; then return 0; fi
   if "$@"; then echo "PASS $_step_name" >> "$OUT"; else
     echo "FAIL $_step_name" >> "$OUT"
     # Leave the reason in the artifact: whatever text was on screen when it failed.
@@ -876,6 +892,9 @@ step rug_alarm_both_photos_stop_it eval "rug_forward || true; node scripts/cdp-r
 # reloaded so the app reads the store it actually has.
 step rug_alarm_rings_with_no_references_and_stops_it eval "rug_forward || true; node scripts/cdp-eval.mjs 9240 \"(() => { try { localStorage.removeItem('yaqeen.rugAlarm.v1'); } catch (e) {} setTimeout(() => location.reload(), 120); return { ok: true, refs: null }; })()\" > artifacts/rug-clear.txt 2>&1; cat artifacts/rug-clear.txt; sleep 8; adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false > artifacts/rug-empty-ring.txt 2>&1; sleep 12; node scripts/cdp-rug-photos.mjs 9240 fresh > artifacts/rug-fresh.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-fresh.txt; cat artifacts/rug-fresh.txt; json_ok artifacts/rug-clear.txt && json_ok artifacts/rug-fresh.txt"
 step rug_alarm_over_the_lock_screen eval "adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell input keyevent KEYCODE_SLEEP; sleep 4; adb shell dumpsys window > artifacts/rug-lock-before.txt 2>&1; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false >/dev/null 2>&1; sleep 12; adb shell dumpsys window > artifacts/rug-lock-window.txt 2>&1; adb exec-out screencap -p > artifacts/rug-lock.png; adb shell dumpsys activity services $PKG > artifacts/rug-lock-svc.txt 2>&1; adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1; adb shell wm dismiss-keyguard >/dev/null 2>&1; adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; grep -qE 'mCurrentFocus=.*com.yaqeen.app' artifacts/rug-lock-window.txt && grep -q AlarmService artifacts/rug-lock-svc.txt"
+
+# ---- how long the app takes to be usable, which is the one performance number the report could not give ----
+step cold_start sh scripts/cold-start.sh
 
 # ---- the version the user sees: it must be the version the package was built with ----
 # One number from one place (package.json). set-version.mjs writes gradle from it; this proves the
