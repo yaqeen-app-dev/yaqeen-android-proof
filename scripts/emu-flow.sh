@@ -359,6 +359,10 @@ PYZ
   SOCK_D=$(sock_now); [ -n "$SOCK_D" ] && adb forward tcp:9235 localabstract:$SOCK_D >/dev/null 2>&1
   step arabic_digits_on_main_screens sh -c "node scripts/cdp-eval.mjs 9235 @scripts/cdp-digit-sweep.js > artifacts/digits.txt 2>&1; cat artifacts/digits.txt; grep -q '\"ok\":true' artifacts/digits.txt"
 
+  # ---- QA pass 31/36: a second account on the same install opens clean and gets the intro ----
+  SOCK_S=$(sock_now); [ -n "$SOCK_S" ] && adb forward tcp:9236 localabstract:$SOCK_S >/dev/null 2>&1
+  step second_account_opens_clean sh -c "node scripts/cdp-eval.mjs 9236 @scripts/cdp-second-account.js > artifacts/secondaccount.txt 2>&1; cat artifacts/secondaccount.txt; grep -q '\"ok\":true' artifacts/secondaccount.txt"
+
   # ---- rows 213, 206, 9: prayer context tags, the mutashabihat lookup, reciter licence wording ----
   step prayer_tags_screen eval "more_then 'متابعة الصلاة' && sleep 3 && has_text 'وسوم صلوات اليوم'"
   # The tag proof reads the app's own state after clicking the real buttons: a pill that looks pressed
