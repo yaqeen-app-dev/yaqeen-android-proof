@@ -40,6 +40,9 @@
     setter.call(el, v);
     el.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  // A field shows the script of the screen, so its value may read ٥٠٠٠ where the row typed 5000. Compare
+  // what the number is, not how it is drawn.
+  const latinDigits = (v) => String(v == null ? '' : v).replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/\u066B/g, '.');
   const fill = (id, v) => { const el = document.getElementById(id); if (!el) return false; setInput(el, v); return true; };
   const tap = async (re, sel) => { const el = byText(re, sel); if (!el) return false; el.click(); await wait(900); return true; };
   // The whole evidence: what the page says, what can be pressed, what can be typed into.
@@ -174,10 +177,14 @@
   // An input's value never appears in innerText, so an empty-budget check that reads only the page text
   // cannot see money sitting in the income field. This one reads the field itself as well as the expenses
   // line, and returns both so the artifact says which half failed.
+  // The budget income field is a NumberField since 1.0.44: a text field that shows the screen's script.
+  // Selecting it by input[type=number] found nothing and reported the budget as "no-field" (run
+  // 48337842161), which reads like an app fault. Its label is what identifies it in both languages.
+  const incomeEl = () => [...document.querySelectorAll('input')].find((i) => ['الدخل الشهري', 'Monthly income'].includes(i.getAttribute('aria-label') || ''));
   const budgetState = async () => {
     if (!go('budget')) return { screen: 'no-budget-screen' };
     await wait(1500);
-    const inc = document.querySelector('input[type="number"]');
+    const inc = incomeEl();
     return { screen: 'ok', val: inc ? inc.value : 'no-field', emptyText: /لا مصاريف بعد|No expenses yet/.test(txt()) };
   };
 
@@ -190,7 +197,6 @@
   const one = await signUp('qa.leak1' + stamp, 'Yaqeen-test-1', 'account1');
   log('account1', one);
   if (one !== 'ok') { restore(); return out; }
-  const incomeEl = () => document.querySelector('input[type="number"]');
   go('budget');
   await wait(1300);
   if (incomeEl()) { setInput(incomeEl(), '5000'); await wait(700); }
@@ -202,7 +208,7 @@
   go('budget');
   await wait(1400);
   const afterReturn = incomeEl() ? incomeEl().value : 'no-field';
-  log('account1_budget', typedBack === '5000' && afterReturn === '5000' ? 'set' : 'not-set(' + typedBack + '/' + afterReturn + ')');
+  log('account1_budget', latinDigits(typedBack) === '5000' && latinDigits(afterReturn) === '5000' ? 'set' : 'not-set(' + typedBack + '/' + afterReturn + ')');
   snapScreen('account1:budget');
 
   out.phase = 'signout';

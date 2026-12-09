@@ -101,6 +101,27 @@ flags() {
 }
 flags || true
 
+# pm clear can report Success and the WebView store still come back. Run 48337829122: the uninstall failed
+# twice, the install over the surviving app kept its data, and the flags read onboarded=true before any
+# screen was tapped, so the row below judged the language of a phone it had not reset. A row named "fresh
+# install" cannot own its starting state that way. When the store survives, empty it through the app
+# itself and record that this is what the fresh start rests on.
+if grep -q 'STORE SURVIVED THE WIPE' artifacts/lang-flags.txt 2>/dev/null; then
+  P=$(adb shell pidof $PKG | tr -d '\r')
+  S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
+  if [ -n "$S" ]; then
+    adb forward tcp:9224 localabstract:$S >/dev/null 2>&1 || true
+    CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9224 "(() => { localStorage.clear(); sessionStorage.clear(); location.reload(); return 'cleared'; })()" > artifacts/lang-wipe.txt 2>&1 || true
+    cat artifacts/lang-wipe.txt
+    sleep 12
+    flags > artifacts/lang-flags-after.txt 2>&1 || true
+    cat artifacts/lang-flags-after.txt
+  else
+    echo "WIPE: the store survived and there was no debug socket to empty it through" > artifacts/lang-wipe.txt
+    cat artifacts/lang-wipe.txt
+  fi
+fi
+
 # A fresh install paints several seconds after the process starts, and the emulator sometimes throws a
 # "Pixel Launcher isn't responding" dialog over it while it settles. Run 48076254190 judged a single
 # dump taken in that window: it reported the English check failed while the WebView text captured by the
