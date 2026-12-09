@@ -2,7 +2,7 @@ row,arabic_title,counts_toward,status,delivering_screen,check,note
 1,تلوين أحكام التجويد ومعاني الكلمات,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:tajweed,sweep_rows_show_their_own_text (run 47801160261),phrase: أحكام التجويد
 2,اختبر تلاوتك (تسميع بالتعرف على الصوت),his list,PROVEN ON ANDROID - MIC PATH ONLY,,speech_recogniser_listening,"run 47788420111 on 1.0.5; the session opens, transcription itself needs a real phone"
 3,مكتبة الحديث,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:hadith,sweep_rows_show_their_own_text (run 47801160261),phrase: مكتبة الحديث
-4,حاسبة الزكاة والمواريث,his list,PROVEN ON ANDROID,,see ledger evidence,
+4,حاسبة الزكاة والمواريث,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,,sweep_rows_show_their_own_text (run 48336559966),"phrase: حاسبة الزكاة (view zakat); حاسبة الزكاة; the same row covers mirath, whose view checks «حاسبة المواريث»"
 5,دليل الحج والعمرة خطوة بخطوة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:learning,sweep_rows_show_their_own_text (run 47801160261),phrase: دليل الحج والعمرة خطوة بخطوة
 6,أسماء الله الحسنى وسير الصحابة,his list,PROVEN ON ANDROID,namesquiz,sweep_rows_show_their_own_text,
 7,دورات مبسطة في العقيدة والفقه والسيرة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:learning,sweep_rows_show_their_own_text (run 47801160261),phrase: مستويات قصيرة متدرجة
@@ -92,7 +92,7 @@ row,arabic_title,counts_toward,status,delivering_screen,check,note
 91,آداب المسجد وأحكام الجمعة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,content:masjid,sweep_rows_show_their_own_text (run 47801160261),phrase: آداب المسجد
 92,قفل التطبيق برقم سري,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:settings,sweep_rows_show_their_own_text (run 47801160261),phrase: قفل التطبيق
 93,نسخ احتياطي وتصدير,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:settings,sweep_rows_show_their_own_text (run 47827290969),phrase: نسخة احتياطية
-94,مزامنة بين الأجهزة,his list,PROVEN ON ANDROID,,see ledger evidence,
+94,مزامنة بين الأجهزة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,,sweep_rows_show_their_own_text (run 48336559966),phrase: الحساب والمزامنة (view account)
 95,قصص نوم للصغار من السيرة,his list,PROVEN ON ANDROID,kids-stories,sweep_rows_show_their_own_text,
 96,تذكير الوالدين بتعليم الصلاة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:reminders,sweep_rows_show_their_own_text (run 47816248599),phrase: تعليم الصلاة للأولاد
 97,ثيم أسود موفّر للبطارية وثيم فاتح,his list,PROVEN ON ANDROID,settings,sweep_rows_show_their_own_text,
@@ -167,7 +167,7 @@ row,arabic_title,counts_toward,status,delivering_screen,check,note
 166,معجم العقيدة والفقه المبسط,his list,HOLE,,,original feature not built; closed by approved replacement «مدة القراءة»
 167,تقويم الأيام الفاضلة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:occasions,sweep_rows_show_their_own_text (run 47801160261),phrase: الأيام الفاضلة
 168,دليل الأسرة المسلمة,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:familyguide,sweep_rows_show_their_own_text (run 47801160261),phrase: دليل الأسرة المسلمة
-169,أخلاق الجيرة والعمل,his list,PROVEN ON ANDROID,,see ledger evidence,
+169,أخلاق الجيرة والعمل,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,,sweep_rows_show_their_own_text (run 48336559966),phrase: أخلاق الجيرة والعم (view ethics)
 170,الدعوة باللين,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
 171,أوقات العالم,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,,sweep_rows_show_their_own_text (run 48336559966),phrase: مواقيت العالم أرشي (view worldkhatma)
 172,تقويم المناسبات الإسلامية,his list,PROVEN ON ANDROID,occasions,sweep_rows_show_their_own_text,
@@ -224,7 +224,7 @@ row,arabic_title,counts_toward,status,delivering_screen,check,note
 223,زيارة المريض والمُصاب,his list,PROVEN ON ANDROID,guides,sweep_rows_show_their_own_text,
 224,بطاقات الوضوء والصلاة للأطفال,his list,PROVEN ON ANDROID,kidscards,sweep_rows_show_their_own_text,
 225,خطوات الصلاة بالصوت لكبار السن,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:voicesteps,sweep_rows_show_their_own_text (run 47801160261),phrase: خطوات الصلاة بالصوت
-226,مركز المساعدة دون إنترنت,his list,PROVEN ON ANDROID,,see ledger evidence,
+226,مركز المساعدة دون إنترنت,his list,PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,,sweep_rows_show_their_own_text (run 48336559966),phrase: مركز المساعدة ابحث (view helpcentre)
 227,مواضع سجود التلاوة,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:sajdah,sweep_rows_show_their_own_text (run 47801160261),phrase: مواضع سجود التلاوة
 228,فهرس المصحف: الأجزاء والمنازل السبعة,approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:quranindex,sweep_rows_show_their_own_text (run 47801160261),phrase: فهرس المصحف
 229,السور بترتيب النزول (مكية ومدنية),approved replacement (separate),PROVEN ON ANDROID - SCREEN RENDERS ITS OWN CONTENT,view:quranindex,sweep_rows_show_their_own_text (run 47801160261),phrase: السور بترتيب النزول
