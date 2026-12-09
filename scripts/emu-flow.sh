@@ -347,6 +347,9 @@ PYZ
   # ---- QA pass 27: the nisab follows the asset, so a silver-only holding is not measured against gold ----
   SOCK_Z=$(sock_now); [ -n "$SOCK_Z" ] && adb forward tcp:9231 localabstract:$SOCK_Z >/dev/null 2>&1
   step zakat_silver_uses_the_silver_nisab sh -c "node scripts/cdp-eval.mjs 9231 @scripts/cdp-zakat.js > artifacts/zakat.txt 2>&1; cat artifacts/zakat.txt; grep -q '\"ok\":true' artifacts/zakat.txt"
+  # ---- QA pass 29: a paternal sister beside one full sister takes the sixth that completes two thirds ----
+  SOCK_MI=$(sock_now); [ -n "$SOCK_MI" ] && adb forward tcp:9233 localabstract:$SOCK_MI >/dev/null 2>&1
+  step mirath_paternal_sister_beside_full_sister sh -c "node scripts/cdp-eval.mjs 9233 @scripts/cdp-mirath.js > artifacts/mirath.txt 2>&1; cat artifacts/mirath.txt; grep -q '\"ok\":true' artifacts/mirath.txt"
   # ---- rows 213, 206, 9: prayer context tags, the mutashabihat lookup, reciter licence wording ----
   step prayer_tags_screen eval "more_then 'متابعة الصلاة' && sleep 3 && has_text 'وسوم صلوات اليوم'"
   # The tag proof reads the app's own state after clicking the real buttons: a pill that looks pressed
