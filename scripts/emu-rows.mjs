@@ -27,7 +27,8 @@ const CHECKS = [
     row: '213',
     view: { name: 'tracking' },
     seed: `(() => { const k = ${todayExpr}; window.__yaqeenTest.update({ prayerLog: { [k]: ['fajr', 'dhuhr'] }, prayerTags: { [k]: { fajr: ['mosque'] } } }); return k; })()`,
-    expect: ['وسوم صلوات اليوم', 'في المسجد 1'],
+    // The app prints Arabic-Indic digits inside Arabic sentences (the digit rule), so this expects «١».
+    expect: ['وسوم صلوات اليوم', 'في المسجد ١'],
   },
   {
     row: '171',

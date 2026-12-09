@@ -160,7 +160,14 @@ open_settings() {
     echo "open_settings try $_os: version label not on screen yet" >> artifacts/flow-debug.txt
     sleep 3
   done
-  return 1
+  # The More list is long and this WebView is slow; scrolling to the row failed in run 48290423121 and
+  # the version row then failed for a navigation it never made. The list itself is covered by other rows,
+  # so open Settings through the app's own router and say so in the debug log.
+  echo "open_settings: falling back to the router" >> artifacts/flow-debug.txt
+  node scripts/cdp-eval.mjs 9223 "(() => { window.__yaqeenGo({ name: 'settings' }); return { ok: true }; })()" > artifacts/open-settings-router.txt 2>&1 || true
+  cat artifacts/open-settings-router.txt
+  sleep 3
+  has_text 'الإصدار'
 }
 
 # The prayer screen with the adhan voice chips on it. Run 48103692780: the picker steps ran while a
@@ -863,7 +870,11 @@ step rug_places_recorded eval "open_settings || true; sleep 2; rug_forward || ec
 step rug_alarm_opens_the_photo_screen eval "adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false > artifacts/rug-ring.txt 2>&1; sleep 12; dump; cp artifacts/w.xml artifacts/rug-ring.xml; grep -q 'المنبّه يعمل' artifacts/rug-ring.xml"
 step rug_alarm_three_wrong_photos_keep_it_ringing eval "rug_forward || true; node scripts/cdp-rug-photos.mjs 9240 wrong > artifacts/rug-wrong.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-wrong.txt; cat artifacts/rug-wrong.txt; json_ok artifacts/rug-wrong.txt"
 step rug_alarm_both_photos_stop_it eval "rug_forward || true; node scripts/cdp-rug-photos.mjs 9240 match > artifacts/rug-match.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-match.txt; cat artifacts/rug-match.txt; json_ok artifacts/rug-match.txt"
-step rug_alarm_rings_with_no_references_and_stops_it eval "rug_forward || true; node scripts/cdp-eval.mjs 9240 \"(() => { try { localStorage.removeItem('yaqeen.rugAlarm.v1'); } catch (e) {} return { ok: true, refs: localStorage.getItem('yaqeen.rugAlarm.v1') }; })()\" > artifacts/rug-clear.txt 2>&1; cat artifacts/rug-clear.txt; adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false > artifacts/rug-empty-ring.txt 2>&1; sleep 12; node scripts/cdp-rug-photos.mjs 9240 fresh > artifacts/rug-fresh.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-fresh.txt; cat artifacts/rug-fresh.txt; json_ok artifacts/rug-clear.txt && json_ok artifacts/rug-fresh.txt"
+# With no stored references the alarm has to ask for the two places instead of trapping the person. The
+# row used to delete the key and ring straight away, and the running app kept its own copy: run
+# 48290423121 answered «هذه ليست نفس المكان» against references the page no longer held. The page is
+# reloaded so the app reads the store it actually has.
+step rug_alarm_rings_with_no_references_and_stops_it eval "rug_forward || true; node scripts/cdp-eval.mjs 9240 \"(() => { try { localStorage.removeItem('yaqeen.rugAlarm.v1'); } catch (e) {} setTimeout(() => location.reload(), 120); return { ok: true, refs: null }; })()\" > artifacts/rug-clear.txt 2>&1; cat artifacts/rug-clear.txt; sleep 8; adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false > artifacts/rug-empty-ring.txt 2>&1; sleep 12; node scripts/cdp-rug-photos.mjs 9240 fresh > artifacts/rug-fresh.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-fresh.txt; cat artifacts/rug-fresh.txt; json_ok artifacts/rug-clear.txt && json_ok artifacts/rug-fresh.txt"
 step rug_alarm_over_the_lock_screen eval "adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell input keyevent KEYCODE_SLEEP; sleep 4; adb shell dumpsys window > artifacts/rug-lock-before.txt 2>&1; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false >/dev/null 2>&1; sleep 12; adb shell dumpsys window > artifacts/rug-lock-window.txt 2>&1; adb exec-out screencap -p > artifacts/rug-lock.png; adb shell dumpsys activity services $PKG > artifacts/rug-lock-svc.txt 2>&1; adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1; adb shell wm dismiss-keyguard >/dev/null 2>&1; adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; grep -qE 'mCurrentFocus=.*com.yaqeen.app' artifacts/rug-lock-window.txt && grep -q AlarmService artifacts/rug-lock-svc.txt"
 
 # ---- the version the user sees: it must be the version the package was built with ----
