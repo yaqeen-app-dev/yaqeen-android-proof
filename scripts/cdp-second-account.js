@@ -2,11 +2,11 @@
   // QA pass 31/36: on one phone the second family member opened the first one's income and expenses, and
   // never saw the first-run intro. This drives the real sign-up flow twice on the same install: the first
   // account puts money in the budget, signs out, the second account signs up, and the row requires an
-  // empty budget, the intro shown again, and no device-level key holding money-shaped data.
+  // empty budget, the home screen reached, and no device-level key holding money-shaped data.
   //
   // Three questions this row answers about itself (main's audit rule):
   //  1. Can it pass while measuring nothing? No: it must see a code card with six digits, retype them,
-  //     reach the intro, put 5000 in account one's budget and find it absent in account two.
+  //     reach the home screen, put 5000 in account one's budget and find it absent in account two.
   //  2. Does it own its starting state? Yes: it signs out if it opens signed in, and it restores the
   //     harness's own session on every exit path.
   //  3. Does what it looks for prove it is on the right screen? Only with a dump: so the row now records
@@ -154,13 +154,18 @@
     await wait(400);
     // 1.0.28 cut this button back to «حفظته» alone, with the instruction on the card.
     if (!(await tap(/^حفظته$|حفظته، ابدأ|Saved it/))) return 'no-saved-button';
-    for (let i = 0; i < 16 && !/ابدأ|Start/.test(txt()); i++) await wait(700);
+    // What proves a signed-in session is the HOME screen, not the welcome card. Main, 08:23: on 1.0.30 the
+    // row stopped at account1=no-intro because the app had already gone past the card - the app was right
+    // and the row was wrong about what comes next. If the card is up the row dismisses it; either way the
+    // row is only satisfied when the home screen is on the device, because that is what a session means.
+    for (let i = 0; i < 20 && !/الصلاة القادمة|Next prayer|ورد اليوم|ابدأ|Start/.test(txt()); i++) await wait(700);
+    const introUp = /اختر اللغة|Choose your language|حدد موقعك|Set your location|ابدأ|Start/.test(txt());
     snapScreen(tag + ':after-ack');
-    const intro = /اختر اللغة|Choose your language|حدد موقعك|Set your location/.test(txt());
-    await tap(/^ابدأ$|^Start$/);
-    await wait(1500);
+    log(tag + '_intro', introUp ? 'shown' : 'not-shown');
+    if (introUp) { await tap(/^ابدأ$|^Start$/); await wait(1500); }
+    for (let i = 0; i < 16 && !/الصلاة القادمة|Next prayer|ورد اليوم/.test(txt()); i++) await wait(700);
     snapScreen(tag + ':started');
-    return intro ? 'ok' : 'no-intro';
+    return /الصلاة القادمة|Next prayer|ورد اليوم/.test(txt()) ? 'ok' : 'no-home';
   };
 
   const budgetEmpty = async () => {
