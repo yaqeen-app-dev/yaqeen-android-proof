@@ -446,6 +446,11 @@ PYZ
   # while nothing was stored was exactly the failure this row is about.
   SOCK_T=$(sock_now); [ -n "$SOCK_T" ] && adb forward tcp:9225 localabstract:$SOCK_T >/dev/null 2>&1
   step prayer_tag_stored sh -c "node scripts/cdp-eval.mjs 9225 @scripts/cdp-tags.js > artifacts/tags.txt 2>&1; cat artifacts/tags.txt; json_ok artifacts/tags.txt"
+# The month card and the calendar under it are one picture of one store. The frame the video was cut from
+# showed «صلوات مسجلة ٠» beside «أيام كاملة ١» and a full day of dots; this row reads the card's rendered
+# numbers, the calendar's dots and the store in one pass, so a card that disagrees with the calendar under
+# it fails with the three numbers attached.
+step prayer_month_card_agrees_with_the_calendar sh -c "node scripts/cdp-eval.mjs 9225 @scripts/cdp-month-card.js > artifacts/month-card.txt 2>&1; cat artifacts/month-card.txt; json_ok artifacts/month-card.txt"
   step reciters_licence_words eval "more_then 'قرّاء العالم' && sleep 3 && has_text 'متاح في القارئ' && has_text 'الرخصة قيد الفحص'"
   SOCK_M=$(sock_now); [ -n "$SOCK_M" ] && adb forward tcp:9229 localabstract:$SOCK_M >/dev/null 2>&1
   step mutashabihat_example sh -c "node scripts/cdp-eval.mjs 9229 @scripts/cdp-repeats.js > artifacts/repeats.txt 2>&1; cat artifacts/repeats.txt; json_ok artifacts/repeats.txt"
