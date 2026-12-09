@@ -233,8 +233,14 @@
 
   out.phase = 'checks';
   const b2 = await budgetState();
+  // The budget field prints the script of the screen, so an empty second account reads «٠» here, not 0.
+  // Run 48352027789 (1.0.49) failed this row with budget2=has-data(٠) and emptyText=true: the account was
+  // empty and the row called a formatted zero "data" because it compared against the Latin string '0'. Read
+  // the value as a number, not as glyphs. A real leak still fails: ٥٠٠٠ reads as 5000, which is not zero.
+  const b2raw = latinDigits(b2.val).trim();
+  const b2zero = b2raw !== '' && b2raw !== 'no-field' && Number.isFinite(Number(b2raw)) && Number(b2raw) === 0;
   log('budget2', b2.screen !== 'ok' ? b2.screen
-    : (b2.emptyText && (b2.val === '0' || b2.val === '' || b2.val === '0.0') ? 'empty' : 'has-data(' + b2.val + ')'));
+    : (b2.emptyText && (b2raw === '' || b2zero) ? 'empty' : 'has-data(' + b2.val + ')'));
   log('budget2_detail', JSON.stringify(b2));
   log('money_offenders', JSON.stringify(moneyOffenders()));
   const session = localStorage.getItem('yaqeen.user.v1');
