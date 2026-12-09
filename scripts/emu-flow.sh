@@ -779,6 +779,10 @@ if [ "${EMU_SWEEP:-1}" = 1 ]; then
   # own list, because a field that looked right and dropped the decimal would add a line reading ١٢٥.
   SOCK_BUDGET=$(sock_now)
   if [ -n "$SOCK_BUDGET" ]; then adb forward tcp:9236 localabstract:$SOCK_BUDGET >/dev/null 2>&1; fi
+  # QA's headless browser showed one surah's text on the 3D mushaf's page while the selector named another.
+  # No GPU there, so this asks the device: the book's own heading must name the surah the selector names,
+  # and the step's screenshot is what a person actually sees.
+  step mushaf_book_page_names_the_selected_surah eval "node scripts/cdp-eval.mjs 9236 @scripts/cdp-mushaf.js > artifacts/mushaf.txt 2>&1; head -c 700 artifacts/mushaf.txt; json_ok artifacts/mushaf.txt"
   step budget_amount_takes_a_fraction eval "node scripts/cdp-eval.mjs 9236 @scripts/cdp-budget.js > artifacts/budget.txt 2>&1; head -c 700 artifacts/budget.txt; json_ok artifacts/budget.txt"
   # and the same fraction typed through the phone's own input path, not assigned by a script
   step budget_amount_accepts_a_fraction_typed_on_the_device sh -c "node scripts/cdp-amount-step.mjs 9236 focus > artifacts/budget-focus.txt 2>&1; cat artifacts/budget-focus.txt; grep -q '\"focused\":true' artifacts/budget-focus.txt || exit 1; adb shell input text '12.5'; sleep 2; node scripts/cdp-amount-step.mjs 9236 read > artifacts/budget-typed.txt 2>&1; cat artifacts/budget-typed.txt; grep -q '\"shown\":\"١٢٫٥\"' artifacts/budget-typed.txt" 
