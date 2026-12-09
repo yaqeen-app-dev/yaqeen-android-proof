@@ -102,7 +102,11 @@ flags() {
   adb forward tcp:9224 localabstract:$S >/dev/null 2>&1 || return 1
   CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9224 "(() => { const o = {}; const s = localStorage.getItem('yaqeen.settings.v1'); o.settings_onboarded = s ? JSON.parse(s).onboarded : 'no-store'; o.device_onboarded = localStorage.getItem('yaqeen.device.onboarded'); return JSON.stringify(o); })()" > artifacts/lang-flags.txt 2>&1 || true
   cat artifacts/lang-flags.txt
-  grep -q '"settings_onboarded":true' artifacts/lang-flags.txt && echo "STORE SURVIVED THE WIPE: the app reports onboarded=true before any screen was tapped, so this run cannot judge a fresh install" >> artifacts/lang-flags.txt
+  # cdp-eval prints the value JSON-encoded, so the file holds \"settings_onboarded\":true with the quotes
+  # escaped. The old pattern looked for bare quotes and never matched, so the guard that says "this run
+  # cannot judge a fresh install" stayed silent on 1.0.50's run 48357586145 while the flag read true -
+  # the row then judged a fresh install it had not established, and the wipe branch below never ran.
+  grep -qE 'onboarded.{0,6}true' artifacts/lang-flags.txt && echo "STORE SURVIVED THE WIPE: the app reports onboarded=true before any screen was tapped, so this run cannot judge a fresh install" >> artifacts/lang-flags.txt
 }
 flags || true
 cp -f artifacts/lang-flags.txt artifacts/lang-flags-after.txt 2>/dev/null || true
