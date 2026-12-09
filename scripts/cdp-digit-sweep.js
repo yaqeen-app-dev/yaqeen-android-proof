@@ -3,7 +3,10 @@
   // ٠٥:٠٧ correctly. This walks the main screens in Arabic and fails if any of them prints ASCII digits
   // on a line that is otherwise Arabic, so the next screen written cannot regress it.
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const names = ['home', 'khatma', 'worldkhatma', 'budget', 'zakat', 'mirath', 'kids', 'helpcentre'];
+  // 'tracking' is here because it was the screen that mixed scripts and no row looked at it: the month
+  // header read «ديسمبر ٢٠٢٦» and the day cells read 1..31, in one view. The static gate could not see it
+  // either - it flags a formatter used wrongly, and the grid printed a bare Number(d.slice(8)).
+  const names = ['home', 'tracking', 'khatma', 'worldkhatma', 'budget', 'zakat', 'mirath', 'kids', 'helpcentre'];
   const ARABIC = /[\u0600-\u06FF]{3,}/;
   const LATIN_WORD = /[A-Za-z]{3,}/; // a URL, a source name or an English gloss: not a number we render
   const flagged = [];
