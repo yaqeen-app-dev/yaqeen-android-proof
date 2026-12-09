@@ -98,7 +98,10 @@ if (clicked.value !== true) {
   process.exit(5);
 }
 
-for (let i = 0; i < 20; i++) {
+// Run 48203796316: both API levels printed "still on the wall after 30s" at the first sign-in, then a
+// later probe in the same run showed the form closed with yaqeen.user.v1 stored - the emulator is just
+// slow to settle on a cold start. 30 s was the harness's patience, not the app's limit, so give it 90 s.
+for (let i = 0; i < 60; i++) {
   await sleep(1500);
   const state = await evaluate("(() => ({ wall: !!document.querySelector('#yq-user'), text: (document.body.innerText || '').slice(0, 200) }))()");
   const v = state.value || {};
@@ -110,6 +113,6 @@ for (let i = 0; i < 20; i++) {
     process.exit(ok ? 0 : 7);
   }
 }
-console.error('still on the wall after 30s');
+console.error('still on the wall after 90s');
 ws.close();
 process.exit(6);
