@@ -1,9 +1,9 @@
-yaqeen 1.0.17 (versionCode 18)
-apk sha256 c83d39e9bc1b36f0c65790dde6042536dda2cdab0b4c02935151bf7891caf5a4
-apk bytes 29284876
-bundle dist/assets/index-hFzIDQK4.js sha256 f9ed7c4efb483091db48a639d553f7e0d36a6798079623f9cde60808a719119d
+yaqeen 1.0.18 (versionCode 19)
+apk sha256 7f42e1bcb87546f5508b98c9c698b03629f59b00c466fd108769e8868b270efa
+apk bytes 29285017
+bundle dist/assets/index-CJeNqs1N.js sha256 6a60b0cccf1dcf5c5b25751c816e0c73e0cf980c1c9807b513254038af156cdc
 built with --base=/ ; packaged index.html names /assets/
 
-1.0.17 over 1.0.16: with no gold or silver price entered the calculator has no nisab at all, so the
-nisab and due rows read a dash and the screen asks for a price, instead of printing a zero threshold
-and telling the holder their money did not reach it.
+1.0.18 over 1.0.17: in the inheritance calculator a paternal sister beside one full sister takes the
+sixth that completes two thirds instead of vanishing, and the leftover returns to both by radd
+(90,000 and 30,000 of 120,000).
