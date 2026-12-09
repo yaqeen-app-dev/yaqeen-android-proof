@@ -359,6 +359,10 @@ PYZ
   SOCK_D=$(sock_now); [ -n "$SOCK_D" ] && adb forward tcp:9235 localabstract:$SOCK_D >/dev/null 2>&1
   step arabic_digits_on_main_screens sh -c "node scripts/cdp-eval.mjs 9235 @scripts/cdp-digit-sweep.js > artifacts/digits.txt 2>&1; cat artifacts/digits.txt; grep -q '\"ok\":true' artifacts/digits.txt"
 
+  # ---- QA pass 37: the reset button asks in the page, because a WebView never shows window.confirm ----
+  SOCK_C=$(sock_now); [ -n "$SOCK_C" ] && adb forward tcp:9238 localabstract:$SOCK_C >/dev/null 2>&1
+  step reset_asks_in_the_page sh -c "node scripts/cdp-eval.mjs 9238 @scripts/cdp-confirm.js > artifacts/confirm.txt 2>&1; cat artifacts/confirm.txt; grep -q '\"ok\":true' artifacts/confirm.txt"
+
   # ---- QA pass 31/36: a second account on the same install opens clean and gets the intro ----
   SOCK_S=$(sock_now); [ -n "$SOCK_S" ] && adb forward tcp:9236 localabstract:$SOCK_S >/dev/null 2>&1
   step second_account_opens_clean sh -c "node scripts/cdp-eval.mjs 9236 @scripts/cdp-second-account.js > artifacts/secondaccount.txt 2>&1; cat artifacts/secondaccount.txt; grep -q '\"ok\":true' artifacts/secondaccount.txt"
