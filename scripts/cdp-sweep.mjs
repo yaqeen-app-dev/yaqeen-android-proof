@@ -129,8 +129,29 @@ console.log(`CONTENT ${results.filter((r) => r.expect).length} views checked aga
 const rowPhrases = results.reduce((n, r) => n + r.also.length, 0);
 const rowMiss = results.flatMap((r) => r.alsoMiss.map((p) => `${r.view}:${p}`));
 console.log(`ROWS ${rowPhrases} feature phrases asserted on their own screen, ${rowMiss.length} row phrases missing${rowMiss.length ? `: ${rowMiss.join(', ')}` : ''}`);
-const digitViews = results.filter((r) => (r.digits || []).length);
-const digitLines = digitViews.reduce((n, r) => n + r.digits.length, 0);
-console.log(`DIGITS ${digitViews.length} views printing Latin digits on an Arabic line, ${digitLines} lines${digitViews.length ? `: ${digitViews.map((r) => r.view).join(', ')}` : ''}`);
+// The rule we settled with him: a digit a person reads takes the script of the sentence around it, but a
+// citation, a licence, a phone number, a version label and a code alphabet stay Latin. The row used to
+// count those as defects too, so it could never go green on a build that followed the rule. Split them:
+// a line that is one of the allowed kinds is reported, not failed.
+const allowedDigits = (s) =>
+  /CC BY/.test(s) ||
+  /·\s*\d/.test(s) ||
+  /\d+:\d+/.test(s) ||
+  /^الإصدار:/.test(s) ||
+  // «(البقرة 282)»: a Quran citation in parentheses. A limit label of the same shape, «(الحد 5)», is a
+  // number a person reads, so it is excluded by name rather than by shape.
+  (!/الحد/.test(s) && /\d{1,3}/.test(s) && /[(][^()]*[\u0600-\u06FF]{4,}[^()]*[)]/.test(s) && !/[A-Za-z]/.test((s.match(/[(][^()]*[)]/) || [''])[0])) ||
+  (/اتصل|الخط|النجدة|الساخن/.test(s) && /\d{3,}/.test(s));
+for (const r of results) {
+  const lines = r.digits || [];
+  r.digitsAllowed = lines.filter(allowedDigits);
+  r.digitsBlocked = lines.filter((l) => !allowedDigits(l));
+}
+const blockedViews = results.filter((r) => (r.digitsBlocked || []).length);
+const blockedLines = blockedViews.reduce((n, r) => n + r.digitsBlocked.length, 0);
+const allowedViews = results.filter((r) => (r.digitsAllowed || []).length);
+const allowedLines = allowedViews.reduce((n, r) => n + r.digitsAllowed.length, 0);
+console.log(`DIGITS ${blockedViews.length} views printing Latin digits on an Arabic line, ${blockedLines} lines${blockedViews.length ? `: ${blockedViews.map((r) => r.view).join(', ')}` : ''}`);
+console.log(`ALLOWED ${allowedViews.length} views with Latin that stays Latin, ${allowedLines} lines (version label, licence, phone number, Quran citation): ${allowedViews.map((r) => r.view).join(', ')}`);
 ws.close();
-process.exit(bad.length || miss.length || rowMiss.length || digitViews.length ? 1 : 0);
+process.exit(bad.length || miss.length || rowMiss.length || blockedViews.length ? 1 : 0);
