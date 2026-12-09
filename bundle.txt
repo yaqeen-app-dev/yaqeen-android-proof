@@ -1,9 +1,1 @@
-yaqeen 1.0.19 (versionCode 20)
-apk sha256 90f25c653238ca5e0db9fe38725f8cb0a1c426b5a0d1afc34cc59d7a5162af86
-apk bytes 29285049
-bundle dist/assets/index-085rVrXf.js sha256 7790f193deb702161ccce0308a5577f3811e9ad4382803f6b20796d6248e52fe
-built with --base=/ ; packaged index.html names /assets/
-
-1.0.19 over 1.0.18: the reason line for sisters taking the residue beside daughters cites the right
-rule and the right hadith (islamweb 44494) instead of naming المُشَتَّرِكة, which is a different case.
-The share itself is unchanged.
+index-B6oJIMRB.js
