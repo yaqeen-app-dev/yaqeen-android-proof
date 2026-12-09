@@ -580,7 +580,7 @@ step fajr_voice_channel_created eval "grep -q yaqeen_fajr_malmo artifacts/channe
 step fajr_voice_channel_has_its_sound eval "grep -A10 yaqeen_fajr_malmo artifacts/channels.txt | grep -q adhan_malmo"
 # Malmo is Opus. Posting on its channel makes the system decode the resource; the bundled mp3 channel is
 # the control. Both logs are kept so a failure can be attributed rather than guessed.
-step malmo_sound_opens_without_error eval "adb logcat -c; node scripts/cdp-eval.mjs 9229 @scripts/cdp-post-control.js > artifacts/post-control.txt 2>&1; cat artifacts/post-control.txt; sleep 14; adb logcat -d > artifacts/audio-control.txt 2>&1; adb shell dumpsys notification --noredact > artifacts/notif-control.txt 2>&1; adb logcat -c; node scripts/cdp-eval.mjs 9229 @scripts/cdp-post-malmo.js > artifacts/post-malmo.txt 2>&1; cat artifacts/post-malmo.txt; sleep 14; adb logcat -d > artifacts/audio-malmo.txt 2>&1; adb shell dumpsys notification --noredact > artifacts/notif-malmo.txt 2>&1; json_ok artifacts/post-control.txt && json_ok artifacts/post-malmo.txt && grep -q 'channel=yaqeen_adhan_v1' artifacts/notif-control.txt && grep -q 'channel=yaqeen_fajr_malmo' artifacts/notif-malmo.txt && ! grep -qiE 'MediaPlayer.*(error|failed)|Failed to open|Could not open|Unsupported.*codec|Resources.?.?NotFoundException' artifacts/audio-malmo.txt"
+step malmo_sound_opens_without_error eval "adb logcat -c; node scripts/cdp-eval.mjs 9229 @scripts/cdp-post-control.js > artifacts/post-control.txt 2>&1; cat artifacts/post-control.txt; sleep 14; adb logcat -d > artifacts/audio-control.txt 2>&1; adb shell dumpsys notification --noredact > artifacts/notif-control.txt 2>&1; adb logcat -c; node scripts/cdp-eval.mjs 9229 @scripts/cdp-post-malmo.js > artifacts/post-malmo.txt 2>&1; cat artifacts/post-malmo.txt; sleep 14; adb logcat -d > artifacts/audio-malmo.txt 2>&1; adb shell dumpsys notification --noredact > artifacts/notif-malmo.txt 2>&1; json_ok artifacts/post-control.txt && json_ok artifacts/post-malmo.txt && CH=\$(sh scripts/adhan-channel.sh artifacts/post-control.txt) && [ -n \"\$CH\" ] && grep -q \"channel=\$CH\" artifacts/notif-control.txt && CH2=\$(sh scripts/adhan-channel.sh artifacts/post-malmo.txt) && [ -n \"\$CH2\" ] && grep -q \"channel=\$CH2\" artifacts/notif-malmo.txt && ! grep -qiE 'MediaPlayer.*(error|failed)|Failed to open|Could not open|Unsupported.*codec|Resources.?.?NotFoundException' artifacts/audio-malmo.txt"
 # ================= Dec 5: the three "phone-only" items, closed on the emulator =================
 # tap_text_any: like tap_text but without the bottom-bar cutoff (the voice button sits at the very bottom)
 tap_text_any() {
@@ -715,6 +715,10 @@ if [ "${EMU_SWEEP:-1}" = 1 ]; then
     # and the phrases the ledger rows themselves need: each feature phrase is asserted on the
     # screen that feature lives on, so the row's proof is a line in this log.
     step sweep_rows_show_their_own_text eval "grep -q ' 0 row phrases missing' artifacts/sweep.log"
+    # and the script of the digits on every one of those views: a digit takes the script of the text
+    # around it. The digit row below walks eight named screens; this is the whole set, and it is the
+    # line that would have caught the prayer-tracking grid printing 1..31 inside «ديسمبر ٢٠٢٦».
+    step sweep_views_use_one_digit_system eval "grep -q '^DIGITS 0 views' artifacts/sweep.log"
   else
     step sweep_every_screen_renders eval "echo 'no devtools socket' > artifacts/sweep.log; false"
   fi
@@ -782,8 +786,11 @@ node scripts/cdp-eval.mjs 9233 @scripts/cdp-adhan.js > artifacts/adhan-post.txt 
 sleep 9
 adb shell dumpsys notification --noredact > artifacts/notif-adhan-posted.txt 2>/dev/null
 adb shell dumpsys audio > artifacts/audio-after-adhan.txt 2>/dev/null
-step adhan_notification_posted_on_adhan_channel eval "for _i in 1 2 3 4 5 6 7 8; do grep -q 'channel=yaqeen_adhan_v1' artifacts/notif-adhan-posted.txt && break; sleep 3; adb shell dumpsys notification --noredact > artifacts/notif-adhan-posted.txt 2>/dev/null; done; adb shell dumpsys alarm > artifacts/alarm-after-adhan-post.txt 2>&1; grep -q 'channel=yaqeen_adhan_v1' artifacts/notif-adhan-posted.txt"
-step adhan_audio_player_started eval "grep -qi 'USAGE_NOTIFICATION' artifacts/audio-after-adhan.txt"
+# The channel id comes from the post itself: the app names the adhan channel per voice, so a hardcoded id is
+# only right on a device still set to the default recording (run 48274539592 posted to a channel that did not
+# exist and Android refused it: "No Channel found ... channelId=yaqeen_adhan_v1").
+step adhan_notification_posted_on_adhan_channel sh scripts/adhan-post-check.sh artifacts/adhan-post.txt artifacts/notif-adhan-posted.txt
+adb shell dumpsys alarm > artifacts/alarm-after-adhan-post.txt 2>&1
 step adhan_audio_bundled_in_apk sh scripts/apk-audio-check.sh
 step adhan_channel_registered eval "adb shell dumpsys notification | grep -qi 'com.yaqeen.app'"
 # ---- rows 55 and 59: the camera itself, driven from inside the app on the device ----

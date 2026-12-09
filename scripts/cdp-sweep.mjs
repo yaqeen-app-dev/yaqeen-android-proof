@@ -77,6 +77,15 @@ for (const spec of specs) {
   const info = await evaluate(
     "(() => { const t = document.body.innerText || ''; const els = [...document.querySelectorAll('button,a,input,select,textarea,[role=button]')]; const bad = els.filter((e) => { const txt = (e.innerText || '').trim(); const lab = e.getAttribute('aria-label') || e.getAttribute('title') || e.getAttribute('placeholder') || e.getAttribute('alt') || ''; return !txt && !lab; }); return { len: t.length, head: t.replace(/\\s+/g, ' ').slice(0, 120), text: t.replace(/\\s+/g, ' ').slice(0, 6000), interactive: els.length, unlabeled: bad.length }; })()",
   );
+  // The digit rule, measured on every view instead of on eight of them: a digit takes the script of the
+  // text around it. A line is flagged when it carries a Latin digit, at least three Arabic letters and no
+  // Latin word; the last condition is what keeps a citation address, a licence name or a brand out of it.
+  // The prayer-tracking grid printed 1..31 inside «ديسمبر ٢٠٢٦» and no row looked at that screen: the
+  // static gate only flags a formatter used wrongly, and a bare number in JSX never reaches a formatter.
+  // Character codes instead of a regex range so the expression carries no escapes of its own.
+  const digitProbe = await evaluate(
+    "(() => { const A0 = String.fromCharCode(1536); const A1 = String.fromCharCode(1791); const NL = String.fromCharCode(10); const ar = (s) => [...s].filter((c) => c >= A0 && c <= A1).length; return (document.body.innerText || '').split(NL).map((s) => s.trim()).filter((s) => s && /[0-9]/.test(s) && ar(s) >= 3 && !/[A-Za-z]{3,}/.test(s)).slice(0, 12); })()",
+  );
   const cap = await send('Page.captureScreenshot', { format: 'png' });
   let shot = false;
   if (cap.result?.data) {
@@ -105,6 +114,7 @@ const marks = (v) =>
     // The rendered text is kept so a row's proof phrase can be taken from what the screen
     // actually shows, instead of being guessed from the source.
     text: info.value?.text ?? '',
+    digits: Array.isArray(digitProbe.value) ? digitProbe.value : [],
   };
   results.push(row);
   process.stdout.write(`VIEW ${label} len=${row.len} interactive=${row.interactive} unlabeled=${row.unlabeled} shot=${shot} expect=${want ? (row.expectOk ? 'ok' : 'MISS') : '-'} also=${alsoWant.length ? `${alsoWant.length - row.alsoMiss.length}/${alsoWant.length}` : '-'}\n`);
@@ -119,5 +129,8 @@ console.log(`CONTENT ${results.filter((r) => r.expect).length} views checked aga
 const rowPhrases = results.reduce((n, r) => n + r.also.length, 0);
 const rowMiss = results.flatMap((r) => r.alsoMiss.map((p) => `${r.view}:${p}`));
 console.log(`ROWS ${rowPhrases} feature phrases asserted on their own screen, ${rowMiss.length} row phrases missing${rowMiss.length ? `: ${rowMiss.join(', ')}` : ''}`);
+const digitViews = results.filter((r) => (r.digits || []).length);
+const digitLines = digitViews.reduce((n, r) => n + r.digits.length, 0);
+console.log(`DIGITS ${digitViews.length} views printing Latin digits on an Arabic line, ${digitLines} lines${digitViews.length ? `: ${digitViews.map((r) => r.view).join(', ')}` : ''}`);
 ws.close();
-process.exit(bad.length || miss.length || rowMiss.length ? 1 : 0);
+process.exit(bad.length || miss.length || rowMiss.length || digitViews.length ? 1 : 0);
