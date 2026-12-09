@@ -90,6 +90,31 @@ adb shell am force-stop $PKG >/dev/null 2>&1
 sleep 1
 adb shell pm clear $PKG > artifacts/pmclear.txt 2>&1 || true
 cat artifacts/pmclear.txt
+# Own the starting state before the app can touch it. Every earlier version of this row judged the
+# store only AFTER the app had been running, so a flag that read true could mean the app wrote it or
+# that the wipe never happened, and the row had no way to tell. Run 48375316312 read onboarded=true
+# 14 s after launch and called the store "survived" on that alone. Read the WebView's own leveldb on
+# the filesystem first: files there before launch mean the wipe failed; none mean the store was empty
+# and anything the app reports afterwards it wrote itself.
+STORE_FRESH=0
+LDB="/data/data/$PKG/app_webview/Default/Local Storage/leveldb"
+{
+  echo "-- data dir after pm clear:"
+  adb shell ls -la "/data/data/$PKG" 2>&1 | head -20
+  echo "-- webview local storage before launch:"
+  adb shell "ls -la '$LDB' 2>&1 | head -10"
+  echo "-- data files before launch:"
+  adb shell "ls '$LDB' 2>/dev/null | grep -E '[.](log|ldb)$' | head -5"
+  echo "-- onboarded in those files before launch:"
+  adb shell "grep -ac onboarded '$LDB'/*.log 2>/dev/null | head -5"
+} > artifacts/store-before-launch.txt 2>&1 || true
+if adb shell "ls '$LDB' 2>/dev/null | grep -qE '[.](log|ldb)$'"; then
+  echo "STORE HAD FILES BEFORE LAUNCH: the wipe left a webview store behind" >> artifacts/store-before-launch.txt
+else
+  STORE_FRESH=1
+  echo "STORE WAS EMPTY BEFORE LAUNCH" >> artifacts/store-before-launch.txt
+fi
+cat artifacts/store-before-launch.txt
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1
 sleep 14
 # What the app believes about its own first run, in the app's own store: a red row now says whether
@@ -100,7 +125,7 @@ flags() {
   S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
   [ -n "$S" ] || { echo "no webview debug socket"; return 1; }
   adb forward tcp:9224 localabstract:$S >/dev/null 2>&1 || return 1
-  CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9224 "(() => { const o = {}; const s = localStorage.getItem('yaqeen.settings.v1'); o.settings_onboarded = s ? JSON.parse(s).onboarded : 'no-store'; o.device_onboarded = localStorage.getItem('yaqeen.device.onboarded'); return JSON.stringify(o); })()" > artifacts/lang-flags.txt 2>&1 || true
+  CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9224 "(() => { const o = {}; const s = localStorage.getItem('yaqeen.settings.v1'); o.settings_onboarded = s ? JSON.parse(s).onboarded : 'no-store'; o.device_onboarded = localStorage.getItem('yaqeen.device.onboarded'); o.settings_head = s ? s.slice(0, 300) : null; return JSON.stringify(o); })()" > artifacts/lang-flags.txt 2>&1 || true
   cat artifacts/lang-flags.txt
   # cdp-eval prints the value JSON-encoded, so the file holds \"settings_onboarded\":true with the quotes
   # escaped. The old pattern looked for bare quotes and never matched, so the guard that says "this run
@@ -110,7 +135,16 @@ flags() {
   # value came from the account, not from this install; an unscoped key means the app itself wrote it.
   CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9224 "JSON.stringify(Object.keys(localStorage).filter((k) => k.indexOf('yaqeen') === 0))" > artifacts/lang-keys.txt 2>&1 || true
   cat artifacts/lang-keys.txt
-  grep -qE 'onboarded.{0,6}true' artifacts/lang-flags.txt && echo "STORE SURVIVED THE WIPE: the app reports onboarded=true before any screen was tapped, so this run cannot judge a fresh install" >> artifacts/lang-flags.txt
+  # Two very different facts used to produce the same line. With the pre-launch read in hand they are
+  # separable: an empty store plus onboarded=true afterwards is the app skipping its own welcome screen,
+  # and a store that already had data is a phone the row cannot judge.
+  if grep -qE 'onboarded.{0,6}true' artifacts/lang-flags.txt; then
+    if [ "$STORE_FRESH" = 1 ]; then
+      echo "THE APP WROTE onboarded=true ITSELF: the store was empty before launch and the app reported onboarded=true after it, so the app skipped its own welcome screen" >> artifacts/lang-flags.txt
+    else
+      echo "STORE SURVIVED THE WIPE: the app reports onboarded=true before any screen was tapped, so this run cannot judge a fresh install" >> artifacts/lang-flags.txt
+    fi
+  fi
 }
 flags || true
 cp -f artifacts/lang-flags.txt artifacts/lang-flags-after.txt 2>/dev/null || true
@@ -177,6 +211,12 @@ no_arabic_word() {
 # it never had a chance to show. When the wipe cannot be trusted, say UNPROVEN, loudly, and do not call it
 # an app defect. When the store really was empty, the row still has to see the welcome screen or fail.
 fresh_lang_check() {
+  # The app's own doing, on a store this row watched being empty: a welcome screen that never showed.
+  if grep -q 'THE APP WROTE onboarded=true ITSELF' artifacts/lang-flags-after.txt 2>/dev/null; then
+    echo "the store was empty before launch and the app reported onboarded=true after it, so the app skipped its own welcome screen"
+    echo "APP SKIPPED THE WELCOME: store empty before launch, onboarded=true after launch" >> artifacts/lang-fails.txt
+    return 1
+  fi
   if grep -q 'STORE SURVIVED THE WIPE' artifacts/lang-flags-after.txt 2>/dev/null; then
     echo "UNPROVEN fresh_install_opens_in_english_on_an_english_phone: the app store survived every wipe on this phone (uninstall failed, pm clear and the in-app wipe left onboarded=true), so this run cannot judge a fresh install" >> "$OUT"
     echo "UNPROVEN fresh_install_opens_in_english_on_an_english_phone :: store survived" >> artifacts/lang-unproven.txt

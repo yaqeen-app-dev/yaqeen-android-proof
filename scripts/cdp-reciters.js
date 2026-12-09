@@ -15,10 +15,16 @@
   for (const id of ids) {
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, id);
     sel.dispatchEvent(new Event('change', { bubbles: true }));
-    await wait(400);
+    await wait(600);
     const b = playBtn();
     if (!b) { out.push({ id, ok: false, why: 'no play button' }); continue; }
-    b.click();
+    // The reader restarts the current ayah with the new reciter as soon as the reciter control changes
+    // while an ayah is playing (Reader.tsx: onChange calls playAyah with the new id). Clicking play after
+    // that lands on a button that is already playing and pauses it. Run 48375316312's api-30 job lost
+    // three of four reciters exactly that way: each had its own src, readyState 4, and was paused at
+    // 0.0 s. Press play only when the element is really paused, and record which of the two happened.
+    let clicked = false;
+    if (audio.paused) { b.click(); clicked = true; }
     // A fixed 9 s window was enough for three reciters and not for the first: on 1.0.50's api34 run the
     // Alafasy file had the right src, was not paused and had no error, but readyState was 1 (metadata
     // only), so it was still buffering when the row gave up. The first file pays for DNS, TLS and an
@@ -33,6 +39,7 @@
       paused: audio.paused,
       ready: audio.readyState,
       err: audio.error ? audio.error.code : null,
+      clicked,
       ok: (audio.currentSrc || audio.src || '').includes('/' + id + '/') && audio.currentTime > 0.4,
     });
     audio.pause();
