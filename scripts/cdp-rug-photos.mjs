@@ -136,9 +136,21 @@ const openCam = async () => {
 // ever recorded and the two rows that need a reference had nothing to compare against. The frame is
 // now waited for, and its width, height and readyState go into the artifact either way, so a capture
 // that still finds no frame says so instead of looking like an app that cannot read photos.
+// hasSrc and the track states separate the two ways a capture can find nothing: the app never attached the
+// stream to the element (hasSrc false), or it attached a stream that is not producing frames (tracks not
+// live). Run 48276026545 reported w=0 h=0 rs=0 paused=true and could not tell those apart.
 const frameState = `(() => {
   const v = document.querySelector('video');
-  return v ? { w: v.videoWidth, h: v.videoHeight, rs: v.readyState, paused: v.paused } : null;
+  if (!v) return null;
+  const st = v.srcObject;
+  return {
+    w: v.videoWidth,
+    h: v.videoHeight,
+    rs: v.readyState,
+    paused: v.paused,
+    hasSrc: !!st,
+    tracks: st ? st.getVideoTracks().map((t) => t.readyState) : null,
+  };
 })()`;
 const waitFrame = async (ms = 8000) => {
   const t0 = Date.now();
