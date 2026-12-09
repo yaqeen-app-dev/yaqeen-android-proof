@@ -9,7 +9,10 @@
   window.__yaqeenGo({ name: 'pfigure' });
   await wait(1500);
   const heading = () => {
-    const m = (document.body.innerText || '').match(/(\d+)\/(\d+)\.\s*([^\n]+)/);
+    // The heading is «١/٩. تكبيرة الإحرام» in Arabic, so the counter has to accept Arabic-Indic
+    // digits; the ASCII-only version read every step as null (run 48393649626) while the figure was
+    // drawn 15 lines deep at each of the 9 steps.
+    const m = (document.body.innerText || '').match(/([0-9\u0660-\u0669]+)\/([0-9\u0660-\u0669]+)\.\s*([^\n]+)/);
     return m ? m[3].trim() : null;
   };
   for (let k = 0; k < expected.length; k++) {

@@ -20,7 +20,8 @@
     sizes: imgs.map((i) => `${i.w}x${i.h}`),
     nasaCredit: /NASA|ناسا/.test(t),
     nasaSourceLinks: (t.match(/https?:\/\/[^\s]*nasa\.gov[^\s]*/gi) || []).length,
-    verseRefs: (t.match(/القرآن \d+:\d+|Quran \d+:\d+/g) || []).length,
+    // The reference is «القرآن ٢:٢٩» in Arabic: same citation, either digit script.
+    verseRefs: (t.match(/القرآن [0-9\u0660-\u0669]+:[0-9\u0660-\u0669]+|Quran [0-9\u0660-\u0669]+:[0-9\u0660-\u0669]+/g) || []).length,
     hasFactLines: document.querySelectorAll('li').length,
   };
   out.ok = out.loaded >= 2 && out.nasaCredit && out.nasaSourceLinks >= 2 && out.verseRefs >= 2 && out.hasFactLines >= 2;

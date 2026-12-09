@@ -120,7 +120,9 @@ const CHECKS = [
     row: 'R10',
     view: { name: 'qlab' },
     act: "[...document.querySelectorAll('button')].find(b => (b.textContent||'').includes('مدة القراءة')).click(), true",
-    expect: ['القرآن كله (دقيقة)', 'الجزء 1'],
+    // The per-juz line is «الجزء ١» on the Arabic screen (QuranLab prints arDigits), so the literal
+    // this row asks for is the one the app actually renders; the ASCII «1» never appeared.
+    expect: ['القرآن كله (دقيقة)', 'الجزء ١'],
   },
   {
     row: '12',

@@ -32,7 +32,10 @@
   // R2 juz + manzil, R3 revelation order (Quran index)
   window.__yaqeenGo({ name: 'quranindex' }); await wait(900);
   const juzOk = text().includes('الأجزاء');
-  const startRows = () => [...document.querySelectorAll('.card .tiny')].filter((e) => /^\d+\./.test((e.textContent || '').trim())).length;
+  // The app prints Arabic-Indic digits inside an Arabic sentence (the digit rule), so counting the
+  // cards with an ASCII-only /^\d+\./ found 0 of 30 juz and 0 of 7 manzil while «١. الفاتحة» was on
+  // screen (run 48393649626). The card count is unchanged; the digit class now covers both scripts.
+  const startRows = () => [...document.querySelectorAll('.card .tiny')].filter((e) => /^[0-9\u0660-\u0669]+\./.test((e.textContent || '').trim())).length;
   const juzCards = startRows();
   const manzilClicked = await clickTab('المنازل السبعة');
   // Seven manzils: the tab renders one card per start, each with its verse. Counting them is the
@@ -45,11 +48,12 @@
   out.R3 = { ok: orderClicked && orderOk, orderClicked, orderOk };
   // R4 the Quran in numbers
   window.__yaqeenGo({ name: 'qnumbers' }); await wait(900);
-  out.R4 = { ok: /\d/.test(text()) && text().length > 60, sample: text().slice(0, 80) };
+  // Same digit class: the screen's figures are «١٢٣» in Arabic, which \d cannot match.
+  out.R4 = { ok: /[0-9\u0660-\u0669]/.test(text()) && text().length > 60, sample: text().slice(0, 80) };
   // R5..R14 the QuranLab tabs
   const lab = [
     ['R5', 'السور بالطول', /آية|كلمة/],
-    ['R6', 'أكثر الكلمات تكرارًا', /\d/],
+    ['R6', 'أكثر الكلمات تكرارًا', /[0-9\u0660-\u0669]/],
     ['R7', 'كلمة «الله»', /الله/],
     ['R8', 'أطول وأقصر الآيات', /الأطول/],
     ['R9', 'كلمات كل جزء', /الجزء/],
