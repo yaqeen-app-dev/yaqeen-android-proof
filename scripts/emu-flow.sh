@@ -771,6 +771,17 @@ if [ "${EMU_SWEEP:-1}" = 1 ]; then
     # around it. The digit row below walks eight named screens; this is the whole set, and it is the
     # line that would have caught the prayer-tracking grid printing 1..31 inside «ديسمبر ٢٠٢٦».
     step sweep_views_use_one_digit_system eval "grep -q '^DIGITS 0 views' artifacts/sweep.log"
+
+  # ---- 1.0.44: the money field keeps its fraction, in the script of the screen ----
+  # A native <input type="number"> draws ASCII whatever the page says, so every one of them became a
+  # NumberField. Budget is the field a person is most likely to show someone, and it is the one that has
+  # to accept a fraction: this row types ١٢٫٥ and 12.5 into it and then follows the number into the app's
+  # own list, because a field that looked right and dropped the decimal would add a line reading ١٢٥.
+  SOCK_BUDGET=$(sock_now)
+  if [ -n "$SOCK_BUDGET" ]; then adb forward tcp:9236 localabstract:$SOCK_BUDGET >/dev/null 2>&1; fi
+  step budget_amount_takes_a_fraction eval "node scripts/cdp-eval.mjs 9236 @scripts/cdp-budget.js > artifacts/budget.txt 2>&1; head -c 700 artifacts/budget.txt; json_ok artifacts/budget.txt"
+  # and the same fraction typed through the phone's own input path, not assigned by a script
+  step budget_amount_accepts_a_fraction_typed_on_the_device sh -c "node scripts/cdp-amount-step.mjs 9236 focus > artifacts/budget-focus.txt 2>&1; cat artifacts/budget-focus.txt; grep -q '\"focused\":true' artifacts/budget-focus.txt || exit 1; adb shell input text '12.5'; sleep 2; node scripts/cdp-amount-step.mjs 9236 read > artifacts/budget-typed.txt 2>&1; cat artifacts/budget-typed.txt; grep -q '\"shown\":\"١٢٫٥\"' artifacts/budget-typed.txt" 
   else
     step sweep_every_screen_renders eval "echo 'no devtools socket' > artifacts/sweep.log; false"
   fi
