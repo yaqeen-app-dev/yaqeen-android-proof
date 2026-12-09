@@ -248,6 +248,11 @@ step sign_in sh scripts/emu-signin.sh
 # Home text is not proof of a sign-in: a guest sees the same home screen. This asserts the stored
 # session, so a silent guest-mode run cannot pass the row that every account check depends on.
 step signed_in_home_visible sh -c "sleep 2; dump; node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-signed-in.txt 2>&1; head -c 400 artifacts/session-signed-in.txt; grep -q '\"ok\":true' artifacts/session-signed-in.txt"
+# The carousel comes back after sign-in, and that is the app working as designed: App.tsx shows it when
+# the ACCOUNT's settings say onboarded:false and someone is signed in, and seedForNewAccount forces that
+# flag for a new account so a second person on the same phone still sees the introduction. The dismissal
+# before sign-in therefore does not cover this screen, and it has to happen again here.
+step intro_dismissed_after_sign_in eval "node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro-dismiss-after-signin.txt 2>&1; cat artifacts/intro-dismiss-after-signin.txt; grep -q '\"ok\":true' artifacts/intro-dismiss-after-signin.txt"
 # The session as storage holds it, before the language gate touches anything: the baseline the two
 # reads after it are compared against.
 step session_before_the_language_step sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-before.txt 2>&1; head -c 700 artifacts/session-before.txt"
