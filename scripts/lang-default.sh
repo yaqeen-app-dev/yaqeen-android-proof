@@ -42,6 +42,12 @@ step() { # name, command...
   adb exec-out screencap -p > "artifacts/lang-$_n.png"
 }
 # The WebView's own text, so the check reads what a person reads, not the accessibility tree.
+# cdp-eval clears the welcome carousel before it runs an expression, by clicking Skip/Next, unless
+# CDP_KEEP_INTRO=1. That click is what set onboarded=true on every earlier run of this job: the flags
+# read dismissed the welcome screen and then reported the app had skipped it. Run 48382764198's artifact
+# proves it: the store was empty before launch (no leveldb on disk), the app was on the home screen in
+# English, and onboarded was true with defaultSettings plus firstUse - the shape a Skip click leaves.
+# Every read in this script therefore keeps the intro, and this row is the one that dismisses it.
 cdp_text() {
   P=$(adb shell pidof $PKG | tr -d '\r')
   S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
@@ -52,7 +58,7 @@ cdp_text() {
   # Reading the page text needs no test seam, so it must not ask for one: cdp-eval exits with "test seam
   # did not appear" when it cannot install ?tour=1, and that line landed in lang-text.txt where the check
   # then looked for English words in it. Run 48140271184's language-default job failed for exactly that.
-  CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9224 "(() => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const n = w.currentNode; if (n.parentElement && n.parentElement.closest('[data-quran]')) continue; out.push(n.textContent); } return out.join('\n').slice(0, 4000); })()" > artifacts/lang-text.txt 2>&1
+  CDP_NO_SEAM=1 CDP_KEEP_INTRO=1 node scripts/cdp-eval.mjs 9224 "(() => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const n = w.currentNode; if (n.parentElement && n.parentElement.closest('[data-quran]')) continue; out.push(n.textContent); } return out.join('\n').slice(0, 4000); })()" > artifacts/lang-text.txt 2>&1
 }
 
 # A row named "fresh install" has to own that starting state. install -r over an app that is already
@@ -125,7 +131,7 @@ flags() {
   S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
   [ -n "$S" ] || { echo "no webview debug socket"; return 1; }
   adb forward tcp:9224 localabstract:$S >/dev/null 2>&1 || return 1
-  CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9224 "(() => { const o = {}; const s = localStorage.getItem('yaqeen.settings.v1'); o.settings_onboarded = s ? JSON.parse(s).onboarded : 'no-store'; o.device_onboarded = localStorage.getItem('yaqeen.device.onboarded'); o.settings_head = s ? s.slice(0, 300) : null; return JSON.stringify(o); })()" > artifacts/lang-flags.txt 2>&1 || true
+  CDP_NO_SEAM=1 CDP_KEEP_INTRO=1 node scripts/cdp-eval.mjs 9224 "(() => { const o = {}; const s = localStorage.getItem('yaqeen.settings.v1'); o.settings_onboarded = s ? JSON.parse(s).onboarded : 'no-store'; o.device_onboarded = localStorage.getItem('yaqeen.device.onboarded'); o.settings_head = s ? s.slice(0, 300) : null; return JSON.stringify(o); })()" > artifacts/lang-flags.txt 2>&1 || true
   cat artifacts/lang-flags.txt
   # cdp-eval prints the value JSON-encoded, so the file holds \"settings_onboarded\":true with the quotes
   # escaped. The old pattern looked for bare quotes and never matched, so the guard that says "this run
@@ -133,7 +139,7 @@ flags() {
   # the row then judged a fresh install it had not established, and the wipe branch below never ran.
   # Which store the flag was read from. If the key carries an account scope the app is signed in and the
   # value came from the account, not from this install; an unscoped key means the app itself wrote it.
-  CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9224 "JSON.stringify(Object.keys(localStorage).filter((k) => k.indexOf('yaqeen') === 0))" > artifacts/lang-keys.txt 2>&1 || true
+  CDP_NO_SEAM=1 CDP_KEEP_INTRO=1 node scripts/cdp-eval.mjs 9224 "JSON.stringify(Object.keys(localStorage).filter((k) => k.indexOf('yaqeen') === 0))" > artifacts/lang-keys.txt 2>&1 || true
   cat artifacts/lang-keys.txt
   # Two very different facts used to produce the same line. With the pre-launch read in hand they are
   # separable: an empty store plus onboarded=true afterwards is the app skipping its own welcome screen,
@@ -159,7 +165,7 @@ if grep -q 'STORE SURVIVED THE WIPE' artifacts/lang-flags.txt 2>/dev/null; then
   S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
   if [ -n "$S" ]; then
     adb forward tcp:9224 localabstract:$S >/dev/null 2>&1 || true
-    CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9224 "(() => { localStorage.clear(); sessionStorage.clear(); location.reload(); return 'cleared'; })()" > artifacts/lang-wipe.txt 2>&1 || true
+    CDP_NO_SEAM=1 CDP_KEEP_INTRO=1 node scripts/cdp-eval.mjs 9224 "(() => { localStorage.clear(); sessionStorage.clear(); location.reload(); return 'cleared'; })()" > artifacts/lang-wipe.txt 2>&1 || true
     cat artifacts/lang-wipe.txt
     sleep 12
     flags > artifacts/lang-flags-after.txt 2>&1 || true
