@@ -233,6 +233,22 @@ fresh_lang_check() {
   grep -q "Welcome to Yaqeen" artifacts/lang-screen.txt && no_arabic_word artifacts/lang-screen.txt
 }
 step fresh_install_opens_in_english_on_an_english_phone fresh_lang_check
+# Run 48561155706 failed the next row with the phone's launcher in the dump and nothing in the artifact
+# to say whether the app had crashed or the taps had taken it off screen: the row then failed inside
+# cdp_text because there was no WebView socket to read. So record the app's state here, and put it back
+# in front once if it is gone. A crash in our own package still fails the row; a row that cannot tell a
+# dead app from a dismissed one is worse than no row.
+{ echo "== resumed:"; adb shell dumpsys activity activities 2>/dev/null | grep -m2 mResumedActivity; echo "== pid: $(adb shell pidof $PKG | tr -d '\r')"; } > artifacts/lang-app-state.txt 2>&1
+adb shell dumpsys activity exit-info $PKG > artifacts/lang-exit-info.txt 2>&1
+adb logcat -d > artifacts/lang-logcat.txt 2>&1
+if ! adb shell dumpsys activity activities 2>/dev/null | grep -m1 mResumedActivity | grep -q $PKG; then
+  echo "-- the app was not in front after the carousel; relaunching once" >> artifacts/lang-app-state.txt
+  adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  sleep 8
+fi
+if grep -qE "FATAL EXCEPTION|Fatal signal|ANR in $PKG" artifacts/lang-logcat.txt 2>/dev/null; then
+  echo "-- the app crashed while the carousel was being dismissed" >> artifacts/lang-app-state.txt
+fi
 # Past the carousel, nothing on the screen is Arabic. The app is bilingual, so an Arabic string here
 # would mean it fell back to Arabic on an English phone.
 for _i in 1 2 3 4 5 6; do has_text 'Skip' || has_text 'Next' || break; tap_text 'Skip' >/dev/null 2>&1 || tap_text 'Next' >/dev/null 2>&1; sleep 3; done
