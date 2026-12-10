@@ -40,7 +40,11 @@ famfield() { # file step phrase  -> prints that step and exits 0 only when ok an
   node -e '
     const fs = require("fs");
     let j = {};
-    try { j = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); }
+    // cdp-eval prints the value on the first line and, when that value says ok:false, a second
+    // diagnostic line after it. Parse the first line so a red row is judged on its own step and not
+    // on the harness note that follows it (run 48473559209 read every artifact as unreadable).
+    const raw = fs.readFileSync(process.argv[1], "utf8").split("\n")[0];
+    try { j = JSON.parse(raw); }
     catch (e) { console.log("the family artifact is unreadable: " + e.message); process.exit(1); }
     const s = (j.steps || {})[process.argv[2]];
     if (!s) { console.log("no step " + process.argv[2] + "; steps present: " + Object.keys(j.steps || {}).join(",")); process.exit(1); }
@@ -81,6 +85,7 @@ say "guardian phase"
 subst scripts/cdp-family-guardian.js artifacts/family-guardian.js "__CHILD_CODE__=$CHILD_CODE"
 node scripts/cdp-eval.mjs "$PORT" @artifacts/family-guardian.js > artifacts/family-guardian.json 2>&1
 head -c 1600 artifacts/family-guardian.json; echo
+row family_recovery_code_card_cleared artifacts/family-guardian.json recovery_code_gate ""
 row family_screen_opens_from_the_more_list artifacts/family-guardian.json family_screen_opens "الطرفان يريان أرقاماً عامة فقط"
 row family_role_choice_shows_the_guardian_half artifacts/family-guardian.json role_choice_shows_the_guardian_half "اربط"
 row family_guardian_links_child_by_typing_the_code artifacts/family-guardian.json guardian_links_child "أيام مواظبة"
@@ -99,6 +104,7 @@ row family_switch_account_through_the_app artifacts/family-switch-child.json sig
 say "member phase"
 node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-family-member.js > artifacts/family-member.json 2>&1
 head -c 1600 artifacts/family-member.json; echo
+row family_child_recovery_code_card_cleared artifacts/family-member.json recovery_code_gate ""
 row family_child_makes_a_code_on_the_device artifacts/family-member.json child_makes_a_code "a code is on screen"
 row family_member_sees_who_added_them artifacts/family-member.json member_sees_the_guardian "أولياء الأمر المرتبطون"
 row family_member_sees_the_guardians_three_numbers artifacts/family-member.json member_sees_the_guardian "الختمة"

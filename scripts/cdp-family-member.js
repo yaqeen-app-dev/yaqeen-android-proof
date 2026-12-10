@@ -11,6 +11,29 @@
   const waitFor = async (fn, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = fn(); if (v) return v; await sleep(250); } return null; };
   const out = { ok: false, steps: {} };
 
+
+  // The app puts its recovery-code card over everything after a reload or a fresh sign-in, and the family
+  // screen renders none of its halves behind it. Save the code the way a person does - type the six
+  // digits, press «حفظته» - and only then drive the screen. Run 48473559209: all fourteen family rows
+  // failed because this card was up and the role chooser was never on screen.
+  const clearRecoveryGate = async () => {
+    const up = () => /حفظته/.test(txt()) && /الاسترجاع/.test(txt());
+    if (!up()) return { ok: true, seen: false };
+    const raw = (txt().match(/[\u0660-\u0669]{6}|[0-9]{6}/) || [''])[0];
+    const code = raw.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660));
+    const inp = document.querySelector('input');
+    if (!inp || code.length !== 6) return { ok: false, seen: true, why: 'no six-digit code on the card, or no field' };
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, code);
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    await sleep(500);
+    const b = [...document.querySelectorAll('button')].find((x) => /حفظته/.test(x.textContent || ''));
+    if (!b) return { ok: false, seen: true, why: 'no «حفظته» button' };
+    b.click();
+    const gone = await waitFor(() => (up() ? null : 'gate cleared'), 25000);
+    return { ok: !!gone, seen: true, typed: code.length };
+  };
+  out.steps.recovery_code_gate = await clearRecoveryGate();
+
   // ---- open the family screen from the More tab ----
   let opened = null;
   for (let i = 0; i < 4 && !opened; i++) {
@@ -19,7 +42,7 @@
     if (row) { row.scrollIntoView({ block: 'center' }); row.click(); }
     opened = await waitFor(() => (/الطرفان يريان أرقاماً عامة فقط/.test(txt()) ? 'family card on screen' : null), 15000);
   }
-  out.steps.family_screen_opens = { ok: !!opened, saw: opened || txt().slice(0, 300) };
+  out.steps.family_screen_opens = { ok: !!opened, saw: opened ? 'الطرفان يريان أرقاماً عامة فقط' : txt().slice(0, 300) };
 
   // ---- the child's role button ----
   const chooserSeen = /ما دورك في العائلة/.test(txt());
