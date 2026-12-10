@@ -423,7 +423,7 @@ else
 # date must be its own line, not glued to the city sentence (both seen on the API 30 screenshot).
 SOCK_L=$(sock_now); [ -n "$SOCK_L" ] && adb forward tcp:9223 localabstract:$SOCK_L >/dev/null 2>&1
 node scripts/cdp-eval.mjs 9223 @scripts/cdp-layout.js > artifacts/layout.txt 2>&1
-step wellbeing_faces_drawn sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-wellbeing-faces.js > artifacts/wb-faces.txt 2>&1; head -c 1200 artifacts/wb-faces.txt; adb exec-out screencap -p > artifacts/wb-faces.png; json_ok artifacts/wb-faces.txt && grep -q '\"ok\":true' artifacts/wb-faces.txt"
+step wellbeing_faces_drawn sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-wellbeing-faces.js > artifacts/wb-faces.txt 2>&1; head -c 1600 artifacts/wb-faces.txt; sleep 1; adb exec-out screencap -p > artifacts/wb-faces.png; json_ok artifacts/wb-faces.txt && grep -q '\"visible\":5' artifacts/wb-faces.txt"
 step header_no_overlap grep -q '"header":true' artifacts/layout.txt
 step date_own_line grep -q '"date":true' artifacts/layout.txt
 # Device run 48103692780: the English home screen read "Asr 00:36 pm". The WebView resolved the
