@@ -938,9 +938,6 @@ step rug_alarm_both_photos_stop_it eval "rug_forward || true; node scripts/cdp-r
 step rug_alarm_rings_with_no_references_and_stops_it eval "rug_forward || true; node scripts/cdp-eval.mjs 9240 \"(() => { try { localStorage.removeItem('yaqeen.rugAlarm.v1'); } catch (e) {} setTimeout(() => location.reload(), 120); return { ok: true, refs: null }; })()\" > artifacts/rug-clear.txt 2>&1; cat artifacts/rug-clear.txt; sleep 8; adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false > artifacts/rug-empty-ring.txt 2>&1; sleep 12; node scripts/cdp-rug-photos.mjs 9240 fresh > artifacts/rug-fresh.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-fresh.txt; cat artifacts/rug-fresh.txt; json_ok artifacts/rug-clear.txt && json_ok artifacts/rug-fresh.txt"
 step rug_alarm_over_the_lock_screen eval "adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell input keyevent KEYCODE_SLEEP; sleep 4; adb shell dumpsys window > artifacts/rug-lock-before.txt 2>&1; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false >/dev/null 2>&1; sleep 12; adb shell dumpsys window > artifacts/rug-lock-window.txt 2>&1; adb exec-out screencap -p > artifacts/rug-lock.png; adb shell dumpsys activity services $PKG > artifacts/rug-lock-svc.txt 2>&1; adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1; adb shell wm dismiss-keyguard >/dev/null 2>&1; adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; grep -qE 'mCurrentFocus=.*com.yaqeen.app' artifacts/rug-lock-window.txt && grep -q AlarmService artifacts/rug-lock-svc.txt"
 
-# ---- the family account, both sides, through the app's own buttons ----
-sh scripts/emu-family.sh
-
 # ---- how long the app takes to be usable, which is the one performance number the report could not give ----
 step cold_start sh scripts/cold-start.sh
 
@@ -948,6 +945,15 @@ step cold_start sh scripts/cold-start.sh
 # One number from one place (package.json). set-version.mjs writes gradle from it; this proves the
 # third place, the label in Settings, so the two can never drift apart again.
 step settings_shows_app_version eval "open_settings || { echo 'SETTINGS: could not reach the Settings screen, so the version line was never read' > artifacts/version-nav.txt; exit 1; }; sh scripts/version-check.sh"
+
+# ---- the family account, both sides, through the app's own buttons ----
+# Placed after the version row and before the Urdu one on purpose. It signs out of the run's account,
+# creates two more accounts through the app's own sign-up form, records prayers on both and signs back in,
+# which leaves a bigger local store than a run without it. cold_start and the version label are measured
+# before it, so their numbers stay comparable with the runs already reported; the Urdu row and the
+# first-run row that follows are indifferent to which account is signed in, and the first-run row wipes
+# the data anyway.
+sh scripts/emu-family.sh
 
 # ---- Urdu on the phone: English text inside a right-to-left screen keeps its punctuation (QA pass 15) ----
 # The rule is one CSS declaration, and the proof measures where the full stop renders rather than trusting
