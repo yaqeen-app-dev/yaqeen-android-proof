@@ -34,13 +34,20 @@
   };
   out.steps.recovery_code_gate = await clearRecoveryGate();
 
-  // ---- open the family screen from the More tab ----
+  // ---- open the family screen the way a person does: the More tab, then its row ----
+  // The gold card paints before the halves do, because the halves wait on the account's own calls.
+  // Run 48476342283: the row judged the role the moment the gold card appeared, one and a half seconds
+  // before the chooser existed, and ten rows after it found no code field, no card and no board. So the
+  // row now waits for the loaded screen - the chooser, or one of the halves - before it looks for a role.
+  const loaded = () => /ما دورك في العائلة|أنشئ رمزاً|رمز الابن|لوحة العائلة|أولياء الأمر المرتبطون/.test(txt());
   let opened = null;
   for (let i = 0; i < 4 && !opened; i++) {
-    click(/^المزيد$/); await sleep(1200);
+    click(/^المزيد$/);
+    await sleep(1200);
     const row = [...document.querySelectorAll('button, div, a')].find((e) => /^حساب العائلة/.test((e.textContent || '').trim()) && e.children.length <= 3);
     if (row) { row.scrollIntoView({ block: 'center' }); row.click(); }
-    opened = await waitFor(() => (/الطرفان يريان أرقاماً عامة فقط/.test(txt()) ? 'family card on screen' : null), 15000);
+    const gold = await waitFor(() => (/الطرفان يريان أرقاماً عامة فقط/.test(txt()) ? true : null), 15000);
+    opened = gold ? await waitFor(() => (loaded() ? 'family screen loaded' : null), 30000) : null;
   }
   out.steps.family_screen_opens = { ok: !!opened, saw: opened ? 'الطرفان يريان أرقاماً عامة فقط' : txt().slice(0, 300) };
 

@@ -24,19 +24,30 @@
   }
 
   // ---- sign out from the account screen ----
+  // The More list rows carry their subtitle inside the same button, so the account row reads
+  // «حسابيMy account» and an exact-text match never found it: run 48476342283 never left the guardian's
+  // session and the child's rows measured the guardian's screen. Match the label prefix instead, wait
+  // for the account screen itself, then press «خروج».
+  const rowByPrefix = (label) => {
+    const r = [...document.querySelectorAll('button, .tab, a')].find((e) => !e.disabled && (e.textContent || '').trim().startsWith(label));
+    if (!r) return false;
+    r.scrollIntoView({ block: 'center' }); r.click(); return true;
+  };
+  const accountScreen = () => /زامن الآن|حذف حسابي|Sync now/.test(txt());
   let outDone = false;
   for (let i = 0; i < 4 && !outDone; i++) {
-    click(/^المزيد$/); await sleep(1200);
-    click(/^حسابي$/); await sleep(1500);
+    click(/^المزيد$/); await sleep(1500);
+    rowByPrefix('حسابي'); await sleep(1500);
+    await waitFor(() => (accountScreen() ? true : null), 15000);
     const hit = click(/^خروج$/);
     if (hit) { outDone = !!(await waitFor(() => !email() || document.querySelector('#yq-pw'), 30000)); }
     if (!outDone) { await sleep(1500); }
   }
-  out.steps.signed_out = { ok: !!outDone, saw: (txt().match(/خروج|تسجيل الدخول|اسم المستخدم/g) || []).join('|') };
+  out.steps.signed_out = { ok: !!outDone, account_screen: accountScreen(), saw: (txt().match(/خروج|زامن الآن|تسجيل الدخول|اسم المستخدم/g) || []).join('|') };
 
   // ---- sign in as the next account through the app's own form ----
   const wallUp = await waitFor(() => document.querySelector('#yq-user'), 30000);
-  if (!wallUp) { click(/^حسابي$/); await waitFor(() => document.querySelector('#yq-user'), 15000); }
+  if (!wallUp) { rowByPrefix('حسابي'); await waitFor(() => document.querySelector('#yq-user'), 20000); }
   const u = document.querySelector('#yq-user');
   const p = document.querySelector('#yq-pw');
   const fill = (el, v) => { if (!el) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); return true; };
