@@ -246,8 +246,13 @@ if ! adb shell dumpsys activity activities 2>/dev/null | grep -m1 mResumedActivi
   adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
   sleep 8
 fi
-if grep -qE "FATAL EXCEPTION|Fatal signal|ANR in $PKG" artifacts/lang-logcat.txt 2>/dev/null; then
+# Only a crash in our own package counts. Run 48570111155's logcat carried two ANRs from
+# com.google.android.apps.nexuslauncher and none from the app, and a package-blind pattern would have
+# written "the app crashed" into the artifact for it.
+if grep -qE "FATAL EXCEPTION|Fatal signal" artifacts/lang-logcat.txt 2>/dev/null && grep -qE "Process: $PKG|>>> $PKG" artifacts/lang-logcat.txt 2>/dev/null; then
   echo "-- the app crashed while the carousel was being dismissed" >> artifacts/lang-app-state.txt
+elif grep -qE "ANR in $PKG" artifacts/lang-logcat.txt 2>/dev/null; then
+  echo "-- the app ANR'd while the carousel was being dismissed" >> artifacts/lang-app-state.txt
 fi
 # Past the carousel, nothing on the screen is Arabic. The app is bilingual, so an Arabic string here
 # would mean it fell back to Arabic on an English phone.
