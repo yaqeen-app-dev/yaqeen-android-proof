@@ -104,7 +104,10 @@
 
   // ---- the guardian's board line is readable, and there is nothing here to write with ----
   const line = 'اللهم اجمعنا على طاعتك في هذه العائلة';
-  const reads = new RegExp(line).test(txt());
+  // The board arrives on its own call, after the halves are drawn, so the row waits for the line before it
+  // judges the screen. Without the wait the "nothing to write with" half is true of a screen that has not
+  // drawn the board at all, which would pass while measuring nothing (run 48490133645).
+  const reads = !!(await waitFor(() => (new RegExp(line).test(txt()) ? true : null), 25000));
   const hasTextarea = !!document.querySelector('textarea');
   const hasSave = !!btn(/^احفظ$/);
   out.steps.member_reads_board_and_cannot_write = {

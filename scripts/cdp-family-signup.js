@@ -70,43 +70,57 @@
   out.steps.account_created = { ok: !!okEmail, email: okEmail, saw: okEmail ? 'the session belongs to the account that was just typed' : txt().slice(0, 300) };
 
   // ---- the recovery code the app shows once, saved the way a person saves it ----
-  // The card sits on top of the sign-up form and the account is not usable until it is answered, so the
-  // run's own screen is the only place the code exists: it is read off the card and typed back.
-  // The digits on the card are Arabic-Indic, and the code line is the first run of six of them; the first
-  // version of this step matched with an escaped class that never matched them, so nothing was typed, the
-  // card stayed up and every family row after it ran against a signed-out app (run 48485483145).
-  // The card's own two lines, not just «حفظته»: run 48487300276 passed the card, the app went to its home
-  // screen, and the step still judged the card up because the loose match found its words elsewhere.
-  const gateUp = () => /كود الاسترجاع/.test(txt()) && /حفظته/.test(txt());
+  // The card sits on top of the sign-up form and the account is not usable until it is answered. The app
+  // only enables «حفظته» when the typed digits match the card exactly, so a successful press is the app's
+  // own proof that the code was read and typed right. The code is read off the card's own element rather
+  // than the first six digits on the page, and re-read if the card re-issues one while the panel is up.
   const latin = (v) => (v || '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660));
+  const gateUp = () => /كود الاسترجاع/.test(txt()) && /حفظته/.test(txt());
+  const cardCode = () => {
+    const d = [...document.querySelectorAll('div')].find((e) => e.children.length === 0 && /^[٠-٩0-9]{6}$/.test((e.innerText || '').trim()));
+    return d ? latin((d.innerText || '').trim()) : '';
+  };
+  const savedBtn = () => [...document.querySelectorAll('button')].find((x) => /حفظته/.test(x.textContent || '')) || null;
   const codeInput = () => {
     const ins = [...document.querySelectorAll('input')];
-    return ins.find((i) => /الرقم/.test(i.placeholder || ''))
-      || ins.find((i) => !i.id && i.type !== 'password' && i.type !== 'hidden')
-      || null;
+    return ins.find((i) => /الرقم/.test(i.placeholder || '')) || ins.find((i) => !i.id && i.type !== 'password' && i.type !== 'hidden') || null;
   };
-  let gate = { ok: false, seen: false };
-  const cardUp = await waitFor(() => (gateUp() ? true : null), 90000);
-  if (cardUp) {
+  // The session the app itself keeps for the person (src/lib/sync.ts writes yaqeen.user.v1 when the card
+  // is answered). The auth token can arrive a moment later, so this is what the step checks.
+  const holdsThisAccount = () => {
+    try {
+      const u = JSON.parse(localStorage.getItem('yaqeen.user.v1') || 'null');
+      return !!(u && JSON.stringify(u).toLowerCase().includes('__USER__'.toLowerCase()));
+    } catch { return false; }
+  };
+  let gate = { ok: false, seen: false, tries: 0, codes: [] };
+  if (await waitFor(() => (gateUp() ? true : null), 90000)) {
     gate.seen = true;
-    const raw = (txt().match(/[٠-٩]{6}|[0-9]{6}/) || [''])[0];
-    const code = latin(raw);
-    const inp = codeInput();
-    gate.found = { code: code, length: code.length, input: !!inp, placeholder: inp ? (inp.placeholder || '') : null };
-    if (inp && code.length === 6) {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, code);
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
-      await sleep(600);
-      const b = [...document.querySelectorAll('button')].find((x) => /حفظته/.test(x.textContent || ''));
-      if (b) {
+    for (let i = 0; i < 4 && !gate.ok; i++) {
+      const code = cardCode();
+      const inp = codeInput();
+      gate.codes.push(code);
+      if (code.length === 6 && inp) {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, code);
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        await sleep(700);
+      }
+      const b = savedBtn();
+      gate.button_enabled = !!(b && !b.disabled);
+      if (b && !b.disabled) {
         b.click();
-        // gone is not enough: the app has to leave the sign-up screen for this account
-        const done = await waitFor(() => (!gateUp() && email() ? true : null), 60000);
-        gate = { ...gate, ok: !!done, typed: 6, diag: { card_up: gateUp(), session: !!email() } };
+        gate.tries += 1;
+        gate.ok = !!(await waitFor(() => (!gateUp() && holdsThisAccount() ? true : null), 40000));
+      } else {
+        await sleep(1500);
       }
     }
   }
-  out.steps.recovery_saved = { ok: !!gate.ok, seen: !!gate.seen, typed: gate.typed || 0, found: gate.found || null, saw: gate.ok ? 'the recovery card is gone and the app holds this account session' : txt().slice(0, 300) };
+  out.steps.recovery_saved = {
+    ok: !!gate.ok, seen: !!gate.seen, typed: gate.ok ? 6 : 0, tries: gate.tries,
+    codes: gate.codes, button_enabled: !!gate.button_enabled,
+    saw: gate.ok ? 'the recovery card is gone and the app holds this account session' : txt().slice(0, 300),
+  };
 
   out.ok = !!(left && okEmail && gate.ok);
   return out;
