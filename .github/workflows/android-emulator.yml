@@ -26,12 +26,16 @@ on:
         description: 'Family-account rows only, after install, launch and sign-in (1 yes, 0 no)'
         default: '0'
         required: false
+      lang_only:
+        description: 'Language job only, about five minutes, for re-testing that row alone (1 yes, 0 no)'
+        default: '0'
+        required: false
 
 jobs:
   emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 125
-    if: ${{ inputs.speech_only != '1' }}
+    if: ${{ inputs.speech_only != '1' && inputs.lang_only != '1' }}
     strategy:
       fail-fast: false
       matrix:
@@ -192,7 +196,7 @@ jobs:
   speech:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    if: ${{ inputs.speech != '0' }}
+    if: ${{ inputs.speech != '0' && inputs.lang_only != '1' }}
     name: emulator-api34-speech
     steps:
       - uses: actions/checkout@v4
