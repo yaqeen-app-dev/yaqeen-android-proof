@@ -83,8 +83,13 @@ for (const spec of specs) {
   // The prayer-tracking grid printed 1..31 inside «ديسمبر ٢٠٢٦» and no row looked at that screen: the
   // static gate only flags a formatter used wrongly, and a bare number in JSX never reaches a formatter.
   // Character codes instead of a regex range so the expression carries no escapes of its own.
+  // The digit probe reads each element, not each line. Two blind spots the line read had, both seen on the
+  // 1.0.55 build: a number in its own element never shares a line with the Arabic sentence it belongs to
+  // (the kaaba counter reads "0/7" alone), and one Latin word anywhere on the line excused every Latin
+  // digit beside it (the stocks sentence carries "AAOIFI" and four Latin percentages). The element's own
+  // text is checked, with the nearest Arabic block around it as context.
   const digitProbe = await evaluate(
-    "(() => { const A0 = String.fromCharCode(1536); const A1 = String.fromCharCode(1791); const NL = String.fromCharCode(10); const ar = (s) => [...s].filter((c) => c >= A0 && c <= A1).length; return (document.body.innerText || '').split(NL).map((s) => s.trim()).filter((s) => s && /[0-9]/.test(s) && ar(s) >= 3 && !/[A-Za-z]{3,}/.test(s)).slice(0, 12); })()",
+    "(() => { const A0 = String.fromCharCode(1536); const A1 = String.fromCharCode(1791); const ar = (s) => [...s].filter((c) => c >= A0 && c <= A1).length; const out = []; const seen = new Set(); for (const e of document.querySelectorAll('body *')) { if (e.children.length) continue; const t = (e.textContent || '').replace(/\\s+/g, ' ').trim(); if (!t || !/[0-9]/.test(t)) continue; let block = ''; let n = e; for (let k = 0; k < 4 && n; k++) { n = n.parentElement; if (!n) continue; const bt = (n.textContent || '').replace(/\\s+/g, ' ').trim(); if (ar(bt) >= 3) { block = bt.slice(0, 200); break; } } if (ar(block) < 3) continue; const key = t + '|' + block.slice(0, 40); if (seen.has(key)) continue; seen.add(key); out.push({ t, block }); } return out.slice(0, 30); })()",
   );
   const cap = await send('Page.captureScreenshot', { format: 'png' });
   let shot = false;
@@ -133,19 +138,25 @@ console.log(`ROWS ${rowPhrases} feature phrases asserted on their own screen, ${
 // citation, a licence, a phone number, a version label and a code alphabet stay Latin. The row used to
 // count those as defects too, so it could never go green on a build that followed the rule. Split them:
 // a line that is one of the allowed kinds is reported, not failed.
-const allowedDigits = (s) =>
-  /CC BY/.test(s) ||
-  /·\s*\d/.test(s) ||
-  /\d+:\d+/.test(s) ||
-  /^الإصدار:/.test(s) ||
-  // «(البقرة 282)»: a Quran citation in parentheses. A limit label of the same shape, «(الحد 5)», is a
-  // number a person reads, so it is excluded by name rather than by shape.
-  (!/الحد/.test(s) && /\d{1,3}/.test(s) && /[(][^()]*[\u0600-\u06FF]{4,}[^()]*[)]/.test(s) && !/[A-Za-z]/.test((s.match(/[(][^()]*[)]/) || [''])[0])) ||
-  (/اتصل|الخط|النجدة|الساخن/.test(s) && /\d{3,}/.test(s));
+const allowedDigits = (leaf, block) => {
+  const c = leaf + ' ' + block;
+  // a URL, a Latin token or a Latin word of its own is not an Arabic line
+  if (/https?:|www\.|\.(org|com|net|app|gov)\b/i.test(leaf)) return true;
+  if (/[A-Za-z]{2,}[- ]?\d/.test(leaf)) return true;
+  if (/[A-Za-z]{3,}/.test(leaf)) return true;
+  // a licence or a version label
+  if (/CC BY|الملك العام|بترخيص|الإصدار|رخصة/.test(c)) return true;
+  // a Quran citation: «الزمر · 53», «القرآن 13:28», «(البقرة 282)». A limit label of the same shape,
+  // «(الحد 5)», is a number a person reads, so it is excluded by name rather than by shape.
+  if (!/الحد/.test(c) && (/[\u0600-\u06FF]{3,}\s*·\s*[0-9]+/.test(leaf) || /[0-9]+:[0-9]+/.test(leaf) || /[(][^()]*[\u0600-\u06FF]{4,}[^()]*[0-9]+[^()]*[)]/.test(c))) return true;
+  // a phone number
+  if (/(اتصل|الخط|النجدة|الساخن|الخط الساخن)/.test(c) && /[0-9]{3,}/.test(leaf)) return true;
+  return false;
+};
 for (const r of results) {
-  const lines = r.digits || [];
-  r.digitsAllowed = lines.filter(allowedDigits);
-  r.digitsBlocked = lines.filter((l) => !allowedDigits(l));
+  const items = Array.isArray(r.digits) ? r.digits : [];
+  r.digitsAllowed = items.filter((d) => allowedDigits(d.t, d.block)).map((d) => d.t);
+  r.digitsBlocked = items.filter((d) => !allowedDigits(d.t, d.block)).map((d) => `${d.t} | ${d.block.slice(0, 90)}`);
 }
 const blockedViews = results.filter((r) => (r.digitsBlocked || []).length);
 const blockedLines = blockedViews.reduce((n, r) => n + r.digitsBlocked.length, 0);
