@@ -35,6 +35,30 @@ subst() { # src dst KEY=VALUE...
   node -e 'const fs=require("fs");let s=fs.readFileSync(process.argv[1],"utf8");for(const kv of process.argv.slice(3)){const i=kv.indexOf("=");s=s.split(kv.slice(0,i)).join(kv.slice(i+1));}fs.writeFileSync(process.argv[2],s)' "$@"
 }
 
+srvmarks() { # file -> 0 when the account's server copy of prayerLog holds five or more marks
+  node -e '
+    const fs = require("fs");
+    let j = {};
+    try { j = JSON.parse(fs.readFileSync(process.argv[1], "utf8").split("\n")[0]); } catch (e) { console.log("the server artifact is unreadable"); process.exit(1); }
+    const v = (j && j.value) || {};
+    const n = Object.values(v).reduce((a, l) => a + (Array.isArray(l) ? l.length : 0), 0);
+    console.log("the server copy holds " + n + " prayer marks: " + JSON.stringify(v).slice(0, 200));
+    process.exit(n >= 5 ? 0 : 1);
+  ' "$1"
+}
+
+rowsh() { # name command... -> PASS when the command exits 0
+  _n=$1
+  shift
+  if "$@" > /tmp/family-rowsh.txt 2>&1; then
+    cat /tmp/family-rowsh.txt
+    echo "PASS $_n" >> "$OUT"
+  else
+    cat /tmp/family-rowsh.txt
+    echo "FAIL $_n" >> "$OUT"
+  fi
+}
+
 famfield() { # file step phrase -> prints that step, exits 0 only when ok and the phrase is in it
   node -e '
     const fs = require("fs");
@@ -115,7 +139,15 @@ say "child prays and syncs"
 node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-family-pray.js > artifacts/family-pray-child.json 2>&1
 head -c 900 artifacts/family-pray-child.json; echo
 row family_child_prays_five_times artifacts/family-pray-child.json prayers_marked "سلسلة"
-row family_child_syncs_the_prayers artifacts/family-pray-child.json synced "Sync now"
+row family_child_syncs_the_prayers artifacts/family-pray-child.json synced '"synced":true'
+# The button a person presses must not take the prayers away again: the same Account screen is read before
+# and after it, and the count has to be the same and not zero.
+row family_child_prayers_survive_the_sync_button artifacts/family-pray-child.json synced '"survived":true'
+# And the account's own copy has to hold them, read from outside the app.
+sleep 8
+YQ_E2E_USER="$CHILD_USER" YQ_E2E_PASS="$CHILD_PASS" node scripts/sync-server.mjs get prayerLog > artifacts/family-child-server-prayerLog.txt 2>&1
+cat artifacts/family-child-server-prayerLog.txt
+rowsh family_child_prayers_reach_the_server srvmarks artifacts/family-child-server-prayerLog.txt
 
 # ---- the guardian: sign up through the app's own form ----
 say "guardian sign-up"
@@ -133,7 +165,12 @@ say "guardian prays and syncs"
 node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-family-pray.js > artifacts/family-pray-guardian.json 2>&1
 head -c 900 artifacts/family-pray-guardian.json; echo
 row family_guardian_prays_five_times artifacts/family-pray-guardian.json prayers_marked "سلسلة"
-row family_guardian_syncs_the_prayers artifacts/family-pray-guardian.json synced "Sync now"
+row family_guardian_syncs_the_prayers artifacts/family-pray-guardian.json synced '"synced":true'
+row family_guardian_prayers_survive_the_sync_button artifacts/family-pray-guardian.json synced '"survived":true'
+sleep 8
+YQ_E2E_USER="$GUARD_USER" YQ_E2E_PASS="$GUARD_PASS" node scripts/sync-server.mjs get prayerLog > artifacts/family-guardian-server-prayerLog.txt 2>&1
+cat artifacts/family-guardian-server-prayerLog.txt
+rowsh family_guardian_prayers_reach_the_server srvmarks artifacts/family-guardian-server-prayerLog.txt
 
 # ---- the guardian half: role, the child's code, the child's name and numbers, the board, the lockout ----
 say "guardian phase"

@@ -44,11 +44,25 @@
   };
 
   // ---- push it, so the other account reads it ----
+  // The Account screen prints how many prayers this account has logged, so the same screen can be read
+  // before and after the button. Run 48487300276: pressing «زامن الآن» replaced the device's copy with the
+  // account's older one, five prayers became none, and the empty copy was pushed back up, so the other
+  // side's card read zero. The row keeps that fact instead of hiding it.
   click(/^المزيد$/); await sleep(1200);
   rowByPrefix('حسابي'); await sleep(1500);
+  const loggedCount = () => {
+    const m = (txt().match(/صلوات مسجلة[\s\S]{0,40}?([٠-٩0-9]+)/) || [])[1];
+    return m === undefined ? null : digits(m);
+  };
+  const before = loggedCount();
   const synced = click(/^زامن الآن$/);
-  await sleep(6000);
-  out.steps.synced = { ok: !!synced, saw: synced ? 'the account screen Sync now button was pressed' : txt().slice(0, 200) };
+  await sleep(9000);
+  const after = loggedCount();
+  out.steps.synced = {
+    ok: !!synced, synced, logged_before: before, logged_after: after,
+    survived: before !== null && after !== null && Number(before) > 0 && before === after,
+    saw: synced ? `prayers logged on the account screen: ${before} before the button, ${after} after it` : txt().slice(0, 200),
+  };
   out.ok = !!(onPrayer && out.steps.prayers_marked.ok);
   return out;
 })()
