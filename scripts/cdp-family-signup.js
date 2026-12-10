@@ -45,18 +45,54 @@
   out.steps.signed_out = { ok: !!left, saw: left ? 'the sign-in form is up with no session' : txt().slice(0, 200) };
 
   // ---- the app's own sign-up form ----
-  if (!formUp()) { rowByPrefix('حسابي'); await waitFor(() => (formUp() ? true : null), 20000); }
-  if (!document.querySelector('#yq-first')) { click(/^حساب جديد$/); await waitFor(() => (document.querySelector('#yq-first') ? true : null), 15000); }
-  const firstOk = setVal('#yq-first', '__FIRST__');
-  const ageOk = '__AGE__' === 'minor' ? chip(/^أقل من ١٨$/) : chip(/^٣٥.٤٤$/);
+  // Reaching the form is a step of its own, and it is not one click. Run 48505987145: this row signed the
+  // run's account out, the panel came back with «حساب جديد» still disabled while the sign-out settled, the
+  // single click did nothing, and the row then typed into fields that were not on the screen and waited four
+  // minutes for an account it had never submitted. So the switch is retried until #yq-first is really there,
+  // every field is read back after it is typed, and a form that never appears fails with the buttons that
+  // were on the screen instead of a silent 240 s wait.
+  const signupUp = () => !!document.querySelector('#yq-first');
+  const buttonsOnScreen = () => [...document.querySelectorAll('button')].map((b) => (b.textContent || '').trim()).filter(Boolean).slice(0, 25);
+  let reached = signupUp();
+  for (let i = 0; i < 5 && !reached; i++) {
+    if (!document.querySelector('#yq-user')) {
+      rowByPrefix('حسابي');
+      await waitFor(() => (document.querySelector('#yq-user') ? true : null), 10000);
+    }
+    click(/^حساب جديد$/);
+    reached = !!(await waitFor(() => (signupUp() ? true : null), 6000));
+    if (!reached) await sleep(1500);
+  }
+  out.steps.signup_form = { ok: reached, seen: reached, buttons: reached ? [] : buttonsOnScreen() };
+  if (!reached) {
+    out.steps.form_filled = { ok: false, first: false, age: false, family: false, gender: false, muslim: false, username: false, password: false, pressed: false, saw: 'the sign-up form never appeared; buttons on screen: ' + buttonsOnScreen().join(' | ') };
+    out.steps.account_created = { ok: false, email: null, saw: 'nothing was submitted, so no account can exist' };
+    out.steps.recovery_saved = { ok: false, seen: false, typed: 0, tries: 0, codes: [], button_enabled: false, saw: 'nothing was submitted, so no recovery card can appear' };
+    return out;
+  }
+  const setChecked = (sel, v) => {
+    const ok = setVal(sel, v);
+    const el = document.querySelector(sel);
+    return !!(ok && el && el.value === v);
+  };
+  // A chip is a press on the app's own control, and the app reports the result itself: Chip renders
+  // aria-pressed, so "pressed" means the control now says it is on, not that a click returned true.
+  const chipOn = async (re) => {
+    if (!chip(re)) return false;
+    await sleep(400);
+    const c = [...document.querySelectorAll('button')].find((b) => re.test((b.textContent || '').trim()));
+    return !!(c && c.getAttribute('aria-pressed') === 'true');
+  };
+  const firstOk = setChecked('#yq-first', '__FIRST__');
+  const ageOk = '__AGE__' === 'minor' ? await chipOn(/^أقل من ١٨$/) : await chipOn(/^٣٥.٤٤$/);
   let familyOk = true, genderOk = true, muslimOk = true;
   if ('__AGE__' !== 'minor') {
-    familyOk = setVal('#yq-family', '__FAMILY__');
-    genderOk = chip(/^ذكر$/);
-    muslimOk = chip(/^مسلم \/ مسلمة$/);
+    familyOk = setChecked('#yq-family', '__FAMILY__');
+    genderOk = await chipOn(/^ذكر$/);
+    muslimOk = await chipOn(/^مسلم \/ مسلمة$/);
   }
-  const userOk = setVal('#yq-user', '__USER__');
-  const passOk = setVal('#yq-pw', '__PASS__');
+  const userOk = setChecked('#yq-user', '__USER__');
+  const passOk = setChecked('#yq-pw', '__PASS__');
   await sleep(500);
   const pressed = click(/^إنشاء الحساب$/);
   out.steps.form_filled = {

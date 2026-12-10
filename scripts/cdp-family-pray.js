@@ -22,22 +22,43 @@
   }
   out.steps.prayer_screen = { ok: !!onPrayer, saw: onPrayer || txt().slice(0, 200) };
 
-  // ---- five presses, one per prayer ----
+  // ---- read what is already marked, then press only what is not ----
+  // Run 48505987145: the device still held 3 marks from the child phase of the same run, the row pressed all
+  // five chips blindly, and five toggles left 2 of 5 marked - so a correct screen failed a row that never
+  // looked at its starting state. Chip renders aria-pressed, so the state is readable and the row can own it:
+  // press only the unmarked prayers and then require the app's own line to read ٥/٥.
   const names = ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء'];
+  // The prayer chips are the app's Chip controls (class pill, aria-pressed). A plain button whose text
+  // starts with the prayer name can be a reminder row instead, so the pill is preferred and the element
+  // that was read is the element that gets pressed.
+  const chipOf = (n) => [...document.querySelectorAll('button.pill')].find((b) => (b.textContent || '').trim().startsWith(n))
+    || [...document.querySelectorAll('button')].find((b) => (b.textContent || '').trim().startsWith(n));
+  const chipState = () => names.map((n) => {
+    const c = chipOf(n);
+    return { prayer: n, found: !!c, pill: !!(c && c.classList.contains('pill')), on: !!(c && (c.getAttribute('aria-pressed') === 'true' || c.classList.contains('active'))) };
+  });
+  const before_state = chipState();
   const marked = [];
-  for (const n of names) {
+  for (const st of before_state) {
+    if (!st.found) { marked.push({ prayer: st.prayer, pressed: false, already: false, missing: true }); continue; }
+    if (st.on) { marked.push({ prayer: st.prayer, pressed: false, already: true }); continue; }
     const before = txt();
-    const hit = click(new RegExp('^' + n));
+    const el = chipOf(st.prayer);
+    let hit = false;
+    if (el) { el.scrollIntoView({ block: 'center' }); el.click(); hit = true; }
     await sleep(700);
-    marked.push({ prayer: n, pressed: hit, changed: txt() !== before });
+    const after = chipOf(st.prayer);
+    marked.push({ prayer: st.prayer, pressed: hit, already: false, on_now: !!(after && after.getAttribute('aria-pressed') === 'true'), changed: txt() !== before });
   }
+  const after_state = chipState();
   const line = (txt().match(/سلسلة[^\n]*|ابدأ سلسلتك[^\n]*/) || [''])[0];
   const today = (line.match(/اليوم\s*([٠-٩0-9]+)\s*\/\s*([٠-٩0-9]+)/) || []).slice(1);
   const streak = (line.match(/سلسلة\s*([٠-٩0-9]+)/) || [])[1] || null;
   const digits = (s) => (s || '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660));
+  const allMarked = after_state.every((st) => st.on);
   out.steps.prayers_marked = {
-    ok: marked.filter((m) => m.pressed).length === 5 && digits(today[0]) === '5',
-    marked, line,
+    ok: allMarked && digits(today[0]) === '5',
+    marked, before_state, after_state, line,
     today: today[0] ? digits(today[0]) : null, of: today[1] ? digits(today[1]) : null,
     streak: streak ? digits(streak) : null,
     saw: line || txt().slice(0, 200),

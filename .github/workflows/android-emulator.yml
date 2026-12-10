@@ -30,7 +30,7 @@ on:
 jobs:
   emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 125
     if: ${{ inputs.speech_only != '1' }}
     strategy:
       fail-fast: false
@@ -94,10 +94,13 @@ jobs:
             mkdir -p artifacts
             set -o pipefail
             sh scripts/set-phone-locale.sh 2>&1 | tee artifacts/phone-locale.txt
-            # 3300 s was less than the flow now needs: run 48277102357 was cut off after
-            # rug_alarm_rings_with_camera_denied at 57 minutes, with the photo rows, the camera rows and
-            # everything after them never run. The cap is raised to 75 minutes, inside the job's own limit.
-            timeout 4500 stdbuf -oL sh scripts/emu-smoke.sh 2>&1 | tee artifacts/script.log
+            # The cap has been raised twice for the same reason and it is still the thing that ends the
+            # run: 48277102357 was cut off at 57 minutes, then 48505987145 at 75 minutes, this time in the
+            # middle of the family block - the flow had reached it (the version row no longer ends the
+            # flow) and was killed while printing the last member row, so the Urdu and first-run rows never
+            # ran. The family block costs about 18 minutes on top of a 57-minute flow. 105 minutes inside a
+            # 125-minute job leaves room for the tail and the artifact upload.
+            timeout 6300 stdbuf -oL sh scripts/emu-smoke.sh 2>&1 | tee artifacts/script.log
             rc=$?
             echo "smoke exit status: $rc"
             cp -f artifacts/script.log artifacts/api-${{ matrix.api }}-script.log 2>/dev/null || true
