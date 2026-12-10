@@ -84,10 +84,15 @@
   const figures = card ? [...card.querySelectorAll('div')].filter((d) => d.style.fontSize === '22px').map((d) => (d.innerText || '').trim()) : [];
   const labels = card ? [...card.querySelectorAll('.tiny')].map((d) => (d.innerText || '').trim()).filter((t) => /أيام مواظبة|صلوات هذا الأسبوع|الختمة/.test(t)) : [];
   const nameLine = card ? (card.querySelector('div') || {}).innerText || '' : '';
+  const cardText = card ? (card.innerText || '').replace(/\s+/g, ' ') : '';
+  // The name has to be the one the child typed into the app's own sign-up form, and the prayers figure has
+  // to be a number the child really recorded - not the app's fallback and not a zero.
+  const nameOk = cardText.includes('__CHILD_NAME__');
+  const prayersOk = figures.some((f) => /[\u0660-\u0669]/.test(f) && f.indexOf('/') > 0 && f.replace(/[^0-9\u0660-\u0669]/g, '').replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))[0] !== '0');
   out.steps.guardian_links_child = {
     ok: !!card && labels.length >= 3, typed, clicked, figures, labels,
-    child_name: (nameLine || '').trim().slice(0, 40),
-    saw: card ? (card.innerText || '').replace(/\s+/g, ' ').slice(0, 300) : txt().slice(-300),
+    child_name: (nameLine || '').trim().slice(0, 40), name_matches_the_typed_name: nameOk, prayers_are_not_zero: prayersOk,
+    saw: cardText.slice(0, 300),
   };
 
   // ---- the board: write a line and press «احفظ» ----

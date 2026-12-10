@@ -33,6 +33,15 @@ async function create() {
     console.error('signup failed', r.status, JSON.stringify(body).slice(0, 300));
     process.exit(1);
   }
+  // Mark it is_test on the server so a database-side count cannot swallow it. The account sets the flag
+  // on its own profile row, which RLS allows and which needs no service key; the app never reads is_test.
+  try {
+    await fetch(`${URLBASE}/rest/v1/profiles?id=eq.${body.user.id}`, {
+      method: 'PATCH',
+      headers: { apikey: KEY, authorization: `Bearer ${body.access_token}`, 'content-type': 'application/json', Prefer: 'return=representation' },
+      body: JSON.stringify({ is_test: true }),
+    });
+  } catch { /* the account works either way; the flag is for counts */ }
   fs.writeFileSync(out, JSON.stringify({ username, password, email: `${username}@${DOMAIN}`, user_id: body.user?.id }), { mode: 0o600 });
   console.log(username);
 }

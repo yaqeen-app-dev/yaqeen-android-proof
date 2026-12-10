@@ -75,9 +75,14 @@
   const plabels = parentBlock ? [...parentBlock.querySelectorAll('.tiny')].map((d) => (d.innerText || '').trim()).filter((t) => t === 'أيام مواظبة' || t === 'صلوات هذا الأسبوع' || t === 'الختمة') : [];
   const blockText = parentBlock ? (parentBlock.innerText || '').replace(/\s+/g, ' ') : '';
   const nameOnly = parentBlock ? ((parentBlock.querySelector('div') || {}).innerText || '').trim().slice(0, 40) : '';
+  // The guardian's name must be the one typed into the app's own sign-up form, and the prayers figure a
+  // number the guardian really recorded.
+  const nameOk = blockText.includes('__GUARD_NAME__');
+  const prayersOk = pfigures.some((f) => f.indexOf('/') > 0 && f.replace(/[^0-9\u0660-\u0669]/g, '').replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))[0] !== '0');
   out.steps.member_sees_the_guardian = {
     ok: !!parentBlock && plabels.length >= 3, figures: pfigures, labels: plabels,
-    guardian_name: nameOnly, saw: blockText.slice(0, 400),
+    guardian_name: nameOnly, name_matches_the_typed_name: nameOk, prayers_are_not_zero: prayersOk,
+    saw: blockText.slice(0, 400),
   };
 
   // ---- the guardian's board line is readable, and there is nothing here to write with ----
