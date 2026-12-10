@@ -125,16 +125,27 @@ if (!install || install.ok !== true) done({ ok: false, stage: 'install', install
 // canvas stream to the live video element instead and wait for real frames; the artifact says which
 // frame size it got either way.
 const attachCam = async () => {
+  // Run 48493693016: the app opens the camera only when «افتح الكاميرا» is pressed, so on the two alarm
+  // rows there was no <video> at all when this ran, and the row then captured whatever the element had -
+  // the emulator's own 2x2 px camera. Wait for the element, and if it is holding a stream that is not the
+  // canvas, swap it (pause, null, assign, play) instead of assigning over a playing element.
   const r = await evaluate(`(async () => {
-    const v = document.querySelector('video');
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    let v = null;
+    for (let i = 0; i < 40; i++) { v = document.querySelector('video'); if (v) break; await wait(200); }
     if (!v) return { ok: false, why: 'no video element on the screen' };
-    if (v.srcObject !== window.__rugCam) v.srcObject = window.__rugCam;
-    try { await v.play(); } catch (e) {}
-    for (let i = 0; i < 60; i++) {
-      if (v.videoWidth >= 16 && v.readyState >= 2) return { ok: true, w: v.videoWidth, h: v.videoHeight };
-      await new Promise((r) => setTimeout(r, 150));
+    const before = { w: v.videoWidth, h: v.videoHeight, tracks: v.srcObject ? v.srcObject.getVideoTracks().map((t) => t.readyState) : null };
+    if (v.srcObject !== window.__rugCam) {
+      try { v.pause(); } catch (e) {}
+      try { v.srcObject = null; } catch (e) {}
+      v.srcObject = window.__rugCam;
+      try { await v.play(); } catch (e) {}
     }
-    return { ok: false, why: 'no frames from the canvas', w: v.videoWidth, h: v.videoHeight, rs: v.readyState };
+    for (let i = 0; i < 60; i++) {
+      if (v.videoWidth >= 16 && v.readyState >= 2) return { ok: true, w: v.videoWidth, h: v.videoHeight, before, swapped: before.w !== v.videoWidth };
+      await wait(150);
+    }
+    return { ok: false, why: 'no frames from the canvas', w: v.videoWidth, h: v.videoHeight, rs: v.readyState, before };
   })()`);
   return r;
 };
@@ -208,15 +219,17 @@ if (mode === 'record') {
 
 if (mode === 'wrong') {
   await setPattern('B');
-  const attached = await attachCam();
   const cam = await openCam();
+  const attached = await attachCam();
   const messages = [];
   for (let i = 0; i < 3; i++) {
-    await capture();
+    const one = await capture();
     const screen = await evaluate(readScreen);
     messages.push({
       saysNotTheSame: /ليست نفس المكان|not the same place/i.test(screen.text),
       stillRinging: /المنبّه يعمل|alarm is ringing/i.test(screen.text),
+      frame: one.frame,
+      screen: screen.text.slice(0, 240),
     });
   }
   const st = await evaluate(alarmState);
@@ -254,8 +267,8 @@ if (mode === 'fresh') {
 
 if (mode === 'match') {
   await setPattern('A');
-  const attached = await attachCam();
   const cam = await openCam();
+  const attached = await attachCam();
   const one = await capture();
   const screen1 = await evaluate(readScreen);
   const two = await capture();
@@ -270,7 +283,8 @@ if (mode === 'match') {
     one,
     two,
     firstSaysMatched: /طابق|Matched/i.test(screen1.text),
-    screen: screen2.text.slice(0, 200),
+    screen1: screen1.text.slice(0, 240),
+    screen: screen2.text.slice(0, 240),
     state: st,
   });
 }
