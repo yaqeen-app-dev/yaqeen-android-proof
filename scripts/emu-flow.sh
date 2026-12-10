@@ -951,7 +951,12 @@ step cold_start sh scripts/cold-start.sh
 # ---- the version the user sees: it must be the version the package was built with ----
 # One number from one place (package.json). set-version.mjs writes gradle from it; this proves the
 # third place, the label in Settings, so the two can never drift apart again.
-step settings_shows_app_version eval "open_settings || { echo 'SETTINGS: could not reach the Settings screen, so the version line was never read' > artifacts/version-nav.txt; exit 1; }; sh scripts/version-check.sh"
+# cold_start relaunches the app, and a relaunch gives the WebView a new devtools socket: the old forward is
+# dead. In run 48493693016 the version row's node process then died on that socket and the `exit` inside its
+# eval ended the whole flow, so the family block and the last three rows never ran and the run still read as
+# a two-row failure. The socket is re-forwarded here and the step can no longer take the flow down with it.
+SOCK_VER=$(sock_now); [ -n "$SOCK_VER" ] && adb forward tcp:9223 localabstract:$SOCK_VER >/dev/null 2>&1
+step settings_shows_app_version eval "if open_settings; then sh scripts/version-check.sh; else echo 'SETTINGS: could not reach the Settings screen, so the version line was never read' > artifacts/version-nav.txt; false; fi"
 
 # ---- the family account, both sides, through the app's own buttons ----
 # Placed after the version row and before the Urdu one on purpose. It signs out of the run's account,
