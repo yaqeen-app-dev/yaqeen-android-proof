@@ -41,7 +41,11 @@ if ! grep -qi success artifacts/first-run-clear.txt; then
   echo "pm clear did not report success: $(cat artifacts/first-run-clear.txt), so this row cannot judge the first run"
   exit 1
 fi
-node scripts/cdp-eval.mjs 9237 "(() => {
+# CDP_KEEP_INTRO=1 and CDP_NO_SEAM=1: cdp-eval dismisses the welcome carousel before every expression
+# unless it is told not to, and that dismissal IS the first-run setup. Run 48524440245 read this row as
+# "no next button on the first screen" while the flags read afterwards said onboarded:true and
+# device_onboarded:1 - the helper had clicked the setup away and then judged the screen it landed on.
+CDP_KEEP_INTRO=1 CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9237 "(() => {
   const s = localStorage.getItem('yaqeen.settings.v1');
   const dev = localStorage.getItem('yaqeen.device.onboarded');
   let onboarded = null;
@@ -52,6 +56,6 @@ cat artifacts/first-run-flags.txt
 
 # 2. Judge the screen, after it has painted. The app is allowed a few seconds; the body text goes into
 #    the artifact either way so a red row says which screen it actually saw.
-node scripts/cdp-eval.mjs 9237 @scripts/cdp-firstrun.js > artifacts/first-run.txt 2>&1 || true
+CDP_KEEP_INTRO=1 CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9237 @scripts/cdp-firstrun.js > artifacts/first-run.txt 2>&1 || true
 head -c 800 artifacts/first-run.txt
 node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync("artifacts/first-run.txt","utf8"));process.exit(j&&j.ok===true?0:1)}catch(e){process.exit(1)}'

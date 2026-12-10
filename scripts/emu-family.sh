@@ -114,6 +114,9 @@ RUN_PASS=${YQ_E2E_PASS:-}
 say "child ${CHILD_USER}, guardian ${GUARD_USER}, run account ${RUN_USER:-none}"
 
 # ---- the child: sign up through the app's own form ----
+say "session before the family rows"
+node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-session.js > artifacts/family-session-before.json 2>&1
+head -c 400 artifacts/family-session-before.json; echo
 say "child sign-up"
 subst scripts/cdp-family-signup.js artifacts/family-signup-child.js \
   "__FIRST__=$CHILD_NAME" "__FAMILY__=تجربة" "__USER__=$CHILD_USER" "__PASS__=$CHILD_PASS" "__AGE__=minor"

@@ -43,6 +43,12 @@
     if (!left) await sleep(1200);
   }
   out.steps.signed_out = { ok: !!left, saw: left ? 'the sign-in form is up with no session' : txt().slice(0, 200) };
+  // Whether the app arrived with a session at all: a full run leaves it on the settings screen and, in
+  // two runs now, with no session, which the row has to survive instead of assuming it signed one out.
+  out.steps.session_before = {
+    had_session: !!email(),
+    saw: email() ? 'the app held a session when the family rows started' : 'the app held no session when the family rows started',
+  };
 
   // ---- the app's own sign-up form ----
   // Reaching the form is a step of its own, and it is not one click. Run 48505987145: this row signed the
@@ -54,13 +60,23 @@
   const signupUp = () => !!document.querySelector('#yq-first');
   const buttonsOnScreen = () => [...document.querySelectorAll('button')].map((b) => (b.textContent || '').trim()).filter(Boolean).slice(0, 25);
   let reached = signupUp();
-  for (let i = 0; i < 5 && !reached; i++) {
+  for (let i = 0; i < 6 && !reached; i++) {
     if (!document.querySelector('#yq-user')) {
-      rowByPrefix('حسابي');
+      // The account screen is reached from the More list: «حسابي» is a row there, not on the settings
+      // screen the flow leaves the app on. Run 48524440245 clicked «حسابي» on the settings screen, found
+      // nothing, and then spent five rounds clicking a «حساب جديد» that was not there either.
+      if (!rowByPrefix('حسابي')) {
+        click(/^المزيد$/);
+        await sleep(1500);
+        rowByPrefix('حسابي');
+      }
       await waitFor(() => (document.querySelector('#yq-user') ? true : null), 10000);
     }
-    click(/^حساب جديد$/);
-    reached = !!(await waitFor(() => (signupUp() ? true : null), 6000));
+    if (document.querySelector('#yq-user') && !signupUp()) {
+      click(/^حساب جديد$/);
+      await waitFor(() => (signupUp() ? true : null), 6000);
+    }
+    reached = signupUp();
     if (!reached) await sleep(1500);
   }
   out.steps.signup_form = { ok: reached, seen: reached, buttons: reached ? [] : buttonsOnScreen() };
