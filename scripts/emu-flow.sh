@@ -347,6 +347,16 @@ step lang_gate_refuses_a_stored_french sh -c "node scripts/cdp-eval.mjs 9223 @sc
 # language write or the reload dropped it; if it is still here, the Account screen was simply showing a
 # state the check did not wait for, and the fix belongs in the check.
 step session_after_the_language_step sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-after.txt 2>&1; head -c 700 artifacts/session-after.txt; json_ok artifacts/session-after.txt"
+
+# ---- family-only run: install, launch, sign in and the language gate above have already run, so go
+# straight to the family block. The rows live in scripts/emu-family.sh so a full run uses the same ones.
+if [ "${EMU_ONLY:-}" = family ]; then
+  echo "EMU_ONLY=family: running only the family block" >> artifacts/flow-debug.txt
+  sh scripts/emu-family.sh
+  cat "$OUT"
+  ! grep -q FAIL "$OUT"
+  exit $?
+fi
 step account_shows_its_short_code sh -c "sleep 8; node scripts/cdp-eval.mjs 9223 @scripts/cdp-family-tag.js > artifacts/family-tag.txt 2>&1; head -c 900 artifacts/family-tag.txt; json_ok artifacts/family-tag.txt"
 # QA pass 21: the multi-ayah adhkar card on the phone, read the way the web check reads it. The number
 # on each line has to name the ayah that line quotes, in order, and never sit on a basmala line.
@@ -927,6 +937,9 @@ step rug_alarm_both_photos_stop_it eval "rug_forward || true; node scripts/cdp-r
 # reloaded so the app reads the store it actually has.
 step rug_alarm_rings_with_no_references_and_stops_it eval "rug_forward || true; node scripts/cdp-eval.mjs 9240 \"(() => { try { localStorage.removeItem('yaqeen.rugAlarm.v1'); } catch (e) {} setTimeout(() => location.reload(), 120); return { ok: true, refs: null }; })()\" > artifacts/rug-clear.txt 2>&1; cat artifacts/rug-clear.txt; sleep 8; adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false > artifacts/rug-empty-ring.txt 2>&1; sleep 12; node scripts/cdp-rug-photos.mjs 9240 fresh > artifacts/rug-fresh.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-fresh.txt; cat artifacts/rug-fresh.txt; json_ok artifacts/rug-clear.txt && json_ok artifacts/rug-fresh.txt"
 step rug_alarm_over_the_lock_screen eval "adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell input keyevent KEYCODE_SLEEP; sleep 4; adb shell dumpsys window > artifacts/rug-lock-before.txt 2>&1; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false >/dev/null 2>&1; sleep 12; adb shell dumpsys window > artifacts/rug-lock-window.txt 2>&1; adb exec-out screencap -p > artifacts/rug-lock.png; adb shell dumpsys activity services $PKG > artifacts/rug-lock-svc.txt 2>&1; adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1; adb shell wm dismiss-keyguard >/dev/null 2>&1; adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; grep -qE 'mCurrentFocus=.*com.yaqeen.app' artifacts/rug-lock-window.txt && grep -q AlarmService artifacts/rug-lock-svc.txt"
+
+# ---- the family account, both sides, through the app's own buttons ----
+sh scripts/emu-family.sh
 
 # ---- how long the app takes to be usable, which is the one performance number the report could not give ----
 step cold_start sh scripts/cold-start.sh

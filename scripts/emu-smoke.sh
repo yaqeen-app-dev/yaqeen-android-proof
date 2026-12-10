@@ -57,6 +57,16 @@ if [ "${EMU_ONLY:-}" = alarm ]; then
   exit 0
 fi
 
+if [ "${EMU_ONLY:-}" = family ]; then
+  # Family-only run: the flow's own install, launch, sign-in and language gate run first, then the
+  # family block. No monkey, no extra taps: the family rows need the app on a screen they can drive.
+  $ADB logcat -d > artifacts/launch-log.txt 2>&1
+  say "family-only: running the flow"
+  sh scripts/emu-flow.sh || { say "flow checks failed"; exit 1; }
+  say "emulator smoke ok (family)"
+  exit 0
+fi
+
 $ADB exec-out screencap -p > artifacts/01-launch.png
 $ADB shell uiautomator dump /sdcard/ui1.xml > /dev/null 2>&1 && $ADB pull /sdcard/ui1.xml artifacts/ui1.xml > /dev/null 2>&1
 $ADB shell input tap 540 1200; sleep 3

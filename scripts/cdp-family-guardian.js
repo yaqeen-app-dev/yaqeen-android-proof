@@ -1,0 +1,116 @@
+// The guardian half of the family account, driven through the app's own buttons on the emulator.
+// Every step below presses what a person presses: the «المزيد» tab, the «حساب العائلة» row, the role
+// button, the code field, «اربط», the board textarea and «احفظ», then the same code field six times with
+// a wrong code. Nothing here calls a family function directly.
+//
+// __CHILD_CODE__ is replaced by the run with the code the child's account was given before this phase
+// (scripts/family-child-setup.mjs). That origin is setup, not proof: the typing and the press are what
+// this row measures.
+(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const txt = () => document.body.innerText || '';
+  const buttons = () => [...document.querySelectorAll('button')].filter((b) => (b.textContent || '').trim());
+  const btn = (re) => buttons().find((b) => re.test((b.textContent || '').trim())) || null;
+  const click = (re) => { const b = btn(re); if (!b) return false; b.scrollIntoView({ block: 'center' }); b.click(); return true; };
+  const setVal = (el, v) => {
+    if (!el) return false;
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  };
+  const waitFor = async (fn, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = fn(); if (v) return v; await sleep(200); } return null; };
+  const codeInput = () => document.querySelector('input[placeholder*="رمز الابن"]');
+  const out = { ok: false, steps: {} };
+
+  // ---- open the family screen the way a person does: the More tab, then its row ----
+  let opened = null;
+  for (let i = 0; i < 4 && !opened; i++) {
+    click(/^المزيد$/);
+    await sleep(1200);
+    const row = [...document.querySelectorAll('button, div, a')].find((e) => (e.textContent || '').trim() === 'حساب العائلة' || /^حساب العائلة/.test((e.textContent || '').trim()) && e.children.length <= 3);
+    if (row) { row.scrollIntoView({ block: 'center' }); row.click(); }
+    opened = await waitFor(() => (/الطرفان يريان أرقاماً عامة فقط/.test(txt()) ? 'family card on screen' : null), 15000);
+  }
+  out.steps.family_screen_opens = { ok: !!opened, saw: opened || txt().slice(0, 300) };
+
+  // ---- the role chooser: pressing a role is what turns the account into a family account ----
+  const chooserSeen = /ما دورك في العائلة/.test(txt());
+  let pressed = false;
+  if (chooserSeen) { pressed = click(/^أنا ولي الأمر$/); await sleep(1500); }
+  const parentHalf = !!codeInput() && !!btn(/^اربط$/);
+  out.steps.role_choice_shows_the_guardian_half = {
+    ok: parentHalf, chooser_seen: chooserSeen, pressed,
+    // The evidence is the controls that are on screen now, not the words the chooser had: the code field
+    // is a placeholder (never in innerText) and the button is what a person presses next.
+    saw: [chooserSeen ? 'ما دورك في العائلة' : '', pressed ? 'أنا ولي الأمر' : '',
+          codeInput() ? 'رمز الابن' : '', btn(/^اربط$/) ? 'اربط' : ''].filter(Boolean).join('|'),
+  };
+
+  // ---- type the child's code and press «اربط» ----
+  const typed = setVal(codeInput(), '__CHILD_CODE__');
+  await sleep(400);
+  const clicked = click(/^اربط$/);
+  const card = await waitFor(() => [...document.querySelectorAll('.card')].find((e) => /أيام مواظبة/.test(e.innerText || '')) || null, 30000);
+  const figures = card ? [...card.querySelectorAll('div')].filter((d) => d.style.fontSize === '22px').map((d) => (d.innerText || '').trim()) : [];
+  const labels = card ? [...card.querySelectorAll('.tiny')].map((d) => (d.innerText || '').trim()).filter((t) => /أيام مواظبة|صلوات هذا الأسبوع|الختمة/.test(t)) : [];
+  const nameLine = card ? (card.querySelector('div') || {}).innerText || '' : '';
+  out.steps.guardian_links_child = {
+    ok: !!card && labels.length >= 3, typed, clicked, figures, labels,
+    child_name: (nameLine || '').trim().slice(0, 40),
+    saw: card ? (card.innerText || '').replace(/\s+/g, ' ').slice(0, 300) : txt().slice(-300),
+  };
+
+  // ---- the board: write a line and press «احفظ» ----
+  const line = 'اللهم اجمعنا على طاعتك في هذه العائلة';
+  const ta = document.querySelector('textarea');
+  const typedLine = setVal(ta, line);
+  await sleep(400);
+  const saved = click(/^احفظ$/);
+  const msg = await waitFor(() => (/حُفظ\. يراه كل من في العائلة/.test(txt()) ? 'حُفظ. يراه كل من في العائلة.' : null), 20000);
+  const onBoard = new RegExp(line).test(txt());
+  out.steps.guardian_writes_board = {
+    ok: !!msg && onBoard, has_textarea: !!ta, typed: typedLine, clicked: saved, msg, on_board: onBoard,
+    saw: (txt().match(/لوحة العائلة|حُفظ\. يراه كل من في العائلة|اللهم اجمعنا على طاعتك في هذه العائلة/g) || []).join('|'),
+  };
+
+  // ---- the wrong-code lockout, on the device: six presses of «اربط» with a code that cannot exist ----
+  const wrong = 'AC3FGH7K';
+  const timings = [];
+  for (let i = 1; i <= 6; i++) {
+    const inp = codeInput();
+    if (!inp) { timings.push({ attempt: i, error: 'the code field is gone' }); break; }
+    setVal(inp, wrong);
+    await sleep(250);
+    const b = btn(/^اربط$/);
+    if (!b) { timings.push({ attempt: i, error: 'no «اربط» button' }); break; }
+    const t0 = Date.now();
+    b.click();
+    const res = await waitFor(() => {
+      const t = txt();
+      if (/محاولات كثيرة/.test(t)) return 'locked';
+      if (/الرمز غير صحيح أو انتهى/.test(t)) return 'wrong';
+      if (/تعذر الربط/.test(t)) return 'refused';
+      return null;
+    }, 30000);
+    timings.push({ attempt: i, ms: Date.now() - t0, result: res });
+    if (res === 'locked') break;
+    await sleep(400);
+  }
+  const notice = (txt().match(/محاولات كثيرة[^\n]*/) || [])[0] || null;
+  const after = btn(/^اربط$/);
+  const disabled = !!(after && after.disabled);
+  out.steps.wrong_code_lockout = { ok: !!notice && disabled, notice, button_disabled_after: disabled, timings, saw: (txt().match(/محاولات كثيرة[^\n]*|الرمز غير صحيح أو انتهى/g) || []).join('|') };
+
+  const wrongRuns = timings.filter((t) => t.result === 'wrong');
+  const first = wrongRuns[0], last = wrongRuns[wrongRuns.length - 1];
+  out.steps.wrong_code_delay_ramp = {
+    ok: !!(first && last && wrongRuns.length >= 3 && last.ms - first.ms >= 1000),
+    first_ms: first ? first.ms : null, last_ms: last ? last.ms : null,
+    wrong_answers_seen: wrongRuns.length,
+    saw: timings.map((t) => `${t.attempt}:${t.ms}ms:${t.result}`).join(' '),
+  };
+
+  out.ok = true;
+  return out;
+})()

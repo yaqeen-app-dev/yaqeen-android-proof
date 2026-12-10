@@ -22,6 +22,10 @@ on:
         description: 'Fast subset of about 20 rows, for a pre-check before a full run (1 yes, 0 no)'
         default: '0'
         required: false
+      family_only:
+        description: 'Family-account rows only, after install, launch and sign-in (1 yes, 0 no)'
+        default: '0'
+        required: false
 
 jobs:
   emulator:
@@ -31,7 +35,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 30]
+        # A family-only run needs one device image: the rows are about the family account, not about the
+        # two API levels, and every switch of account on a cold emulator costs minutes.
+        api: ${{ inputs.family_only == '1' && fromJSON('[34]') || fromJSON('[34,30]') }}
     name: emulator-api${{ matrix.api }}
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +76,7 @@ jobs:
           EMU_APK: app-release.apk
           EMU_QUICK: ${{ matrix.api == 30 && '1' || '' }}
           FAST: ${{ inputs.fast }}
+          EMU_ONLY: ${{ inputs.family_only == '1' && 'family' || '' }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
@@ -124,7 +131,7 @@ jobs:
   language:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    if: ${{ inputs.speech_only != '1' }}
+    if: ${{ inputs.speech_only != '1' && inputs.family_only != '1' }}
     name: language-default
     steps:
       - uses: actions/checkout@v4

@@ -1,0 +1,67 @@
+// The child's half of the family account, driven through the app's own buttons: the «المزيد» tab, the
+// «حساب العائلة» row, the «أنا الابن أو البنت» role button, «أنشئ رمزاً», reading the guardian's name and
+// three numbers, reading the guardian's board line, checking there is nothing here to write with, and
+// then «إيقاف المشاركة» with its confirmation.
+(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const txt = () => document.body.innerText || '';
+  const buttons = () => [...document.querySelectorAll('button')].filter((b) => (b.textContent || '').trim());
+  const btn = (re) => buttons().find((b) => re.test((b.textContent || '').trim())) || null;
+  const click = (re) => { const b = btn(re); if (!b) return false; b.scrollIntoView({ block: 'center' }); b.click(); return true; };
+  const waitFor = async (fn, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = fn(); if (v) return v; await sleep(250); } return null; };
+  const out = { ok: false, steps: {} };
+
+  // ---- open the family screen from the More tab ----
+  let opened = null;
+  for (let i = 0; i < 4 && !opened; i++) {
+    click(/^المزيد$/); await sleep(1200);
+    const row = [...document.querySelectorAll('button, div, a')].find((e) => /^حساب العائلة/.test((e.textContent || '').trim()) && e.children.length <= 3);
+    if (row) { row.scrollIntoView({ block: 'center' }); row.click(); }
+    opened = await waitFor(() => (/الطرفان يريان أرقاماً عامة فقط/.test(txt()) ? 'family card on screen' : null), 15000);
+  }
+  out.steps.family_screen_opens = { ok: !!opened, saw: opened || txt().slice(0, 300) };
+
+  // ---- the child's role button ----
+  const chooserSeen = /ما دورك في العائلة/.test(txt());
+  let pressed = false;
+  if (chooserSeen) { pressed = click(/^أنا الابن أو البنت$/); await sleep(1500); }
+  const childHalf = !!btn(/^أنشئ رمزاً$/);
+  out.steps.role_choice_shows_the_child_half = { ok: childHalf, chooser_seen: chooserSeen, pressed, saw: (txt().match(/ما دورك في العائلة|أنا الابن أو البنت|أنشئ رمزاً/g) || []).join('|') };
+
+  // ---- the child makes a code on the device ----
+  const made = click(/^أنشئ رمزاً$/);
+  const codeEl = await waitFor(() => document.querySelector('[aria-label="الرمز"]'), 20000);
+  const code = codeEl ? (codeEl.innerText || '').trim() : null;
+  out.steps.child_makes_a_code = { ok: !!made && !!code && code.replace(/-/g, '').length === 8, clicked: made, code_len: code ? code.replace(/-/g, '').length : 0, saw: code ? 'a code is on screen' : txt().slice(-200) };
+
+  // ---- the guardian the child is linked to, and the three numbers ----
+  const parentBlock = [...document.querySelectorAll('div')].find((d) => /أولياء الأمر المرتبطون/.test(d.innerText || '') && d.querySelectorAll('div').length > 3 && d.querySelectorAll('div').length < 40);
+  const pfigures = parentBlock ? [...parentBlock.querySelectorAll('div')].filter((d) => d.style.fontSize === '22px').map((d) => (d.innerText || '').trim()) : [];
+  const plabels = parentBlock ? [...parentBlock.querySelectorAll('.tiny')].map((d) => (d.innerText || '').trim()).filter((t) => /أيام مواظبة|صلوات هذا الأسبوع|الختمة/.test(t)) : [];
+  const blockText = parentBlock ? (parentBlock.innerText || '').replace(/\s+/g, ' ') : '';
+  const nameOnly = blockText.replace(/أولياء الأمر المرتبطون/, '').replace(/أيام مواظبة|صلوات هذا الأسبوع|الختمة|آخر مزامنة[^·]*/g, '').trim().slice(0, 40);
+  out.steps.member_sees_the_guardian = {
+    ok: !!parentBlock && plabels.length >= 3, figures: pfigures, labels: plabels,
+    guardian_name: nameOnly, saw: blockText.slice(0, 300),
+  };
+
+  // ---- the guardian's board line is readable, and there is nothing here to write with ----
+  const line = 'اللهم اجمعنا على طاعتك في هذه العائلة';
+  const reads = new RegExp(line).test(txt());
+  const hasTextarea = !!document.querySelector('textarea');
+  const hasSave = !!btn(/^احفظ$/);
+  out.steps.member_reads_board_and_cannot_write = {
+    ok: reads && !hasTextarea && !hasSave, line_on_screen: reads, textarea: hasTextarea, save_button: hasSave,
+    saw: (txt().match(/لوحة العائلة|اللهم اجمعنا على طاعتك في هذه العائلة|احفظ/g) || []).join('|') || txt().slice(-200),
+  };
+
+  // ---- the child stops sharing, through the confirmation ----
+  const first = click(/^إيقاف المشاركة$/);
+  const confirmText = await waitFor(() => (/يوقف الأرقام فوراً/.test(txt()) ? 'confirmation on screen' : null), 15000);
+  const yes = confirmText ? click(/^نعم، أوقف المشاركة مع/) : false;
+  const gone = await waitFor(() => (/أولياء الأمر المرتبطون/.test(txt()) ? null : 'the linked-parents block is gone'), 30000);
+  out.steps.member_stops_sharing = { ok: !!first && !!confirmText && yes && !!gone, clicked: first, confirm_seen: !!confirmText, confirmed: yes, gone: gone || null, saw: (txt().match(/إيقاف المشاركة|يوقف الأرقام فوراً|أولياء الأمر المرتبطون/g) || []).join('|') };
+
+  out.ok = true;
+  return out;
+})()
