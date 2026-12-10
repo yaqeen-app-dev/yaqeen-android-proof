@@ -70,24 +70,41 @@
   out.steps.account_created = { ok: !!okEmail, email: okEmail, saw: okEmail ? 'the session belongs to the account that was just typed' : txt().slice(0, 300) };
 
   // ---- the recovery code the app shows once, saved the way a person saves it ----
+  // The card sits on top of the sign-up form and the account is not usable until it is answered, so the
+  // run's own screen is the only place the code exists: it is read off the card and typed back.
+  // The digits on the card are Arabic-Indic, and the code line is the first run of six of them; the first
+  // version of this step matched with an escaped class that never matched them, so nothing was typed, the
+  // card stayed up and every family row after it ran against a signed-out app (run 48485483145).
   const gateUp = () => /حفظته/.test(txt()) && /الاسترجاع/.test(txt());
+  const latin = (v) => (v || '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660));
+  const codeInput = () => {
+    const ins = [...document.querySelectorAll('input')];
+    return ins.find((i) => /الرقم/.test(i.placeholder || ''))
+      || ins.find((i) => !i.id && i.type !== 'password' && i.type !== 'hidden')
+      || null;
+  };
   let gate = { ok: false, seen: false };
-  if (await waitFor(() => (gateUp() ? true : null), 60000)) {
-    const raw = (txt().match(/[\\u0660-\\u0669]{6}|[0-9]{6}/) || [''])[0];
-    const code = raw.replace(/[\\u0660-\\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660));
-    const inp = document.querySelector('input');
+  const cardUp = await waitFor(() => (gateUp() ? true : null), 90000);
+  if (cardUp) {
+    gate.seen = true;
+    const raw = (txt().match(/[٠-٩]{6}|[0-9]{6}/) || [''])[0];
+    const code = latin(raw);
+    const inp = codeInput();
+    gate.found = { code: code, length: code.length, input: !!inp, placeholder: inp ? (inp.placeholder || '') : null };
     if (inp && code.length === 6) {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, code);
       inp.dispatchEvent(new Event('input', { bubbles: true }));
-      await sleep(500);
+      await sleep(600);
       const b = [...document.querySelectorAll('button')].find((x) => /حفظته/.test(x.textContent || ''));
       if (b) {
         b.click();
-        gate = { ok: !!(await waitFor(() => (gateUp() ? null : true), 25000)), seen: true, typed: 6 };
+        // gone is not enough: the app has to leave the sign-up screen for this account
+        const done = await waitFor(() => (!gateUp() && email() ? true : null), 40000);
+        gate = { ...gate, ok: !!done, typed: 6 };
       }
     }
   }
-  out.steps.recovery_saved = { ok: !!gate.ok, seen: !!gate.seen, typed: gate.typed || 0, saw: gate.ok ? 'the recovery card is gone' : txt().slice(0, 200) };
+  out.steps.recovery_saved = { ok: !!gate.ok, seen: !!gate.seen, typed: gate.typed || 0, found: gate.found || null, saw: gate.ok ? 'the card is gone and the app is signed in on this account' : txt().slice(0, 300) };
 
   out.ok = !!(left && okEmail && gate.ok);
   return out;
