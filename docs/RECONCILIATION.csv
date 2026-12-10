@@ -55,7 +55,7 @@ row,arabic_title,counts_toward,status,delivering_screen,check,note
 54,جولات افتراضية في المساجد,his list,PROVEN ON ANDROID,tours,sweep_rows_show_their_own_text,
 55,بوصلة القبلة بالكاميرا,his list,PROVEN ON ANDROID,,qibla_camera_shows_live_video,
 56,شجرة الالتزام اليومي,his list,PROVEN ON ANDROID,garden,sweep_rows_show_their_own_text,
-57,حساب الأسرة,his list,PROVEN ON ANDROID,family,sweep_rows_show_their_own_text,
+57,حساب الأسرة,his list,PROVEN ON ANDROID,family,family_* device rows (run 48483600529),16 rows on 1.0.54 press the real buttons: role chooser, guardian links a child by typing the code, both sides' three numbers, board written and read with no write control for the member, member sees who added them and stops sharing, and the wrong-code lockout with its delay ramp (601/802/1442/2013/2406 ms then locked)
 58,اسأل يقين (مساعد بمصادر موثوقة),his list,PROVEN ON ANDROID,ask,sweep_rows_show_their_own_text,
 59,ماسح الحلال بالباركود,his list,PROVEN ON ANDROID,,halal_scanner_opens_live_camera,
 60,فاحص الأسهم الشرعي مع الزكاة,his list,PROVEN ON ANDROID,stocks,sweep_rows_show_their_own_text,
