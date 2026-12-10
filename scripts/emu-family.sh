@@ -99,7 +99,7 @@ say "switching to the child account"
 subst scripts/cdp-family-switch.js artifacts/family-switch-child.js "__USER__=$CHILD_USER" "__PASS__=$CHILD_PASS"
 node scripts/cdp-eval.mjs "$PORT" @artifacts/family-switch-child.js > artifacts/family-switch-child.json 2>&1
 head -c 900 artifacts/family-switch-child.json; echo
-row family_switch_account_through_the_app artifacts/family-switch-child.json signed_in "$CHILD_USER"
+row family_switch_account_through_the_app artifacts/family-switch-child.json signed_in "the session now belongs to the account that was typed"
 
 say "member phase"
 node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-family-member.js > artifacts/family-member.json 2>&1
@@ -117,7 +117,7 @@ if [ -n "$GUARD_USER" ]; then
   subst scripts/cdp-family-switch.js artifacts/family-switch-back.js "__USER__=$GUARD_USER" "__PASS__=$GUARD_PASS"
   node scripts/cdp-eval.mjs "$PORT" @artifacts/family-switch-back.js > artifacts/family-switch-back.json 2>&1
   head -c 900 artifacts/family-switch-back.json; echo
-  row family_session_returns_to_the_runs_account artifacts/family-switch-back.json signed_in "$GUARD_USER"
+  row family_session_returns_to_the_runs_account artifacts/family-switch-back.json signed_in "the session now belongs to the account that was typed"
 fi
 
 # ---- take the child's account back down ----

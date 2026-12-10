@@ -103,14 +103,22 @@
     saw: (txt().match(/لوحة العائلة|حُفظ\. يراه كل من في العائلة|اللهم اجمعنا على طاعتك في هذه العائلة/g) || []).join('|'),
   };
 
-  // ---- the wrong-code lockout, on the device: six presses of «اربط» with a code that cannot exist ----
+  // ---- the wrong-code lockout, on the device: «اربط» with a code that cannot exist, one press at a time ----
+  // Each press has to be its own answer. Run 48481025497 fired six presses back to back and read the
+  // previous refusal still on screen as if it were the new one (1 ms answers), then judged the lock
+  // before the sixth answer had come back from the server's own delay. So: clear the field, type again,
+  // wait for the old answer to go, press once, and wait for a fresh one.
   const wrong = 'AC3FGH7K';
+  const answered = () => /الرمز غير صحيح أو انتهى|محاولات كثيرة|تعذر الربط|الرمز 8 خانات|معرّف الحساب/.test(txt());
   const timings = [];
-  for (let i = 1; i <= 6; i++) {
+  for (let i = 1; i <= 8; i++) {
     const inp = codeInput();
     if (!inp) { timings.push({ attempt: i, error: 'the code field is gone' }); break; }
-    setVal(inp, wrong);
+    setVal(inp, '');
     await sleep(250);
+    setVal(inp, wrong);
+    await sleep(300);
+    await waitFor(() => (answered() ? null : true), 8000);
     const b = btn(/^اربط$/);
     if (!b) { timings.push({ attempt: i, error: 'no «اربط» button' }); break; }
     const t0 = Date.now();
@@ -122,10 +130,12 @@
       if (/تعذر الربط/.test(t)) return 'refused';
       return null;
     }, 30000);
-    timings.push({ attempt: i, ms: Date.now() - t0, result: res });
+    timings.push({ attempt: i, ms: Date.now() - t0, result: res || 'no answer' });
     if (res === 'locked') break;
     await sleep(400);
   }
+  // The sixth wrong code is the one that locks, and the app only knows it when the server answers.
+  await waitFor(() => (/محاولات كثيرة/.test(txt()) ? true : null), 30000);
   const notice = (txt().match(/محاولات كثيرة[^\n]*/) || [])[0] || null;
   const after = btn(/^اربط$/);
   const disabled = !!(after && after.disabled);

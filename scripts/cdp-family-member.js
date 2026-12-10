@@ -65,14 +65,19 @@
   out.steps.child_makes_a_code = { ok: !!made && !!code && code.replace(/-/g, '').length === 8, clicked: made, code_len: code ? code.replace(/-/g, '').length : 0, saw: code ? 'a code is on screen' : txt().slice(-200) };
 
   // ---- the guardian the child is linked to, and the three numbers ----
-  const parentBlock = [...document.querySelectorAll('div')].find((d) => /أولياء الأمر المرتبطون/.test(d.innerText || '') && d.querySelectorAll('div').length > 3 && d.querySelectorAll('div').length < 40);
+  // The parents list arrives on its own call, a moment after the half is drawn. Run 48481025497 read
+  // the block before it was there (and matched the whole screen instead), so the row waits for the
+  // label this block alone carries, and then reads the parent's own card under it.
+  await waitFor(() => (/أولياء الأمر المرتبطون/.test(txt()) ? true : null), 25000);
+  const label = [...document.querySelectorAll('.tiny')].find((d) => (d.innerText || '').trim() === 'أولياء الأمر المرتبطون') || null;
+  const parentBlock = label ? label.parentElement : null;
   const pfigures = parentBlock ? [...parentBlock.querySelectorAll('div')].filter((d) => d.style.fontSize === '22px').map((d) => (d.innerText || '').trim()) : [];
-  const plabels = parentBlock ? [...parentBlock.querySelectorAll('.tiny')].map((d) => (d.innerText || '').trim()).filter((t) => /أيام مواظبة|صلوات هذا الأسبوع|الختمة/.test(t)) : [];
+  const plabels = parentBlock ? [...parentBlock.querySelectorAll('.tiny')].map((d) => (d.innerText || '').trim()).filter((t) => t === 'أيام مواظبة' || t === 'صلوات هذا الأسبوع' || t === 'الختمة') : [];
   const blockText = parentBlock ? (parentBlock.innerText || '').replace(/\s+/g, ' ') : '';
-  const nameOnly = blockText.replace(/أولياء الأمر المرتبطون/, '').replace(/أيام مواظبة|صلوات هذا الأسبوع|الختمة|آخر مزامنة[^·]*/g, '').trim().slice(0, 40);
+  const nameOnly = parentBlock ? ((parentBlock.querySelector('div') || {}).innerText || '').trim().slice(0, 40) : '';
   out.steps.member_sees_the_guardian = {
     ok: !!parentBlock && plabels.length >= 3, figures: pfigures, labels: plabels,
-    guardian_name: nameOnly, saw: blockText.slice(0, 300),
+    guardian_name: nameOnly, saw: blockText.slice(0, 400),
   };
 
   // ---- the guardian's board line is readable, and there is nothing here to write with ----
@@ -90,7 +95,12 @@
   const confirmText = await waitFor(() => (/يوقف الأرقام فوراً/.test(txt()) ? 'confirmation on screen' : null), 15000);
   const yes = confirmText ? click(/^نعم، أوقف المشاركة مع/) : false;
   const gone = await waitFor(() => (/أولياء الأمر المرتبطون/.test(txt()) ? null : 'the linked-parents block is gone'), 30000);
-  out.steps.member_stops_sharing = { ok: !!first && !!confirmText && yes && !!gone, clicked: first, confirm_seen: !!confirmText, confirmed: yes, gone: gone || null, saw: (txt().match(/إيقاف المشاركة|يوقف الأرقام فوراً|أولياء الأمر المرتبطون/g) || []).join('|') };
+  out.steps.member_stops_sharing = {
+    ok: !!first && !!confirmText && yes && !!gone, clicked: first, confirm_seen: !!confirmText, confirmed: yes, gone: gone || null,
+    // Recorded as they happened: by the end the confirmation and the block are both off screen, so
+    // reading the screen here would leave the row with nothing to show (run 48481025497).
+    saw: [first ? 'إيقاف المشاركة' : '', confirmText ? 'يوقف الأرقام فوراً' : '', gone ? 'gone' : ''].filter(Boolean).join('|'),
+  };
 
   out.ok = true;
   return out;
