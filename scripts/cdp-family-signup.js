@@ -75,7 +75,9 @@
   // The digits on the card are Arabic-Indic, and the code line is the first run of six of them; the first
   // version of this step matched with an escaped class that never matched them, so nothing was typed, the
   // card stayed up and every family row after it ran against a signed-out app (run 48485483145).
-  const gateUp = () => /حفظته/.test(txt()) && /الاسترجاع/.test(txt());
+  // The card's own two lines, not just «حفظته»: run 48487300276 passed the card, the app went to its home
+  // screen, and the step still judged the card up because the loose match found its words elsewhere.
+  const gateUp = () => /كود الاسترجاع/.test(txt()) && /حفظته/.test(txt());
   const latin = (v) => (v || '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660));
   const codeInput = () => {
     const ins = [...document.querySelectorAll('input')];
@@ -99,12 +101,12 @@
       if (b) {
         b.click();
         // gone is not enough: the app has to leave the sign-up screen for this account
-        const done = await waitFor(() => (!gateUp() && email() ? true : null), 40000);
-        gate = { ...gate, ok: !!done, typed: 6 };
+        const done = await waitFor(() => (!gateUp() && email() ? true : null), 60000);
+        gate = { ...gate, ok: !!done, typed: 6, diag: { card_up: gateUp(), session: !!email() } };
       }
     }
   }
-  out.steps.recovery_saved = { ok: !!gate.ok, seen: !!gate.seen, typed: gate.typed || 0, found: gate.found || null, saw: gate.ok ? 'the card is gone and the app is signed in on this account' : txt().slice(0, 300) };
+  out.steps.recovery_saved = { ok: !!gate.ok, seen: !!gate.seen, typed: gate.typed || 0, found: gate.found || null, saw: gate.ok ? 'the recovery card is gone and the app holds this account session' : txt().slice(0, 300) };
 
   out.ok = !!(left && okEmail && gate.ok);
   return out;

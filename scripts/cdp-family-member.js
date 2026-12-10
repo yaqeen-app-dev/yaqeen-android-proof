@@ -34,6 +34,23 @@
   };
   out.steps.recovery_code_gate = await clearRecoveryGate();
 
+  // The app can land on its intro carousel after a fresh sign-in, and it covers the family screen. It is
+  // dismissed here before anything is read (run 48487300276: the intro was up, so the family screen was
+  // never opened and the four member rows measured the welcome screen instead of the app).
+  const introUp = () => /أهلاً بك في يقين/.test(txt()) && !/الرئيسية/.test(txt());
+  let intro = { ok: true, seen: false };
+  if (introUp()) {
+    intro.seen = true;
+    let cleared = false;
+    for (let i = 0; i < 8 && !cleared; i++) {
+      if (!click(/^تخطي$/)) click(/^التالي$/) || click(/^ابدأ$/);
+      await sleep(1200);
+      cleared = !introUp();
+    }
+    intro.ok = cleared;
+  }
+  out.steps.intro_cleared = intro;
+
   // ---- open the family screen the way a person does: the More tab, then its row ----
   // The gold card paints before the halves do, because the halves wait on the account's own calls.
   // Run 48476342283: the row judged the role the moment the gold card appeared, one and a half seconds
