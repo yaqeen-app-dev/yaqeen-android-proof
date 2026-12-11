@@ -6,7 +6,7 @@
   await wait(2500);
   const credit = document.querySelector('.quran-credit');
   const a = credit ? credit.querySelector('a') : null;
-  if (!a) return JSON.stringify({ ok: false, why: 'no link in the credit line', credit: credit ? (credit.textContent || '').trim() : null });
+  if (!a) return { ok: false, why: 'no link in the credit line', credit: credit ? (credit.textContent || '').trim() : null };
   const r = a.getBoundingClientRect();
   const at = document.elementFromPoint(Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2));
   const out = {
@@ -18,5 +18,5 @@
     height: Math.round(r.height),
   };
   out.ok = out.href === 'https://tanzil.net' && out.inView && !out.covered && /Tanzil/.test(out.text) && out.width >= 40;
-  return JSON.stringify(out);
+  return out;
 })()

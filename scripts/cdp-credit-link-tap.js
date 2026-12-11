@@ -5,7 +5,7 @@
   if (window.__yaqeenGo) window.__yaqeenGo({ name: 'content', id: 'duas' });
   await wait(2500);
   const a = document.querySelector('.quran-credit a');
-  if (!a) return JSON.stringify({ ok: false, why: 'no link to tap' });
+  if (!a) return { ok: false, why: 'no link to tap' };
   const before = location.href;
   a.click();
   await wait(2500);
@@ -13,5 +13,5 @@
   // The app must not have navigated its own page to the site: on the device the tap is a hand-off.
   out.appStayedPut = !location.href.includes('tanzil.net');
   out.ok = out.appStayedPut;
-  return JSON.stringify(out);
+  return out;
 })()
