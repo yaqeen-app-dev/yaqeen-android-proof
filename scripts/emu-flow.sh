@@ -431,7 +431,10 @@ step date_own_line grep -q '"date":true' artifacts/layout.txt
 # Run 48691151563: this row read 0 times while the prayer screen had five. artifacts/noon.xml was the
 # wellbeing screen, left open by the faces row above it, so the row measured a screen it did not choose.
 # It walks to the prayer screen itself now, and keeps that dump as its own evidence.
-step prayer_times_use_a_real_twelve_hour_clock sh -c "go_home >/dev/null 2>&1; tap_text 'الصلاة' && sleep 4 && dump && cp artifacts/w.xml artifacts/flow-prayer-clock.xml; sh scripts/noon-check.sh"
+# Run 48695395406: written as sh -c first, and go_home/tap_text are functions of THIS script, so the
+# new shell could not see them, the tap failed and the row measured the wellbeing screen again. The
+# sibling row below, which used eval, went green in the same run.
+step prayer_times_use_a_real_twelve_hour_clock eval "go_home >/dev/null 2>&1; tap_text 'الصلاة' && sleep 4 && dump && cp artifacts/w.xml artifacts/flow-prayer-clock.xml && sh scripts/noon-check.sh || { echo 'could not reach the prayer screen, so nothing was measured'; exit 1; }"
 # The times are on a named clock now, and on the emulator (phone zone UTC, city Cairo) the line has to
 # say how far apart they are, not just name the city (QA pass 18).
 step prayer_times_name_their_clock eval "go_home >/dev/null 2>&1; tap_text 'الصلاة' && sleep 4 && dump && cp artifacts/w.xml artifacts/flow-prayer-clock-name.xml; grep -q 'توقيت القاهرة' artifacts/w.xml"
