@@ -142,6 +142,10 @@ const allowedDigits = (leaf, block) => {
   const c = leaf + ' ' + block;
   // a URL, a Latin token or a Latin word of its own is not an Arabic line
   if (/https?:|www\.|\.(org|com|net|app|gov)\b/i.test(leaf)) return true;
+  // A Latin token that carries letters is a name, an account id or a code («YQ-N87TR», a username), and
+  // the rule keeps those Latin. A leaf of bare digits is still checked against its block below, which is
+  // what caught «الزمر · 53».
+  if (/[A-Za-z]/.test(leaf) && !/[\u0600-\u06FF]/.test(leaf)) return true;
   if (/[A-Za-z]{2,}[- ]?\d/.test(leaf)) return true;
   if (/[A-Za-z]{3,}/.test(leaf)) return true;
   // a licence or a version label
