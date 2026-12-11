@@ -226,6 +226,11 @@ add('app_text_visible', homeNodes.arabic > 25 && homeText.length > 200,
 // cold start took ~10s, so this probe read a home screen whose times were still being computed and reported
 // "0 times with a meridiem" while the very next probe on the same run read a real time. The row measures the
 // clock's format, not how fast the phone computes it, so it owns its starting state here.
+// Go home first: the mood row above leaves the app on the wellbeing screen, and this probe then read that
+// screen's text and found no times at all ("0 times with a meridiem"). A row that measures the home
+// screen's clock has to be on the home screen.
+await page.evaluate(() => window.__yaqeenGo({ name: 'home' }));
+await page.waitForTimeout(600);
 await page.waitForFunction(
   () => /([0-9\u0660-\u0669]{2}):([0-9\u0660-\u0669]{2})\s*(am|pm|AM|PM|\u0635|\u0645)/.test(document.body.innerText || ''),
   null, { timeout: 25000 },
