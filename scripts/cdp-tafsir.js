@@ -22,13 +22,16 @@
   const btn = inSheet || inline;
   if (!btn) return { ok: false, why: 'no tafsir control for the first ayah', sheetOpen: Boolean(sheet()), labels: labels.slice(0, 25) };
   btn.click();
+  // The tafsir text of the verse: the mushaf sheet prints it in .tafsir-text, the card layout in a
+  // pre-line block. Read whichever the screen actually rendered.
   let text = '';
+  let missing = false;
   for (let i = 0; i < 12; i++) {
     await wait(1000);
-    const block = [...document.querySelectorAll('div')].find(
-      (d) => d.style && d.style.whiteSpace === 'pre-line' && (d.innerText || '').trim().length > 40,
-    );
-    text = block ? (block.innerText || '').trim() : '';
+    const el = document.querySelector('.tafsir-text')
+      || [...document.querySelectorAll('div')].find((d) => d.style && d.style.whiteSpace === 'pre-line' && (d.innerText || '').trim().length > 40);
+    text = el ? (el.innerText || el.textContent || '').trim() : '';
+    if (/لم يُضمَّن التفسير|not bundled/.test(document.body.innerText || '')) { missing = true; break; }
     if (text.length > 40) break;
   }
   const body = document.body.innerText || '';
@@ -37,6 +40,7 @@
   return {
     ok: text.length > 40,
     chars: text.length,
+    missingFromBuild: missing,
     sample: text.slice(0, 220),
     from: inSheet ? 'verse tools' : 'inline control',
     loading,
