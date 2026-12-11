@@ -428,10 +428,13 @@ step header_no_overlap grep -q '"header":true' artifacts/layout.txt
 step date_own_line grep -q '"date":true' artifacts/layout.txt
 # Device run 48103692780: the English home screen read "Asr 00:36 pm". The WebView resolved the
 # requested 12-hour clock to the h11 cycle, which prints noon as 00; formatTime pins h12 now.
-step prayer_times_use_a_real_twelve_hour_clock sh scripts/noon-check.sh
+# Run 48691151563: this row read 0 times while the prayer screen had five. artifacts/noon.xml was the
+# wellbeing screen, left open by the faces row above it, so the row measured a screen it did not choose.
+# It walks to the prayer screen itself now, and keeps that dump as its own evidence.
+step prayer_times_use_a_real_twelve_hour_clock sh -c "go_home >/dev/null 2>&1; tap_text 'الصلاة' && sleep 4 && dump && cp artifacts/w.xml artifacts/flow-prayer-clock.xml; sh scripts/noon-check.sh"
 # The times are on a named clock now, and on the emulator (phone zone UTC, city Cairo) the line has to
 # say how far apart they are, not just name the city (QA pass 18).
-step prayer_times_name_their_clock eval "dump && grep -q 'توقيت القاهرة' artifacts/w.xml"
+step prayer_times_name_their_clock eval "go_home >/dev/null 2>&1; tap_text 'الصلاة' && sleep 4 && dump && cp artifacts/w.xml artifacts/flow-prayer-clock-name.xml; grep -q 'توقيت القاهرة' artifacts/w.xml"
 # QA pass 25: the reading position has to be saved as a person reads, not only when a surah opens. This
 # opens الملك, scrolls it, and reads the stored lastRead: the row fails unless the ayah moved.
 step reader_saves_the_verse_you_scrolled_to sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-lastread.js > artifacts/lastread.txt 2>&1; head -c 600 artifacts/lastread.txt; json_ok artifacts/lastread.txt"
