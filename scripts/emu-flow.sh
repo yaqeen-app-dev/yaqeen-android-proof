@@ -438,6 +438,16 @@ step prayer_times_use_a_real_twelve_hour_clock eval "go_home >/dev/null 2>&1; ta
 # The times are on a named clock now, and on the emulator (phone zone UTC, city Cairo) the line has to
 # say how far apart they are, not just name the city (QA pass 18).
 step prayer_times_name_their_clock eval "go_home >/dev/null 2>&1; tap_text 'الصلاة' && sleep 4 && dump && cp artifacts/w.xml artifacts/flow-prayer-clock-name.xml; grep -q 'توقيت القاهرة' artifacts/w.xml"
+# Tanzil asks for the source named and a link to tanzil.net (https://tanzil.net/docs/text_license), and
+# its notice has to travel with the text. Three rows: the link as the app emits it, the tap, and the
+# notice inside the artifact that ships.
+SOCK_C=$(sock_now); [ -n "$SOCK_C" ] && adb forward tcp:9223 localabstract:$SOCK_C >/dev/null 2>&1
+step quran_credit_link_is_a_real_link sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-credit-link.js > artifacts/credit-link.txt 2>&1; cat artifacts/credit-link.txt; grep -q '\"ok\":true' artifacts/credit-link.txt"
+SOCK_C=$(sock_now); [ -n "$SOCK_C" ] && adb forward tcp:9223 localabstract:$SOCK_C >/dev/null 2>&1
+step quran_credit_link_opens_the_browser sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-credit-link-tap.js > artifacts/credit-tap.txt 2>&1; cat artifacts/credit-tap.txt; sleep 5; adb shell dumpsys activity activities > artifacts/credit-resume.txt 2>&1; adb exec-out screencap -p > artifacts/credit-tap.png; grep -q '\"ok\":true' artifacts/credit-tap.txt && ! grep -E 'topResumedActivity|mResumedActivity' artifacts/credit-resume.txt | grep -q com.yaqeen.app"
+adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 4
+# The notice file has to be inside the artifact, not only in the source tree: this reads the shipped APK.
+step quran_notice_ships_in_the_apk sh -c "unzip -l app-release.apk > artifacts/apk-list.txt 2>&1; grep -q 'assets/public/quran-NOTICE.txt' artifacts/apk-list.txt"
 # QA pass 25: the reading position has to be saved as a person reads, not only when a surah opens. This
 # opens الملك, scrolls it, and reads the stored lastRead: the row fails unless the ayah moved.
 step reader_saves_the_verse_you_scrolled_to sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-lastread.js > artifacts/lastread.txt 2>&1; head -c 600 artifacts/lastread.txt; json_ok artifacts/lastread.txt"
