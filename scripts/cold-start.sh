@@ -45,11 +45,16 @@ wait_usable() { # start_ms port
         const r = e.getBoundingClientRect();
         return r.width > 24 && r.height > 24 && r.top >= 0;
       });
-      return { ok: home && tap, home, tap };
+      return { ok: home && tap, home, tap, pn: Math.round(performance.now()), no: Math.round(performance.timeOrigin) };
     })()" 2>/dev/null | tail -1)
     case "$_r" in
       *'"ok":true'*)
         _now=$(date +%s%3N)
+        # The page's own clock at the first moment it answered: subtract it from the wall clock and the
+        # answer is when this document started, which tells a page that started late apart from a page
+        # that started early and was slow.
+        _pn=$(printf '%s' "$_r" | sed -n 's/.*"pn":\([0-9]*\).*/\1/p')
+        printf '%s %s\n' "$((_now - _t0))" "${_pn:-0}" > artifacts/cold-first-contact.txt
         echo $((_now - _t0))
         return 0
         ;;
@@ -78,6 +83,8 @@ timeline() { # port
       paints: paints,
       slowest: res,
       nodes: document.querySelectorAll('*').length,
+      nav_count: performance.getEntriesByType('navigation').length,
+      nav_type: (performance.getEntriesByType('navigation')[0] || {}).type || null,
     };
   })()" 2>/dev/null | tail -1
 }
