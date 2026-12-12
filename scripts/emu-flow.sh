@@ -98,7 +98,7 @@ fast_row() {
     sign_in|json_ok_resolves_in_a_child_shell|signed_in_home_visible) return 0 ;;
     session_before_the_language_step|account_shows_its_short_code|adhkar_multi_ayah_marks_in_order) return 0 ;;
     prayer_tag_stored|prayer_month_card_agrees_with_the_calendar|settings_shows_app_version) return 0 ;;
-    cold_start|sweep_views_use_one_digit_system|tasbih_goal_survives_a_reload|wellbeing_faces_drawn) return 0 ;;
+    app_time_to_first_usable_screen|sweep_views_use_one_digit_system|tasbih_goal_survives_a_reload|wellbeing_faces_drawn) return 0 ;;
     reader_header_names_the_surah_once|share_card_footer_uses_arabic_digits) return 0 ;;
     settings_kept_value_reaches_the_account) return 0 ;;
     *) return 1 ;;
@@ -975,7 +975,9 @@ step rug_alarm_over_the_lock_screen eval "adb shell am stopservice -n $PKG/.Alar
 
 # ---- how long the app takes to be usable, which is the one performance number the report could not give ----
 # Measured at the end of the flow, where the 1.0.61 number was taken, so the two are comparable.
-step cold_start sh scripts/cold-start.sh
+# Named for what it measures: the app's own time from the page starting to a usable screen. The emulator's
+# WebView startup (11-13 s on this runner) is recorded beside it and never judged.
+step app_time_to_first_usable_screen sh scripts/cold-start.sh
 
 # ---- the version the user sees: it must be the version the package was built with ----
 # One number from one place (package.json). set-version.mjs writes gradle from it; this proves the
