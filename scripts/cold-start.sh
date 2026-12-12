@@ -148,19 +148,20 @@ adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1
 # now. Runs 48940801112 and 48942548923 both came back warm -1 for that reason, which turned the row red
 # for the harness and hid the cold result. Look for the socket again, a few times, before giving up.
 WARM=-1
-WARM_REASON=""
-for _i in $(seq 1 24); do
+WARM_REASON="no devtools socket after the warm launch"
+S=""
+# Only the socket is retried: each wait_usable call can spend 30 s waiting for a page, so calling it inside
+# the retry loop would make a failed warm launch cost twelve minutes of the flow.
+for _i in $(seq 1 12); do
   S=$(sock) || S=""
-  if [ -n "$S" ]; then
-    adb forward tcp:9251 localabstract:$S >/dev/null 2>&1
-    WARM=$(wait_usable "$T1" 9251) || WARM=-1
-    [ "$WARM" -gt 0 ] && break
-    WARM_REASON="the socket was found but the page never answered"
-  else
-    WARM_REASON="no devtools socket after the warm launch"
-  fi
+  [ -n "$S" ] && break
   sleep 0.5
 done
+if [ -n "$S" ]; then
+  adb forward tcp:9251 localabstract:$S >/dev/null 2>&1
+  WARM=$(wait_usable "$T1" 9251) || WARM=-1
+  if [ "$WARM" -gt 0 ]; then WARM_REASON=""; else WARM_REASON="the socket was found but the page never answered"; fi
+fi
 
 # When the document that answered actually started. A negative number means the page predates this launch,
 # so the measurement is void and the row says so instead of reporting a launch it did not see.
