@@ -334,6 +334,16 @@ step intro_dismissed_after_sign_in eval "for _t in 1 2 3; do node scripts/cdp-ev
 # reads after it are compared against.
 step session_before_the_language_step sh -c "node scripts/cdp-eval.mjs 9223 @scripts/cdp-session.js > artifacts/session-before.txt 2>&1; head -c 700 artifacts/session-before.txt; json_ok artifacts/session-before.txt"
 
+# ---- how long the app takes to be usable ----
+# Measured here, on a signed-in app and an emulator that has run twenty rows, not at the end of a 345-row
+# flow. In runs 48892145911 and 48900758792 this step sat after the rug-alarm block and read 13,890 and
+# 13,988 ms against a 12,000 ms cap, while the same build measured 1.80 s to usable in a browser at 6x CPU
+# throttle and 1.0.61 measured 1.87 and 1.77 s on the same machine. The app had not slowed; the emulator
+# had, and a number that moves with the length of the flow is not a number about the app. cold_start
+# relaunches the app and so gives the WebView a new devtools socket; the language block below re-forwards
+# 9223 before it reads, which is why the step sits before it.
+step cold_start sh scripts/cold-start.sh
+
 # QA pass 20: the language gate where a saved language is applied, and the short code under the name.
 # Both are behaviours main asked to see on a device and not only in tests. The language step writes fr
 # into both stores the app reads, reloads, reads what the app actually runs in, then puts the original
@@ -965,9 +975,6 @@ step rug_alarm_both_photos_stop_it eval "rug_forward || true; node scripts/cdp-r
 # reloaded so the app reads the store it actually has.
 step rug_alarm_rings_with_no_references_and_stops_it eval "rug_forward || true; node scripts/cdp-eval.mjs 9240 \"(() => { try { localStorage.removeItem('yaqeen.rugAlarm.v1'); } catch (e) {} setTimeout(() => location.reload(), 120); return { ok: true, refs: null }; })()\" > artifacts/rug-clear.txt 2>&1; cat artifacts/rug-clear.txt; sleep 8; adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false > artifacts/rug-empty-ring.txt 2>&1; sleep 12; node scripts/cdp-rug-photos.mjs 9240 fresh > artifacts/rug-fresh.txt 2>&1 || echo 'the photo script did not finish' >> artifacts/rug-fresh.txt; cat artifacts/rug-fresh.txt; json_ok artifacts/rug-clear.txt && json_ok artifacts/rug-fresh.txt"
 step rug_alarm_over_the_lock_screen eval "adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; sleep 2; adb shell input keyevent KEYCODE_SLEEP; sleep 4; adb shell dumpsys window > artifacts/rug-lock-before.txt 2>&1; adb shell am broadcast -n $PKG/.AlarmReceiver -a com.yaqeen.app.RUG_RING --ez fajr false >/dev/null 2>&1; sleep 12; adb shell dumpsys window > artifacts/rug-lock-window.txt 2>&1; adb exec-out screencap -p > artifacts/rug-lock.png; adb shell dumpsys activity services $PKG > artifacts/rug-lock-svc.txt 2>&1; adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1; adb shell wm dismiss-keyguard >/dev/null 2>&1; adb shell am stopservice -n $PKG/.AlarmService >/dev/null 2>&1; grep -qE 'mCurrentFocus=.*com.yaqeen.app' artifacts/rug-lock-window.txt && grep -q AlarmService artifacts/rug-lock-svc.txt"
-
-# ---- how long the app takes to be usable, which is the one performance number the report could not give ----
-step cold_start sh scripts/cold-start.sh
 
 # ---- the version the user sees: it must be the version the package was built with ----
 # One number from one place (package.json). set-version.mjs writes gradle from it; this proves the
