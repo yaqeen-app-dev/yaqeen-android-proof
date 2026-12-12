@@ -39,13 +39,19 @@ wait_usable() { # start_ms port
   _port=$2
   for _i in $(seq 1 120); do
     _r=$(node scripts/cdp-eval.mjs "$_port" "(() => {
+      const LAUNCH_AT = $_t0;
       const t = document.body.innerText || '';
       const home = /الصلاة القادمة|Next prayer/.test(t);
       const tap = [...document.querySelectorAll('button, [role=button], a')].some((e) => {
         const r = e.getBoundingClientRect();
         return r.width > 24 && r.height > 24 && r.top >= 0;
       });
-      return { ok: home && tap, home, tap, pn: Math.round(performance.now()), no: Math.round(performance.timeOrigin) };
+      // timeOrigin is an epoch timestamp, so the row can prove this document was created after the launch it
+      // started. Run 48939024677 was answered by the previous app instance's page (page clock 5766 ms at a
+      // wall clock of 1393 ms), which is a number from the wrong launch; that can never be accepted again.
+      const origin = Math.round(performance.timeOrigin);
+      const fresh = origin >= LAUNCH_AT;
+      return { ok: home && tap && fresh, home, tap, fresh, origin, pn: Math.round(performance.now()) };
     })()" 2>/dev/null | tail -1)
     case "$_r" in
       *'"ok":true'*)
