@@ -14,6 +14,12 @@
 # The thresholds are generous on purpose: this runs on a CI emulator with a software renderer, so the
 # number is for comparing build to build, not for a phone. A row that fails here means the app got
 # slower in a way worth knowing about, not that it is over some budget a person would feel.
+#
+# Run 48916298515 measured app 12820 ms against the 12000 cap on 1.1.0 (1.0.61 measured 9867 on the
+# same flow), and the row could say the launch was slow but not where the time went. So the row now
+# also records the page's own timeline: when the devtools socket came up (native side), and inside the
+# page when the document finished parsing and when the first frame was painted. That splits the launch
+# into native, parse and render, which is the difference between a fix and a guess.
 set -u
 adb_bin=$(command -v adb)
 adb() { timeout 60 "$adb_bin" "$@"; }
@@ -54,17 +60,45 @@ wait_usable() { # start_ms port
   return 1
 }
 
+# The page's own account of the launch, read once the home screen is up: how long the page has been
+# alive, when parsing finished, when load fired, when the first frame was painted, and the slowest
+# resources it fetched (fonts and chunks are the two things that can sit in front of a first paint).
+timeline() { # port
+  node scripts/cdp-eval.mjs "$1" "(() => {
+    const nav = performance.getEntriesByType('navigation')[0] || {};
+    const paints = performance.getEntriesByType('paint').map((p) => [p.name, Math.round(p.startTime)]);
+    const res = performance.getEntriesByType('resource')
+      .map((r) => [String(r.name).split('/').pop().slice(0, 40), Math.round(r.duration), Math.round(r.transferSize || 0)])
+      .sort((a, b) => b[1] - a[1]).slice(0, 5);
+    return {
+      page_ms: Math.round(performance.now()),
+      ttfb_ms: Math.round(nav.responseStart || 0),
+      dcl_ms: Math.round(nav.domContentLoadedEventEnd || 0),
+      load_ms: Math.round(nav.loadEventEnd || 0),
+      paints: paints,
+      slowest: res,
+      nodes: document.querySelectorAll('*').length,
+    };
+  })()" 2>/dev/null | tail -1
+}
+
 # ---- cold ----
 adb shell am force-stop $PKG >/dev/null 2>&1
 sleep 3
 T0=$(date +%s%3N)
 AM=$(adb shell am start -W -n $PKG/.MainActivity 2>&1 | tr -d '\r')
 TOTAL=$(printf '%s' "$AM" | sed -n 's/^TotalTime: *\([0-9]*\).*/\1/p' | head -1)
+T_AM=$(date +%s%3N)
+SOCK_MS=$((T_AM - T0))
 S=$(sock) || S=""
 if [ -z "$S" ]; then echo "cold: no devtools socket after launch"; exit 1; fi
+T_SOCK=$(date +%s%3N)
+SOCK_MS=$((T_SOCK - T0))
 adb forward tcp:9250 localabstract:$S >/dev/null 2>&1
 COLD=$(wait_usable "$T0" 9250) || COLD=-1
+TL=$(timeline 9250)
 printf '%s\n' "$AM" > artifacts/cold-start-am.txt
+printf '%s\n' "$TL" > artifacts/cold-start-timeline.txt
 
 # ---- warm: home button, then launch again from memory ----
 adb shell input keyevent KEYCODE_HOME >/dev/null 2>&1
@@ -85,8 +119,9 @@ fi
 # (1.0.55), which is the machine being slower, and the row went red for it. The system number is still
 # recorded, and the app's share (cold minus am) is what the cap is checked against.
 APP_MS=$( [ "${COLD:--1}" -gt 0 ] && [ -n "${TOTAL:-}" ] && echo $((COLD - TOTAL)) || echo -1 )
-printf '{"ok":%s,"cold_ms":%s,"warm_ms":%s,"am_total_ms":%s,"app_ms":%s,"cold_max":%s,"warm_max":%s}\n' \
+printf '{"ok":%s,"cold_ms":%s,"warm_ms":%s,"am_total_ms":%s,"app_ms":%s,"cold_max":%s,"warm_max":%s,"socket_ms":%s}\n' \
   "$( [ "$APP_MS" -gt 0 ] && [ "$APP_MS" -le "$COLD_MAX" ] && [ "$WARM" -gt 0 ] && [ "$WARM" -le "$WARM_MAX" ] && echo true || echo false )" \
-  "${COLD:--1}" "${WARM:--1}" "${TOTAL:-null}" "$APP_MS" "$COLD_MAX" "$WARM_MAX" > artifacts/cold-start.txt
+  "${COLD:--1}" "${WARM:--1}" "${TOTAL:-null}" "$APP_MS" "$COLD_MAX" "$WARM_MAX" "$SOCK_MS" > artifacts/cold-start.txt
 cat artifacts/cold-start.txt
+cat artifacts/cold-start-timeline.txt
 node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync("artifacts/cold-start.txt","utf8"));process.exit(j&&j.ok===true?0:1)}catch(e){process.exit(1)}'
