@@ -90,6 +90,12 @@ timeline() { # port
 }
 
 # ---- cold ----
+# The flow's logcat ends before this row runs, so the launch being measured had no log of its own, and the
+# one launch that did have one showed the app's main thread blocked in 1-3 s frames for eight seconds.
+# Capture this launch itself, and stop capturing before the warm one so the two are never mixed.
+adb logcat -c >/dev/null 2>&1
+adb logcat -v time > artifacts/cold-logcat.txt 2>/dev/null &
+LOGCAT_PID=$!
 adb shell am force-stop $PKG >/dev/null 2>&1
 sleep 3
 T0=$(date +%s%3N)
@@ -106,6 +112,10 @@ COLD=$(wait_usable "$T0" 9250) || COLD=-1
 TL=$(timeline 9250)
 printf '%s\n' "$AM" > artifacts/cold-start-am.txt
 printf '%s\n' "$TL" > artifacts/cold-start-timeline.txt
+
+# The cold launch is over: keep its log, and stop writing before the warm launch starts.
+[ -n "${LOGCAT_PID:-}" ] && { kill "$LOGCAT_PID" >/dev/null 2>&1 || true; wait "$LOGCAT_PID" 2>/dev/null || true; }
+wc -l artifacts/cold-logcat.txt 2>/dev/null | head -1
 
 # ---- warm: home button, then launch again from memory ----
 adb shell input keyevent KEYCODE_HOME >/dev/null 2>&1
