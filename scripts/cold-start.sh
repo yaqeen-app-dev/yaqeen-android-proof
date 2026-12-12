@@ -51,8 +51,9 @@ wait_usable() { # start_ms port [require_new_document]
   # asking for that made every warm measurement fail (run 48944351853, warm -1).
   _need_new=${3:-1}
   for _i in $(seq 1 120); do
+    _el=$(( $(date +%s%3N) - _t0 ))
     _r=$(node scripts/cdp-eval.mjs "$_port" "(() => {
-      const LAUNCH_AT = $_t0;
+      const MAXAGE = $_el + 600;
       const NEED_NEW = $_need_new === 1;
       const t = document.body.innerText || '';
       const home = /الصلاة القادمة|Next prayer/.test(t);
@@ -64,8 +65,14 @@ wait_usable() { # start_ms port [require_new_document]
       // started. Run 48939024677 was answered by the previous app instance's page (page clock 5766 ms at a
       // wall clock of 1393 ms), which is a number from the wrong launch; that can never be accepted again.
       const origin = Math.round(performance.timeOrigin);
-      const fresh = !NEED_NEW || origin >= LAUNCH_AT;
-      return { ok: home && tap && fresh, home, tap, fresh, origin, pn: Math.round(performance.now()) };
+      const pn = Math.round(performance.now());
+      // Judged on durations only. The page's own life cannot be longer than the time that has passed since
+      // the launch, whatever either machine says about the epoch. Run 48949747829 was answered by the killed
+      // previous instance's page - 5421 ms of page life 565 ms after a cold launch - and it passed an epoch
+      // comparison because the emulator's clock runs about five seconds ahead of the runner's, so the stale
+      // page's timeOrigin looked newer than the launch.
+      const fresh = !NEED_NEW || pn <= MAXAGE;
+      return { ok: home && tap && fresh, home, tap, fresh, origin, pn };
     })()" 2>/dev/null | tail -1)
     case "$_r" in
       *'"ok":true'*)
