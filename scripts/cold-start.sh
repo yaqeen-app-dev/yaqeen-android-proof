@@ -36,8 +36,8 @@ PKG=com.yaqeen.app
 APP_MAX=${APP_MAX:-3000}
 WARM_MAX=${WARM_MAX:-6000}
 
-sock() {
-  P=$(adb shell pidof $PKG 2>/dev/null | tr -d '\r')
+sock() { # [pid] - the devtools socket of this app's WebView, for that pid when one is given
+  P=${1:-$(adb shell pidof $PKG 2>/dev/null | tr -d '\r')}
   [ -z "$P" ] && return 1
   adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r'
 }
@@ -130,8 +130,21 @@ AM=$(adb shell am start -W -n $PKG/.MainActivity 2>&1 | tr -d '\r')
 TOTAL=$(printf '%s' "$AM" | sed -n 's/^TotalTime: *\([0-9]*\).*/\1/p' | head -1)
 T_AM=$(date +%s%3N)
 SOCK_MS=$((T_AM - T0))
-S=$(sock) || S=""
-if [ -z "$S" ]; then echo "cold: no devtools socket after launch"; exit 1; fi
+# The socket must belong to the process this launch started. A socket left over from the previous instance
+# answers with a page that predates the launch, which is how run 48948207400 came back with a machine time of
+# -4289 ms; matching the pid is what makes the socket provably this launch's.
+PID=""
+S=""
+for _i in $(seq 1 40); do
+  PID=$(adb shell pidof $PKG 2>/dev/null | tr -d '\r' | awk '{print $1}')
+  if [ -n "$PID" ]; then
+    S=$(sock "$PID") || S=""
+    [ -n "$S" ] && break
+  fi
+  sleep 0.25
+done
+if [ -z "$S" ]; then echo "cold: no devtools socket for this launch's process"; exit 1; fi
+echo "cold: socket $S for pid $PID"
 T_SOCK=$(date +%s%3N)
 SOCK_MS=$((T_SOCK - T0))
 adb forward tcp:9250 localabstract:$S >/dev/null 2>&1
