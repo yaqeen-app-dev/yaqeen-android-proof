@@ -43,13 +43,17 @@ sock() { # [pid] - the devtools socket of this app's WebView, for that pid when 
 }
 
 # Wait until the home screen has painted and something is tappable, then print the elapsed ms.
-wait_usable() { # start_ms port [require_new_document]
+wait_usable() { # start_ms port [require_new_document] [record_file]
   _t0=$1
   _port=$2
   # The cold launch must answer from a document created after it started. A warm launch is the same page
   # coming back, so its document is older than the launch by design and must not be required to be new:
   # asking for that made every warm measurement fail (run 48944351853, warm -1).
   _need_new=${3:-1}
+  # The cold and the warm measurement each keep their own record. They shared one file until run
+  # 48957760885, where the warm launch overwrote the cold record before it was read, and the cold row
+  # reported the warm page's age as the app's cold time.
+  _rec=${4:-artifacts/cold-first-contact.txt}
   for _i in $(seq 1 120); do
     _el=$(( $(date +%s%3N) - _t0 ))
     _r=$(node scripts/cdp-eval.mjs "$_port" "(() => {
@@ -81,7 +85,7 @@ wait_usable() { # start_ms port [require_new_document]
         # answer is when this document started, which tells a page that started late apart from a page
         # that started early and was slow.
         _pn=$(printf '%s' "$_r" | sed -n 's/.*"pn":\([0-9]*\).*/\1/p')
-        printf '%s %s\n' "$((_now - _t0))" "${_pn:-0}" > artifacts/cold-first-contact.txt
+        printf '%s %s\n' "$((_now - _t0))" "${_pn:-0}" > "$_rec"
         echo $((_now - _t0))
         return 0
         ;;
@@ -155,7 +159,7 @@ echo "cold: socket $S for pid $PID"
 T_SOCK=$(date +%s%3N)
 SOCK_MS=$((T_SOCK - T0))
 adb forward tcp:9250 localabstract:$S >/dev/null 2>&1
-COLD=$(wait_usable "$T0" 9250) || COLD=-1
+COLD=$(wait_usable "$T0" 9250 1 artifacts/cold-first-contact.txt) || COLD=-1
 TL=$(timeline 9250)
 printf '%s\n' "$AM" > artifacts/cold-start-am.txt
 printf '%s\n' "$TL" > artifacts/cold-start-timeline.txt
@@ -184,7 +188,7 @@ for _i in $(seq 1 12); do
 done
 if [ -n "$S" ]; then
   adb forward tcp:9251 localabstract:$S >/dev/null 2>&1
-  WARM=$(wait_usable "$T1" 9251 0) || WARM=-1
+  WARM=$(wait_usable "$T1" 9251 0 artifacts/warm-first-contact.txt) || WARM=-1
   if [ "$WARM" -gt 0 ]; then WARM_REASON=""; else WARM_REASON="the socket was found but the page never answered"; fi
 fi
 
