@@ -97,7 +97,14 @@ adb logcat -c >/dev/null 2>&1
 adb logcat -v time > artifacts/cold-logcat.txt 2>/dev/null &
 LOGCAT_PID=$!
 adb shell am force-stop $PKG >/dev/null 2>&1
-sleep 3
+# Wait until the process is really gone before the clock starts. Run 48935337379 answered from a page that
+# predated the launch (page clock 5511 ms against a wall clock of 1144 ms), which can only happen if the old
+# process was still there; the row now refuses to report a page that started before its own launch.
+for _i in $(seq 1 40); do
+  [ -z "$(adb shell pidof $PKG 2>/dev/null | tr -d '\r')" ] && break
+  sleep 0.25
+done
+sleep 2
 T0=$(date +%s%3N)
 AM=$(adb shell am start -W -n $PKG/.MainActivity 2>&1 | tr -d '\r')
 TOTAL=$(printf '%s' "$AM" | sed -n 's/^TotalTime: *\([0-9]*\).*/\1/p' | head -1)
@@ -136,9 +143,15 @@ fi
 # (1.0.55), which is the machine being slower, and the row went red for it. The system number is still
 # recorded, and the app's share (cold minus am) is what the cap is checked against.
 APP_MS=$( [ "${COLD:--1}" -gt 0 ] && [ -n "${TOTAL:-}" ] && echo $((COLD - TOTAL)) || echo -1 )
-printf '{"ok":%s,"cold_ms":%s,"warm_ms":%s,"am_total_ms":%s,"app_ms":%s,"cold_max":%s,"warm_max":%s,"socket_ms":%s}\n' \
+# When the document that answered actually started. A negative number means the page predates this launch,
+# so the measurement is void and the row says so instead of reporting a launch it did not see.
+FIRST=$(head -1 artifacts/cold-first-contact.txt 2>/dev/null)
+FIRST_WALL=${FIRST%% *}
+FIRST_PAGE=${FIRST##* }
+PAGE_START=$( [ -n "${FIRST_WALL:-}" ] && [ -n "${FIRST_PAGE:-}" ] && echo $((FIRST_WALL - FIRST_PAGE)) || echo -1 )
+printf '{"ok":%s,"cold_ms":%s,"warm_ms":%s,"am_total_ms":%s,"app_ms":%s,"cold_max":%s,"warm_max":%s,"socket_ms":%s,"page_start_ms":%s,"first_answer_ms":%s,"page_ms_at_answer":%s}\n' \
   "$( [ "$APP_MS" -gt 0 ] && [ "$APP_MS" -le "$COLD_MAX" ] && [ "$WARM" -gt 0 ] && [ "$WARM" -le "$WARM_MAX" ] && echo true || echo false )" \
-  "${COLD:--1}" "${WARM:--1}" "${TOTAL:-null}" "$APP_MS" "$COLD_MAX" "$WARM_MAX" "$SOCK_MS" > artifacts/cold-start.txt
+  "${COLD:--1}" "${WARM:--1}" "${TOTAL:-null}" "$APP_MS" "$COLD_MAX" "$WARM_MAX" "$SOCK_MS" "$PAGE_START" "${FIRST_WALL:--1}" "${FIRST_PAGE:--1}" > artifacts/cold-start.txt
 cat artifacts/cold-start.txt
 cat artifacts/cold-start-timeline.txt
-node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync("artifacts/cold-start.txt","utf8"));process.exit(j&&j.ok===true?0:1)}catch(e){process.exit(1)}'
+node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync("artifacts/cold-start.txt","utf8"));if(j.page_start_ms<0){console.log("cold: the page that answered started before this launch, so the row cannot report a launch it did not measure");process.exit(1)}process.exit(j&&j.ok===true?0:1)}catch(e){process.exit(1)}'
