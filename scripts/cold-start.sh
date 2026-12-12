@@ -43,12 +43,17 @@ sock() {
 }
 
 # Wait until the home screen has painted and something is tappable, then print the elapsed ms.
-wait_usable() { # start_ms port
+wait_usable() { # start_ms port [require_new_document]
   _t0=$1
   _port=$2
+  # The cold launch must answer from a document created after it started. A warm launch is the same page
+  # coming back, so its document is older than the launch by design and must not be required to be new:
+  # asking for that made every warm measurement fail (run 48944351853, warm -1).
+  _need_new=${3:-1}
   for _i in $(seq 1 120); do
     _r=$(node scripts/cdp-eval.mjs "$_port" "(() => {
       const LAUNCH_AT = $_t0;
+      const NEED_NEW = $_need_new === 1;
       const t = document.body.innerText || '';
       const home = /الصلاة القادمة|Next prayer/.test(t);
       const tap = [...document.querySelectorAll('button, [role=button], a')].some((e) => {
@@ -59,7 +64,7 @@ wait_usable() { # start_ms port
       // started. Run 48939024677 was answered by the previous app instance's page (page clock 5766 ms at a
       // wall clock of 1393 ms), which is a number from the wrong launch; that can never be accepted again.
       const origin = Math.round(performance.timeOrigin);
-      const fresh = origin >= LAUNCH_AT;
+      const fresh = !NEED_NEW || origin >= LAUNCH_AT;
       return { ok: home && tap && fresh, home, tap, fresh, origin, pn: Math.round(performance.now()) };
     })()" 2>/dev/null | tail -1)
     case "$_r" in
@@ -159,7 +164,7 @@ for _i in $(seq 1 12); do
 done
 if [ -n "$S" ]; then
   adb forward tcp:9251 localabstract:$S >/dev/null 2>&1
-  WARM=$(wait_usable "$T1" 9251) || WARM=-1
+  WARM=$(wait_usable "$T1" 9251 0) || WARM=-1
   if [ "$WARM" -gt 0 ]; then WARM_REASON=""; else WARM_REASON="the socket was found but the page never answered"; fi
 fi
 
