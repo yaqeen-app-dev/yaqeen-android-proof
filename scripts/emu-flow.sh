@@ -99,6 +99,7 @@ fast_row() {
     session_before_the_language_step|account_shows_its_short_code|adhkar_multi_ayah_marks_in_order) return 0 ;;
     prayer_tag_stored|prayer_month_card_agrees_with_the_calendar|settings_shows_app_version) return 0 ;;
     cold_start|sweep_views_use_one_digit_system|tasbih_goal_survives_a_reload|wellbeing_faces_drawn) return 0 ;;
+    reader_header_names_the_surah_once|share_card_footer_uses_arabic_digits) return 0 ;;
     settings_kept_value_reaches_the_account) return 0 ;;
     *) return 1 ;;
   esac
@@ -921,6 +922,12 @@ step cosmos_images_and_verses_render sh -c "node scripts/cdp-eval.mjs 9234 @scri
 # ---- row 22: the tafsir under each ayah, opened from the reader itself ----
 SOCK_TF=$(sock_now); [ -n "$SOCK_TF" ] && adb forward tcp:9235 localabstract:$SOCK_TF >/dev/null 2>&1
 step tafsir_opens_under_the_ayah sh -c "node scripts/cdp-eval.mjs 9235 @scripts/cdp-tafsir.js > artifacts/tafsir.txt 2>&1; head -c 900 artifacts/tafsir.txt; json_ok artifacts/tafsir.txt"
+# ---- 12 Dec 2026: one name in the language of the screen, and Arabic-Indic digits on the share card ----
+# Both were Latin text sitting inside an Arabic screen: «The Cow» above «البقرة» in the reader header, and
+# «سورة الرعد · 28» on the share card's own footer while its medallions were Arabic-Indic.
+SOCK_SH=$(sock_now); [ -n "$SOCK_SH" ] && adb forward tcp:9237 localabstract:$SOCK_SH >/dev/null 2>&1
+step reader_header_names_the_surah_once sh -c "node scripts/cdp-eval.mjs 9237 @scripts/cdp-surah-header.js > artifacts/surah-header.txt 2>&1; head -c 900 artifacts/surah-header.txt; json_ok artifacts/surah-header.txt"
+step share_card_footer_uses_arabic_digits sh -c "node scripts/cdp-eval.mjs 9237 @scripts/cdp-share-card.js > artifacts/share-card.txt 2>&1; head -c 900 artifacts/share-card.txt; json_ok artifacts/share-card.txt"
 # ---- row 47: the word being recited, highlighted and moving with the recitation ----
 SOCK_HL=$(sock_now); [ -n "$SOCK_HL" ] && adb forward tcp:9236 localabstract:$SOCK_HL >/dev/null 2>&1
 step word_highlight_moves_during_playback sh -c "node scripts/cdp-eval.mjs 9236 @scripts/cdp-highlight.js > artifacts/highlight.txt 2>&1; head -c 900 artifacts/highlight.txt; json_ok artifacts/highlight.txt"
