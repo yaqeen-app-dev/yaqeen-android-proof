@@ -1,7 +1,7 @@
 // The name carries the build stamp deploy.sh writes in, so every deploy installs a
 // new worker with a new cache. A fixed name is why a returning browser kept the old
 // shell: byte-identical sw.js means no install, no activate, no pruning.
-const CACHE = 'yaqeen-55d5b51-1823f41f';
+const CACHE = 'yaqeen-c986e9f-9c0b80c6';
 const SHELL = './index.html';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './logo.jpg', './favicon.svg'];
 
