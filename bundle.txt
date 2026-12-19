@@ -1,1 +1,5 @@
-app 1.0.55, index-BoUYSpA8.js
+app 1.2.2 (122), debug-signed CI build from dac8777
+index-CFjZ2Z3J.js (vite base=/), build id dac8777
+apk sha256 e39e5427d4ee45433c806322a1b310929d284c6cfbf52bc843e107d52360bea4, 43835150 bytes
+The web code is the same as the site serves (assets/index-Dp1Qj7pu.js, sha256 a867f69b...): compared byte by byte after the base path, the only differences are generated asset file names.
+Not a release build. Signed with the debug key, for the emulator proof only, not a build for the user.
