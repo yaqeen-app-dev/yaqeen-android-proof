@@ -1,5 +1,5 @@
-app 1.2.2 (122), debug-signed CI build from dac8777
-index-CFjZ2Z3J.js (vite base=/), build id dac8777
-apk sha256 e39e5427d4ee45433c806322a1b310929d284c6cfbf52bc843e107d52360bea4, 43835150 bytes
-The web code is the same as the site serves (assets/index-Dp1Qj7pu.js, sha256 a867f69b...): compared byte by byte after the base path, the only differences are generated asset file names.
-Not a release build. Signed with the debug key, for the emulator proof only, not a build for the user.
+app 1.1.0 (versionCode 110), 28,162,643 bytes - the release-signed APK on main, the one update-in-place installs over update-A.apk.
+
+Correction: this file used to read "app 1.0.55, index-BoUYSpA8.js", which did not match the APK committed beside it. It says what the APK is now.
+
+The app 1.2.2 (versionCode 122) build from dac8777 is NOT on main. It is debug-signed, so it cannot install over a release-signed APK and putting it here made the update check red for a reason that is not the app. It lives on branch ci-apk-1.2.2-122 as app-release.apk, with the note BUNDLE-ci.txt beside it, for the emulator proof only. Its sha256 is e39e5427d4ee45433c806322a1b310929d284c6cfbf52bc843e107d52360bea4.
