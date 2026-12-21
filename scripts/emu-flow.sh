@@ -529,7 +529,11 @@ PYZ
 # numbers, the calendar's dots and the store in one pass, so a card that disagrees with the calendar under
 # it fails with the three numbers attached.
 step prayer_month_card_agrees_with_the_calendar sh -c "node scripts/cdp-eval.mjs 9225 @scripts/cdp-month-card.js > artifacts/month-card.txt 2>&1; cat artifacts/month-card.txt; json_ok artifacts/month-card.txt"
-  step reciters_licence_words eval "more_then 'قرّاء العالم' && sleep 3 && has_text 'متاح في القارئ' && has_text 'الرخصة قيد الفحص'"
+  # The app moved off «الرخصة قيد الفحص» on purpose (src/screens/Reciters.tsx: it read as legal words to
+  # Youssef, 12 Dec 2026) and now says «في القائمة فقط · لم نتأكد بعد من إذن استخدام تسجيله». The row kept
+  # asking for the retired wording, so it went red on an APK that was right. It now asks for the status line
+  # the screen actually prints.
+  step reciters_licence_words eval "more_then 'قرّاء العالم' && sleep 3 && has_text 'لم نتأكد بعد من إذن استخدام تسجيل'"
   SOCK_M=$(sock_now); [ -n "$SOCK_M" ] && adb forward tcp:9229 localabstract:$SOCK_M >/dev/null 2>&1
   step mutashabihat_example sh -c "node scripts/cdp-eval.mjs 9229 @scripts/cdp-repeats.js > artifacts/repeats.txt 2>&1; cat artifacts/repeats.txt; json_ok artifacts/repeats.txt"
   # ---- row 9: the reader plays all four playable reciters end to end (real <audio> time) ----

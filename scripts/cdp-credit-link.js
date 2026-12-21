@@ -17,6 +17,7 @@
     width: Math.round(r.width),
     height: Math.round(r.height),
   };
-  out.ok = out.href === 'https://tanzil.net' && out.inView && !out.covered && /Tanzil/.test(out.text) && out.width >= 40;
+  // The Arabic UI names the source «مشروع تنزيل», the English one «Tanzil Project». Both name Tanzil.
+  out.ok = out.href === 'https://tanzil.net' && out.inView && !out.covered && /(Tanzil|تنزيل)/.test(out.text) && out.width >= 40;
   return out;
 })()
