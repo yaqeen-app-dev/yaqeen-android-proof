@@ -9,6 +9,9 @@
   const names = ['home', 'tracking', 'khatma', 'worldkhatma', 'budget', 'zakat', 'mirath', 'kids', 'helpcentre'];
   const ARABIC = /[\u0600-\u06FF]{3,}/;
   const LATIN_WORD = /[A-Za-z]{3,}/; // a URL, a source name or an English gloss: not a number we render
+  // A licence keeps its own name in Latin letters, digits and all: «رخصة نسب المصنف · CC BY 3.0» was
+  // flagged on four screens because CC and BY are two letters each. The name is right as printed.
+  const LICENCE = /(CC BY|CC-BY|CC0|MIT|GPL|Apache|BSD)/;
   const flagged = [];
   const seen = [];
   for (const name of names) {
@@ -24,7 +27,7 @@
     for (const raw of text.split('\n')) {
       const line = raw.trim();
       if (!line || !/[0-9]/.test(line)) continue;
-      if (!ARABIC.test(line) || LATIN_WORD.test(line)) continue;
+      if (!ARABIC.test(line) || LATIN_WORD.test(line) || LICENCE.test(line)) continue;
       flagged.push({ name, line });
     }
   }
