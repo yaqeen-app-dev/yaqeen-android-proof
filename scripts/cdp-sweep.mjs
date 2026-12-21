@@ -148,6 +148,10 @@ const allowedDigits = (leaf, block) => {
   if (/[A-Za-z]/.test(leaf) && !/[\u0600-\u06FF]/.test(leaf)) return true;
   if (/[A-Za-z]{2,}[- ]?\d/.test(leaf)) return true;
   if (/[A-Za-z]{3,}/.test(leaf)) return true;
+  // The dua wall has no delete path (docs/DUA-WALL-NO-DELETE.md), so the gate's own test duas stay on the
+  // screen after the run. Their names carry the probe's timestamp: that is our test data, not the app's
+  // text, and it cannot be cleaned. Any other Latin digit on that screen still fails.
+  if (/^دعاء الفحص\s*[0-9]{4,}/.test(leaf)) return true;
   // a licence or a version label
   if (/CC BY|الملك العام|بترخيص|الإصدار|رخصة/.test(c)) return true;
   // a Quran citation: «الزمر · 53», «القرآن 13:28», «(البقرة 282)». A limit label of the same shape,
