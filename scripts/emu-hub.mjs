@@ -82,6 +82,21 @@ for (let i = 0; i < 40; i++) {
   await new Promise((r) => setTimeout(r, 1500));
 }
 
+// The app exposes its own router (window.__yaqeenGo) only when the page URL carries ?tour=1, and that
+// router is what reliably returns to the hub between entries. Without it the sweep strands on the
+// first screen that hides the tab bar, which is exactly what happened on the last two runs.
+let bridge = (await evaluate('typeof window.__yaqeenGo')).result?.result?.value === 'function';
+if (!bridge) {
+  await evaluate("(function(){location.href='https://localhost/?tour=1';return 'nav';})()");
+  await new Promise((r) => setTimeout(r, 8000));
+  for (let i = 0; i < 20; i++) {
+    bridge = (await evaluate('typeof window.__yaqeenGo')).result?.result?.value === 'function';
+    if (bridge) break;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+}
+console.log('bridge available: ' + bridge);
+
 const HELPER = `
 window.__hubSweep = (function () {
   const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
