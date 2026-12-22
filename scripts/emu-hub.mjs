@@ -1,0 +1,126 @@
+// Walk the app's own feature index on the emulator, inside the real WebView, through the
+// Chrome DevTools protocol. For every hub entry: open it, record the screen it reaches,
+// then use the controls it offers and record whether the app answered.
+//
+// The three verdicts, kept distinct on purpose:
+//   EXERCISED  the entry opened its screen and at least one control produced a change
+//   OPENED     the entry opened its screen but nothing on it answered a press
+//   READING    the entry opened a screen with no controls at all; content was present
+//   FAIL       an exception or an empty screen
+//
+// Usage: node scripts/emu-hub.mjs <port> <outDir>
+import fs from 'node:fs';
+
+const [port, outDir] = process.argv.slice(2);
+if (!port || !outDir) { console.error('usage: node scripts/emu-hub.mjs <port> <outDir>'); process.exit(1); }
+fs.mkdirSync(outDir, { recursive: true });
+
+const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+const page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+if (!page) { console.error('no page target; saw:', list.map((t) => `${t.type}:${t.url}`).join(' | ')); process.exit(2); }
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = () => bad(new Error('websocket failed')); });
+let seq = 0; const pending = new Map();
+ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
+const evaluate = (expression) => new Promise((ok) => {
+  const id = ++seq; pending.set(id, ok);
+  ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } }));
+});
+
+// wait for React to mount
+for (let i = 0; i < 40; i++) {
+  const r = await evaluate('typeof window.__yaqeenGo');
+  if (r.result?.result?.value === 'function') break;
+  await new Promise((r) => setTimeout(r, 1500));
+}
+
+const HELPER = `
+window.__hubSweep = (function () {
+  const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
+    return r.width > 8 && r.height > 8 && s.display !== 'none' && s.visibility !== 'hidden'; };
+  const txt = (el) => (el.innerText || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
+  const DANGER = /حذف|مسح|خروج|إلغاء الاشتراك|إعادة تعيين|تسجيل الخروج/;
+  const TABS = ['رجوع','الرئيسية','القرآن','الصلاة','الأذكار','المزيد'];
+  return {
+    entries() {
+      const els = [...document.querySelectorAll('button,[role=button],a[href]')].filter(vis);
+      return els.map(txt).filter(t => t && !TABS.includes(t) && !t.startsWith('مساعد الميزات'));
+    },
+    open(label) {
+      const el = [...document.querySelectorAll('button,[role=button],a[href]')].filter(vis).find(e => txt(e) === label);
+      if (!el) return false; el.click(); return true;
+    },
+    closeAssistant() {
+      const el = [...document.querySelectorAll('button,[role=button]')].filter(vis).find(e => txt(e) === 'إغلاق');
+      if (el) { el.click(); return true; } return false;
+    },
+    state() {
+      const body = (document.body.innerText || '').replace(/\\s+/g, ' ').trim();
+      const ctrls = [...document.querySelectorAll('button,[role=button],input,select,textarea,div,span,li,a')]
+        .filter(el => vis(el) && getComputedStyle(el).cursor === 'pointer')
+        .map(el => ({ el, t: txt(el) }))
+        .filter(o => o.t && o.t.length <= 40 && !DANGER.test(o.t) && !TABS.includes(o.t) && !o.t.startsWith('مساعد الميزات'))
+        .slice(0, 6)
+        .map(o => o.t);
+      return { body, ctrls };
+    },
+    press(label) {
+      const el = [...document.querySelectorAll('button,[role=button],input,select,textarea,div,span,li,a')]
+        .filter(el => vis(el) && getComputedStyle(el).cursor === 'pointer')
+        .find(e => txt(e) === label);
+      if (!el) return false; el.scrollIntoView({ block: 'center' }); el.click(); return true;
+    },
+    go() { window.__yaqeenGo({ name: 'more' }); return true; }
+  };
+})(); true;`;
+await evaluate(HELPER);
+
+const entries = (await evaluate('JSON.stringify(window.__hubSweep.entries())')).result?.result?.value;
+const names = JSON.parse(entries || '[]');
+console.log('hub entries:', names.length);
+const flow = [];
+const rows = [];
+
+for (const name of names) {
+  await evaluate('window.__hubSweep.go()');
+  await new Promise((r) => setTimeout(r, 700));
+  const opened = (await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`)).result?.result?.value;
+  await new Promise((r) => setTimeout(r, 1400));
+  await evaluate('window.__hubSweep.closeAssistant()');
+  await new Promise((r) => setTimeout(r, 300));
+  const st = (await evaluate('JSON.stringify(window.__hubSweep.state())')).result?.result?.value;
+  const state = JSON.parse(st || '{"body":"","ctrls":[]}');
+  const rec = { entry: name, len: state.body.length, controls: state.ctrls.length, pressed: [], verdict: 'FAIL' };
+  if (!opened) { rec.verdict = 'FAIL'; rec.note = 'entry not found in the hub'; }
+  else if (state.body.length < 60) { rec.verdict = 'FAIL'; rec.note = 'screen rendered almost nothing'; }
+  else if (!state.ctrls.length) { rec.verdict = 'READING'; }
+  else {
+    let changed = 0;
+    for (const c of state.ctrls.slice(0, 2)) {
+      const before = state.body;
+      await evaluate(`window.__hubSweep.press(${JSON.stringify(c)})`);
+      await new Promise((r) => setTimeout(r, 1000));
+      const afterRaw = (await evaluate('(document.body.innerText||"").replace(/\\s+/g," ").trim()')).result?.result?.value || '';
+      const grew = Math.abs(afterRaw.length - before.length);
+      const moved = afterRaw.slice(0, 90) !== before.slice(0, 90);
+      rec.pressed.push({ c, grew, moved });
+      if (grew > 20 || moved) changed++;
+      await evaluate('window.__hubSweep.go()');
+      await new Promise((r) => setTimeout(r, 600));
+      await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`);
+      await new Promise((r) => setTimeout(r, 1100));
+      await evaluate('window.__hubSweep.closeAssistant()');
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    rec.verdict = changed > 0 ? 'EXERCISED' : 'OPENED';
+  }
+  rows.push(rec);
+  flow.push(`${rec.verdict === 'FAIL' ? 'FAIL' : 'PASS'} row hub:${name} ${rec.verdict} len=${rec.len} controls=${rec.controls}`);
+}
+fs.writeFileSync(`${outDir}/hub-flow.txt`, flow.join('\n') + '\n');
+fs.writeFileSync(`${outDir}/hub-rows.json`, JSON.stringify(rows, null, 1));
+const c = {}; for (const r of rows) c[r.verdict] = (c[r.verdict] || 0) + 1;
+console.log('verdicts', JSON.stringify(c));
+const failed = rows.filter(r => r.verdict === 'FAIL');
+if (failed.length) { console.error('failures:', JSON.stringify(failed.slice(0, 10))); process.exit(1); }
+ws.close();
