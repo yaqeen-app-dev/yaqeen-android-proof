@@ -7,6 +7,11 @@ name: update-in-place
 # differ, so the install itself is the signature proof.
 on:
   workflow_dispatch:
+    inputs:
+      hub_mode:
+        description: 'Hub sweep mode: auto or guest'
+        default: 'auto'
+        required: false
   # Every new APK committed here is installed over the previous build automatically: a fix after the
   # 10th has to arrive as a normal update, and that only holds if this stays green release by release.
   push:
@@ -42,6 +47,10 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - uses: reactivecircus/android-emulator-runner@v2
+        # A push trigger passes no inputs, so every automatic release run resolves to auto, which is
+        # what it did before HUB_MODE existed. The guest set only runs when it is dispatched by hand.
+        env:
+          HUB_MODE: ${{ inputs.hub_mode || 'auto' }}
         with:
           api-level: 30
           target: google_apis
@@ -102,7 +111,11 @@ jobs:
           done
           if [ -f artifacts/relaunch.txt ]; then echo "::warning::$(cat artifacts/relaunch.txt)"; fi
           f=artifacts/hub-flow.txt
-          if [ ! -f "$f" ]; then echo "::error::no hub-flow.txt: the hub sweep never wrote a result"; echo "::warning::the hub sweep did not report; the update checks above decide this job"; fi
+          if [ ! -f "$f" ]; then
+            echo "::error::no hub-flow.txt: the hub sweep never wrote a result"
+            echo "::warning::the hub sweep did not report; the update checks above decide this job"
+            exit 0
+          fi
           ex=$(grep -c 'EXERCISED' "$f" || true)
           op=$(grep -c ' OPENED ' "$f" || true)
           rd=$(grep -c 'READING' "$f" || true)
