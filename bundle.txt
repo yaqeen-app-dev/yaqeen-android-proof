@@ -1,21 +1,15 @@
-app 1.0.59 (versionCode 59), 28,375,248 bytes - the release-signed APK on main, built from source.
+app 1.0.59, index-DEkf2Orm.js
 
-Source repository:  yaqeen-app-dev/yaqeen  (private)
-Branch:             main
-Commit:             6cf707ea4c44c97f8cdc4b3c4fb250b612af38bd
-Commit date:        2026-12-11T02:51:41+02:00
-Built:              2026-12-22 12:33-12:37 EET (Africa/Cairo)
-Package:            com.yaqeen.app
-Version:            versionName 1.0.59, versionCode 59, minSdk 23, targetSdk 36
-Web bundle in APK:  assets/public/assets/index-DEkf2Orm.js
-sha256:             69dc77a5296bced14c38cb2e35af29ba51af0f208331e15d0246035a527d20d9
-Signer:             CN=Yaqeen App, OU=Yaqeen, O=Yaqeen, L=Minya, ST=Minya, C=EG
-                    SHA-256 31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93
-                    (the same certificate as the previous app-release.apk, so update-in-place installs over it)
+Built from source, for the record:
+  Source repository:  yaqeen-app-dev/yaqeen  (private)
+  Branch:             main
+  Commit:             6cf707ea4c44c97f8cdc4b3c4fb250b612af38bd
+  Commit date:        2026-12-11T02:51:41+02:00
+  Built:              2026-12-22 12:33-12:37 EET (Africa/Cairo)
+  Package:            com.yaqeen.app, minSdk 23, targetSdk 36
+  sha256:             69dc77a5296bced14c38cb2e35af29ba51af0f208331e15d0246035a527d20d9
+  Signer SHA-256:     31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93
+                      (same certificate as the previous app-release.apk on main)
+  How it was built:   BUILD.md
 
-How it was built, step by step, with tool versions: BUILD.md.
-
---- Previous contents of this file, kept for the record ---
-Correction: this file used to read "app 1.0.55, index-BoUYSpA8.js", which did not match the APK committed beside it.
-
-The app 1.2.2 (versionCode 122) build from dac8777 is NOT on main. It is debug-signed, so it cannot install over a release-signed APK and putting it here made the update check red for a reason that is not the app. It lives on branch ci-apk-1.2.2-122 as app-release.apk, with the note BUNDLE-ci.txt beside it, for the emulator proof only. Its sha256 is e39e5427d4ee45433c806322a1b310929d284c6cfbf52bc843e107d52360bea4.
+The line above is the machine-read one: scripts/version-check.sh takes the version from it.
