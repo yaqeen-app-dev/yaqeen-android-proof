@@ -75,11 +75,21 @@ window.__hubSweep = (function () {
 })(); true;`;
 await evaluate(HELPER);
 
+// The account wall has no bypass: if the app is signed out, every entry click lands on the wall and
+// the sweep would report wrong-screen failures. Check first and stop with a clear reason.
+const signedIn = (await evaluate("(function(){try{return Boolean(localStorage.getItem('yaqeen.auth'));}catch(e){return false;}})()")).result?.result?.value;
+if (!signedIn) { console.error('not signed in: the app is on the account wall'); fs.writeFileSync(`${outDir}/hub-flow.txt`, 'FAIL row hub:setup the app was not signed in\n'); process.exit(1); }
+
 const entries = (await evaluate('JSON.stringify(window.__hubSweep.entries())')).result?.result?.value;
 const names = JSON.parse(entries || '[]');
 console.log('hub entries:', names.length);
 const flow = [];
 const rows = [];
+// Written before the first entry and appended after each one, so a sweep that dies part way still
+// leaves the entries it did prove. A missing file then means the sweep never started, which is a
+// different fact from a sweep that stopped early.
+fs.writeFileSync(`${outDir}/hub-flow.txt`, '');
+fs.writeFileSync(`${outDir}/hub-rows.json`, '[]');
 
 for (const name of names) {
   await evaluate('window.__hubSweep.go()');
@@ -116,6 +126,8 @@ for (const name of names) {
   }
   rows.push(rec);
   flow.push(`${rec.verdict === 'FAIL' ? 'FAIL' : 'PASS'} row hub:${name} ${rec.verdict} len=${rec.len} controls=${rec.controls}`);
+  fs.writeFileSync(`${outDir}/hub-flow.txt`, flow.join('\n') + '\n');
+  fs.writeFileSync(`${outDir}/hub-rows.json`, JSON.stringify(rows, null, 1));
 }
 fs.writeFileSync(`${outDir}/hub-flow.txt`, flow.join('\n') + '\n');
 fs.writeFileSync(`${outDir}/hub-rows.json`, JSON.stringify(rows, null, 1));
