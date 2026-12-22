@@ -165,8 +165,18 @@ window.__hubSweep = (function () {
     },
     state() {
       const body = (document.body.innerText || '').replace(/\\s+/g, ' ').trim();
+      const offOrigin = (el) => {
+        const a = el.closest ? el.closest('a[href]') : null;
+        if (!a) return false;
+        try {
+          const h = new URL(a.getAttribute('href'), location.href);
+          return h.origin !== location.origin;
+        } catch (e) { return false; }
+      };
       const ctrls = [...document.querySelectorAll('button,[role=button],input,select,textarea,div,span,li,a')]
-        .filter(el => vis(el) && getComputedStyle(el).cursor === 'pointer')
+        .filter(el => vis(el) && getComputedStyle(el).cursor === 'pointer' && !offOrigin(el))
+        // The elements are turned into {el, t} here: without this the filter below reads .t on an
+        // Element, every control is dropped, and the whole run reports zero controls on every screen.
         .map(el => ({ el, t: txt(el) }))
         .filter(o => o.t && o.t.length <= 40 && !DANGER.test(o.t) && !TABS.includes(o.t) && !o.t.startsWith('مساعد الميزات'))
         .slice(0, 6)
@@ -174,10 +184,17 @@ window.__hubSweep = (function () {
       return { body, ctrls };
     },
     press(label) {
+      const offOrigin = (el) => {
+        const a = el.closest ? el.closest('a[href]') : null;
+        if (!a) return false;
+        try { const h = new URL(a.getAttribute('href'), location.href); return h.origin !== location.origin; } catch (e) { return false; }
+      };
       const el = [...document.querySelectorAll('button,[role=button],input,select,textarea,div,span,li,a')]
         .filter(el => vis(el) && getComputedStyle(el).cursor === 'pointer')
         .find(e => txt(e) === label);
-      if (!el) return false; el.scrollIntoView({ block: 'center' }); el.click(); return true;
+      if (!el) return 'missing';
+      if (offOrigin(el)) return 'external';
+      el.scrollIntoView({ block: 'center' }); el.click(); return 'pressed';
     },
     go() {
       if (typeof window.__yaqeenGo === 'function') { try { window.__yaqeenGo({ name: 'more' }); return 'bridge'; } catch (e) {} }
@@ -265,7 +282,8 @@ for (const name of names) {
     let changed = 0;
     for (const c of state.ctrls.slice(0, 2)) {
       const before = state.body;
-      await evaluate(`window.__hubSweep.press(${JSON.stringify(c)})`);
+      const pressed = (await evaluate(`window.__hubSweep.press(${JSON.stringify(c)})`)).result?.result?.value || 'missing';
+      if (pressed === 'external') { rec.pressed.push({ c, external: true }); console.log('skipped external link control: ' + c); continue; }
       await new Promise((r) => setTimeout(r, 800));
       const afterRaw = (await evaluate('(document.body.innerText||"").replace(/\\s+/g," ").trim()')).result?.result?.value || '';
       const grew = Math.abs(afterRaw.length - before.length);
@@ -300,4 +318,5 @@ console.log('verdicts', JSON.stringify(c));
 const failed = rows.filter(r => r.verdict === 'FAIL');
 if (failed.length) { console.error('failures:', JSON.stringify(failed.slice(0, 10))); process.exit(1); }
 ws.close();
+
 
