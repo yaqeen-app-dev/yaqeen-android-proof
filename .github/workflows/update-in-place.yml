@@ -59,7 +59,58 @@ jobs:
             mkdir -p artifacts
             sh scripts/set-phone-locale.sh 2>&1 | tee artifacts/phone-locale.txt
             EMU_APK_A=update-A.apk EMU_APK_B=app-release.apk timeout 3300 sh scripts/update-in-place.sh 2>&1 | tee artifacts/script.log
+            echo "== hub sweep"
+            # HUB_MODE=guest clears the app's data first so the sweep takes the app's own no-account
+            # path; auto (default) uses whatever state the update checks left behind.
+            if [ "${HUB_MODE:-auto}" = "guest" ]; then
+              adb shell pm clear com.yaqeen.app > artifacts/hub-clear.txt 2>&1 || true
+              adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 >> artifacts/hub-clear.txt 2>&1
+              sleep 8
+            fi
+            S=""
+            for _i in $(seq 1 30); do
+              S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r')
+              P=$(adb shell pidof com.yaqeen.app | tr -d '\r')
+              echo "try ${_i}: pid=${P:-none} socket=${S:-none}" | tee -a artifacts/cdp.txt
+              [ -n "$S" ] && break
+              if [ -z "$P" ] && [ "${_i}" = "6" ]; then
+                adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 >> artifacts/cdp.txt 2>&1
+                echo "the app process was gone and had to be relaunched before the sweep could attach" > artifacts/relaunch.txt
+              fi
+              sleep 2
+            done
+            if [ -n "$S" ]; then
+              adb forward tcp:9223 localabstract:$S 2>&1 | tee -a artifacts/cdp.txt
+              for _i in $(seq 1 30); do
+                curl -sf http://127.0.0.1:9223/json/version >> artifacts/cdp.txt 2>&1 && break
+                sleep 2
+              done
+              timeout 1500 node scripts/emu-hub.mjs 9223 artifacts 2>&1 | tee artifacts/hub.log
+            else
+              echo "FAIL row hub:setup no WebView devtools socket appeared within 60s" >> artifacts/hub-flow.txt
+              timeout 25 adb logcat -d -t 40 > artifacts/hub-logcat.txt 2>&1 || true
+            fi
             exit 0
+
+      - name: Hub sweep buckets and evidence
+        if: always()
+        run: |
+          for f in artifacts/cdp.txt artifacts/hub-mode.txt artifacts/hub.log; do
+            [ -f "$f" ] || continue
+            echo "::notice::=== $f ==="
+            head -25 "$f" | while IFS= read -r l; do echo "::notice::$(basename "$f"): $l"; done
+          done
+          if [ -f artifacts/relaunch.txt ]; then echo "::warning::$(cat artifacts/relaunch.txt)"; fi
+          f=artifacts/hub-flow.txt
+          if [ ! -f "$f" ]; then echo "::error::no hub-flow.txt: the hub sweep never wrote a result"; echo "::warning::the hub sweep did not report; the update checks above decide this job"; fi
+          ex=$(grep -c 'EXERCISED' "$f" || true)
+          op=$(grep -c ' OPENED ' "$f" || true)
+          rd=$(grep -c 'READING' "$f" || true)
+          n=$(grep -c '^FAIL' "$f" || true)
+          echo "buckets: exercised=$ex opened-only=$op reading=$rd failed=$n total=$(wc -l < "$f")"
+          echo "::notice::hub sweep buckets: exercised=$ex opened-only=$op reading=$rd failed=$n"
+          grep '^FAIL' "$f" | while IFS= read -r line; do echo "::error::$line"; done
+          if [ "$n" != "0" ]; then echo "::warning::$n hub entries failed; the update checks above decide this job, not the sweep"; fi
 
       - name: Fail the job when any update check failed
         if: always()
