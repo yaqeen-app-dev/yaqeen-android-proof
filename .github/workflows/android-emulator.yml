@@ -108,6 +108,19 @@ jobs:
             rc=$?
             echo "smoke exit status: $rc"
             cp -f artifacts/script.log artifacts/api-${{ matrix.api }}-script.log 2>/dev/null || true
+            # The app's own feature index, entry by entry, on the device WebView: open each of the
+            # 140 entries, use the controls it offers, and write one verdict per entry to
+            # artifacts/hub-flow.txt. A missing file fails the job, so a sweep that never ran
+            # cannot look like a clean one.
+            P=$(adb shell pidof com.yaqeen.app | tr -d '\r')
+            S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
+            if [ -n "$S" ]; then
+              adb forward tcp:9224 localabstract:$S
+              timeout 1500 node scripts/emu-hub.mjs 9224 artifacts 2>&1 | tee artifacts/hub.log
+              echo "hub sweep exit: $?"
+            else
+              echo "hub sweep: no devtools socket for com.yaqeen.app" | tee artifacts/hub.log
+            fi
             exit $rc
 
       # The emulator-runner step swallows the flow's exit code, so a run with failing checks
@@ -120,6 +133,15 @@ jobs:
           cat "$f"
           n=$(grep -c '^FAIL' "$f" || true)
           if [ "$n" != "0" ]; then echo "$n flow checks failed"; exit 1; fi
+
+      - name: Fail the job when any hub entry failed
+        if: always()
+        run: |
+          f=artifacts/hub-flow.txt
+          if [ ! -f "$f" ]; then echo "no hub-flow.txt: the hub sweep never wrote a result"; exit 1; fi
+          cat "$f"
+          n=$(grep -c '^FAIL' "$f" || true)
+          if [ "$n" != "0" ]; then echo "$n hub entries failed"; exit 1; fi
 
       - uses: actions/upload-artifact@v4
         if: always()
