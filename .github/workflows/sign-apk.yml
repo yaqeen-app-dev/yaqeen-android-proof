@@ -1,0 +1,57 @@
+name: sign-apk
+
+# Signs an unsigned release APK on a throwaway runner with the sealed upload key
+# (YAQEEN_KEYSTORE_B64 / YAQEEN_KEYSTORE_PASS), verifies the signer certificate
+# fingerprint, and commits the signed APK back to the same branch.
+# The keystore, its password and the base64 never reach the log.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk:
+        description: 'Path to the unsigned APK in this branch'
+        default: 'app-release-unsigned.apk'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+
+      - name: Sign with the sealed upload key and verify the signer
+        env:
+          KEYSTORE_B64: ${{ secrets.YAQEEN_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.YAQEEN_KEYSTORE_PASS }}
+          EXPECTED: '31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93'
+          IN: ${{ inputs.apk }}
+        run: |
+          set -eu
+          KS="$RUNNER_TEMP/ci-release.keystore"
+          trap 'rm -f "$KS"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "${BT}zipalign" -p -f 4 "$IN" "$RUNNER_TEMP/aligned.apk"
+          "${BT}apksigner" sign --ks "$KS" --ks-type PKCS12 --ks-pass "pass:$KEYSTORE_PASS" --ks-key-alias yaqeen --out app-release.apk "$RUNNER_TEMP/aligned.apk"
+          "${BT}apksigner" verify --print-certs app-release.apk
+          GOT=$("${BT}apksigner" verify --print-certs app-release.apk | grep -m1 'SHA-256 digest' | sed 's/.*: //')
+          echo "signer certificate SHA-256: $GOT"
+          [ "$GOT" = "$EXPECTED" ] || { echo "MISMATCH: signer is not the upload key"; exit 1; }
+          sha256sum app-release.apk
+
+      - name: Commit the signed APK back to this branch
+        run: |
+          git config user.name "yaqeen agent"
+          git config user.email "agent@yaqeen.app"
+          git add -f app-release.apk
+          git commit -m "sign: app-release.apk from ${{ inputs.apk }}"
+          git push origin HEAD:${{ github.ref_name }}
