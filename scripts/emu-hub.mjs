@@ -73,7 +73,7 @@ window.__hubSweep = (function () {
     },
     go() {
       if (typeof window.__yaqeenGo === 'function') { try { window.__yaqeenGo({ name: 'more' }); return 'bridge'; } catch (e) {} }
-      const el = [...document.querySelectorAll('button,[role=button],a')].filter(vis).find(e => /^(المزيد|More)$/.test(txt(e)));
+      const el = [...document.querySelectorAll('button,[role=button],a,div,span')].filter(vis).find(e => /^(المزيد|More)$/.test(txt(e)) || /^(المزيد|More)$/.test(e.getAttribute('aria-label') || ''));
       if (el) { el.click(); return 'tab'; }
       return 'none';
     }
@@ -98,6 +98,26 @@ const verScan = await evaluate("(function(){const t=(document.body.innerText||''
 const appVers = verScan.result?.result?.value || [];
 fs.appendFileSync(outDir + '/hub-mode.txt', 'app-version=' + JSON.stringify(appVers) + '\n');
 console.log('app-version on screen: ' + JSON.stringify(appVers));
+
+// Go to the hub before listing anything, and prove we are on it. Run 51046205588 listed the home
+// screen's own cards instead - 10 FAIL and 6 EXERCISED that were never hub entries at all - because
+// the sweep read the screen it happened to land on. A setup FAIL is the honest outcome here.
+let onHub = false;
+let hubScreen = '';
+for (let i = 0; i < 4 && !onHub; i++) {
+  const r = await evaluate("(function(){const b=(document.body.innerText||'');return {hub:/Sections|الأقسام/.test(b),head:b.replace(/\\s+/g,' ').slice(0,160)};})()");
+  const v = r.result?.result?.value || {};
+  onHub = v.hub === true; hubScreen = v.head || hubScreen;
+  if (!onHub) { await evaluate('window.__hubSweep.go()'); await new Promise((r) => setTimeout(r, 1500)); }
+}
+fs.appendFileSync(outDir + '/hub-mode.txt', 'hub-reached=' + onHub + '\nhub-screen=' + hubScreen + '\n');
+if (!onHub) {
+  fs.writeFileSync(outDir + '/hub-flow.txt', 'FAIL row hub:setup the hub screen was never reached | screen: ' + hubScreen + '\n');
+  console.error('hub never reached; screen said: ' + hubScreen);
+  ws.close();
+  process.exit(1);
+}
+console.log('hub reached: ' + hubScreen.slice(0, 80));
 
 const entries = (await evaluate('JSON.stringify(window.__hubSweep.entries())')).result?.result?.value;
 const names = JSON.parse(entries || '[]');
