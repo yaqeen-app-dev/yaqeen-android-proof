@@ -27,10 +27,11 @@ const evaluate = (expression) => new Promise((ok) => {
   ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } }));
 });
 
-// wait for React to mount
+// wait for React to mount. The bridge (__yaqeenGo) only exists when the page URL carries ?tour=1,
+// so the app counts as mounted once either the bridge or the app's own More tab is there.
 for (let i = 0; i < 40; i++) {
-  const r = await evaluate('typeof window.__yaqeenGo');
-  if (r.result?.result?.value === 'function') break;
+  const r = await evaluate("(typeof window.__yaqeenGo==='function')||[...document.querySelectorAll('button,a,[role=button]')].some(e=>/^(المزيد|More)$/.test((e.innerText||'').trim()))");
+  if (r.result?.result?.value === true) break;
   await new Promise((r) => setTimeout(r, 1500));
 }
 
@@ -40,7 +41,7 @@ window.__hubSweep = (function () {
     return r.width > 8 && r.height > 8 && s.display !== 'none' && s.visibility !== 'hidden'; };
   const txt = (el) => (el.innerText || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
   const DANGER = /حذف|مسح|خروج|إلغاء الاشتراك|إعادة تعيين|تسجيل الخروج/;
-  const TABS = ['رجوع','الرئيسية','القرآن','الصلاة','الأذكار','المزيد'];
+  const TABS = ['رجوع','Back','الرئيسية','القرآن','الصلاة','الأذكار','المزيد','More','إغلاق','Close','الأقسام','Sections'];
   return {
     entries() {
       const els = [...document.querySelectorAll('button,[role=button],a[href]')].filter(vis);
@@ -51,7 +52,7 @@ window.__hubSweep = (function () {
       if (!el) return false; el.click(); return true;
     },
     closeAssistant() {
-      const el = [...document.querySelectorAll('button,[role=button]')].filter(vis).find(e => txt(e) === 'إغلاق');
+      const el = [...document.querySelectorAll('button,[role=button]')].filter(vis).find(e => /^(إغلاق|Close)$/.test(txt(e)));
       if (el) { el.click(); return true; } return false;
     },
     state() {
@@ -70,7 +71,12 @@ window.__hubSweep = (function () {
         .find(e => txt(e) === label);
       if (!el) return false; el.scrollIntoView({ block: 'center' }); el.click(); return true;
     },
-    go() { window.__yaqeenGo({ name: 'more' }); return true; }
+    go() {
+      if (typeof window.__yaqeenGo === 'function') { try { window.__yaqeenGo({ name: 'more' }); return 'bridge'; } catch (e) {} }
+      const el = [...document.querySelectorAll('button,[role=button],a')].filter(vis).find(e => /^(المزيد|More)$/.test(txt(e)));
+      if (el) { el.click(); return 'tab'; }
+      return 'none';
+    }
   };
 })(); true;`;
 await evaluate(HELPER);
