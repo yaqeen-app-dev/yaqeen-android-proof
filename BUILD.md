@@ -3,10 +3,10 @@
 | | |
 | --- | --- |
 | Source | `yaqeen-app-dev/yaqeen` (private), branch `release/1.1.1` |
-| Commit | `1b9f90df90e127e30a953a64d39a84c59474f9dc` (on top of `main` @ `6cf707e`, on branch `release/1.1.1`) |
-| Built | 2026-12-22, 13:15-13:17 EET (Africa/Cairo) |
+| Commit | `c7afdd352337f987ab582cd531dc2b33f48d5071` (on top of `main` @ `6cf707e`, on branch `release/1.1.1`) |
+| Built | 2026-12-22, 13:17-13:19 EET (Africa/Cairo) |
 | Result | `app-release.apk`, 28,379,296 bytes, sha256 read from the file below |
-| Package | `com.yaqeen.app`, versionName 1.1.4, versionCode 114, minSdk 23, targetSdk 36 |
+| Package | `com.yaqeen.app`, versionName 1.1.5, versionCode 115, minSdk 23, targetSdk 36 |
 | Web bundle | `assets/public/assets/index-*.js` - read from the APK by `scripts/write-artifact-facts.sh` |
 | Signer | `CN=Yaqeen App, O=Yaqeen, L=Minya, C=EG`, SHA-256 `31:15:6B:63:...:93` (the upload key) |
 
@@ -105,6 +105,14 @@ The screen already existed (`Mushaf3D.tsx`, a CSS 3D open book with a leaf that 
 spine). This adds the curl - two shade layers riding the leaf's own angle - and a chip in the reader
 so the page-turn is one tap from the verses. The book's flex items also gained `minWidth: 0`: a
 headless render at phone size showed long verses pushing the left page's text past the card.
+
+## 1.1.5: the tawaf is walked
+
+The circuit counter used to be a timer beside a separate CSS animation, so the number and the walker
+could disagree. One angle now drives both: the walker rides the floor plane (the same 72 degree tilt
+as the ring), anticlockwise so the Kaaba stays on its left, and a circuit is counted when that angle
+passes the start line. The current circuit's progress shows as a meter and a faint wedge on the
+floor, and add-circuit and reset move the same angle.
 
 ## What is still not judged
 

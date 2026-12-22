@@ -1,14 +1,14 @@
-app 1.1.4, index-CwXTfBDG.js
+app 1.1.5, index-ChQMNmXe.js
 
 Built from source, for the record:
   Source repository:  yaqeen-app-dev/yaqeen  (private)
   Branch:             release/1.1.1
-  Commit:             1b9f90df90e127e30a953a64d39a84c59474f9dc
+  Commit:             c7afdd352337f987ab582cd531dc2b33f48d5071
   Base:               main @ 6cf707ea4c44c97f8cdc4b3c4fb250b612af38bd
-  Built:              2026-12-22 13:15-13:17 EET (Africa/Cairo)
+  Built:              2026-12-22 13:17-13:19 EET (Africa/Cairo)
   Package:            com.yaqeen.app, minSdk 23, targetSdk 36
-  sha256:             558bdfd44f283a0fd016e22de0e5d1b65e02d549c767fd4c38b478ef899568b2
+  sha256:             e43f6595792a17a52b25b446087351438cfee7cc0ba60ca8be619df6ce8cd07e
   Signer SHA-256:     31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93
   How it was built:   BUILD.md
 
-1.1.4 adds the page curl to the existing 3D mushaf and a way in from the reader.
+1.1.5 walks the tawaf: one angle drives the walker and the count.
