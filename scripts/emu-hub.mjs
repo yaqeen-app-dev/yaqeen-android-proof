@@ -45,6 +45,21 @@ const evaluate = (expression) => new Promise((ok) => {
   ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } }));
 });
 
+// Back to the hub, whatever screen the last entry left behind. A feature screen can hide the tab
+// bar, so the tab click alone is not enough; Back is what a person would press.
+async function backToHub(label) {
+  for (let i = 0; i < 5; i++) {
+    const r = await evaluate("(function(){const b=(document.body.innerText||'');return {hub:/Sections|الأقسام/.test(b),head:b.replace(/\\s+/g,' ').slice(0,80)};})()");
+    const v = r.result?.result?.value || {};
+    if (v.hub) return 'hub';
+    const back = await evaluate("(function(){const vis=e=>{const r=e.getBoundingClientRect();return r.width>8&&r.height>8;};const txt=e=>(e.innerText||e.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim();const el=[...document.querySelectorAll('button,[role=button],a')].filter(vis).find(e=>/^(رجوع|Back|رجوع ‹|‹)$/.test(txt(e)));if(el){el.click();return 'back';}if(window.history.length>1){window.history.back();return 'history';}return 'none';})()");
+    const how = back.result?.result?.value || 'none';
+    if (how === 'none') { await evaluate('window.__hubSweep.go()'); }
+    await new Promise((r) => setTimeout(r, 900));
+  }
+  return 'stuck';
+}
+
 // wait for React to mount. The bridge (__yaqeenGo) only exists when the page URL carries ?tour=1,
 // so the app counts as mounted once either the bridge or the app's own More tab is there.
 for (let i = 0; i < 40; i++) {
@@ -126,7 +141,7 @@ for (let i = 0; i < 4 && !onHub; i++) {
   const r = await evaluate("(function(){const b=(document.body.innerText||'');return {hub:/Sections|الأقسام/.test(b),head:b.replace(/\\s+/g,' ').slice(0,160)};})()");
   const v = r.result?.result?.value || {};
   onHub = v.hub === true; hubScreen = v.head || hubScreen;
-  if (!onHub) { await evaluate('window.__hubSweep.go()'); await new Promise((r) => setTimeout(r, 1500)); }
+  if (!onHub) { await backToHub('arrival'); }
 }
 fs.appendFileSync(outDir + '/hub-mode.txt', 'hub-reached=' + onHub + '\nhub-screen=' + hubScreen + '\n');
 if (!onHub) {
@@ -149,8 +164,8 @@ fs.writeFileSync(`${outDir}/hub-flow.txt`, '');
 fs.writeFileSync(`${outDir}/hub-rows.json`, '[]');
 
 for (const name of names) {
-  await evaluate('window.__hubSweep.go()');
-  await new Promise((r) => setTimeout(r, 500));
+  const atHub = await backToHub(name);
+  if (atHub !== 'hub') { console.error('could not get back to the hub before ' + name); }
   const opened = (await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`)).result?.result?.value;
   await new Promise((r) => setTimeout(r, 1100));
   await evaluate('window.__hubSweep.closeAssistant()');
@@ -172,16 +187,14 @@ for (const name of names) {
       const moved = afterRaw.slice(0, 90) !== before.slice(0, 90);
       rec.pressed.push({ c, grew, moved });
       if (grew > 20 || moved) { changed++; break; }
-      await evaluate('window.__hubSweep.go()');
-      await new Promise((r) => setTimeout(r, 400));
+      await backToHub(name);
       await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`);
       await new Promise((r) => setTimeout(r, 700));
       await evaluate('window.__hubSweep.closeAssistant()');
       await new Promise((r) => setTimeout(r, 200));
     }
     if (changed) {
-      await evaluate('window.__hubSweep.go()');
-      await new Promise((r) => setTimeout(r, 400));
+      await backToHub(name);
     }
     rec.verdict = changed > 0 ? 'EXERCISED' : 'OPENED';
   }
