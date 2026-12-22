@@ -48,16 +48,26 @@ const evaluate = (expression) => new Promise((ok) => {
 // Back to the hub, whatever screen the last entry left behind. A feature screen can hide the tab
 // bar, so the tab click alone is not enough; Back is what a person would press.
 async function backToHub(label) {
-  for (let i = 0; i < 5; i++) {
-    const r = await evaluate("(function(){const b=(document.body.innerText||'');return {hub:/Sections|الأقسام/.test(b),head:b.replace(/\\s+/g,' ').slice(0,80)};})()");
-    const v = r.result?.result?.value || {};
-    if (v.hub) return 'hub';
-    const back = await evaluate("(function(){const vis=e=>{const r=e.getBoundingClientRect();return r.width>8&&r.height>8;};const txt=e=>(e.innerText||e.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim();const el=[...document.querySelectorAll('button,[role=button],a')].filter(vis).find(e=>/^(رجوع|Back|رجوع ‹|‹)$/.test(txt(e)));if(el){el.click();return 'back';}if(window.history.length>1){window.history.back();return 'history';}return 'none';})()");
-    const how = back.result?.result?.value || 'none';
-    if (how === 'none') { await evaluate('window.__hubSweep.go()'); }
+  const onHub = async () => {
+    const r = await evaluate("(function(){const b=(document.body.innerText||'');return /Sections|الأقسام/.test(b);})()");
+    return r.result?.result?.value === true;
+  };
+  for (let i = 0; i < 6; i++) {
+    if (await onHub()) return 'hub';
+    // The app's Back is a div or span with a pointer cursor, not a button or a link, so match any
+    // element whose own text is exactly the back label and that looks clickable.
+    const how = (await evaluate("(function(){const vis=e=>{const r=e.getBoundingClientRect();return r.width>8&&r.height>8&&getComputedStyle(e).visibility!=='hidden';};const txt=e=>(e.innerText||e.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim();const cands=[...document.querySelectorAll('button,[role=button],a,div,span,li')].filter(e=>vis(e)&&/^(رجوع|Back|‹|رجوع ‹|⟵)$/.test(txt(e)));if(cands.length){cands[0].click();return 'back';}return 'none';})()")).result?.result?.value || 'none';
+    if (how === 'none') {
+      const tab = await evaluate('window.__hubSweep.go()');
+      if ((tab.result?.result?.value || 'none') === 'none') {
+        // Last resort: reload the app root, which always lands on a screen with the tab bar.
+        await evaluate("(function(){location.href='https://localhost/';return 'reload';})()");
+        await new Promise((r) => setTimeout(r, 6000));
+      }
+    }
     await new Promise((r) => setTimeout(r, 900));
   }
-  return 'stuck';
+  return (await onHub()) ? 'hub' : 'stuck';
 }
 
 // wait for React to mount. The bridge (__yaqeenGo) only exists when the page URL carries ?tour=1,
