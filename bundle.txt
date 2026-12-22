@@ -1,17 +1,33 @@
-app 1.1.6, index-Bz5ojc4i.js
+app 1.1.7, index-pqf6O9ZJ.js
 
 Built from source, for the record:
   Source repository:  yaqeen-app-dev/yaqeen  (private)
   Branch:             release/1.1.1
-  Commit:             d354fbce0c1ec6c814a317e49f59aa86ee5e60c7
+  Commit:             16defbb4e10e5d944cb4d45cc368ceb84d98dc29
   Base:               main @ 6cf707ea4c44c97f8cdc4b3c4fb250b612af38bd
-  Built:              2026-12-22 13:24-13:25 EET (Africa/Cairo)
+  Built:              2026-12-22 18:52-18:53 EET (Africa/Cairo)
   Package:            com.yaqeen.app, minSdk 23, targetSdk 36
-  sha256:             343aa19c6b421f27217b6e23ed4d627f2f3c64cdc8181fc437739057e8a2bc3d
+  sha256:             698384e3af597c2ff7c8797ca3070484eacd508a1d9a8490b733700a78a7d4b4
+  Size:               28379419 bytes
   Signer SHA-256:     31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93
   How it was built:   BUILD.md
 
-1.1.6 is 1.1.5 corrected: no feature. 1.1.5 was built before its version bump, so
-its bundle carried the previous version and the Settings screen said 1.1.4 under a
-115 manifest. This build runs after the bump, and postbuild now refuses to ship a
-bundle whose version disagrees with build.gradle.
+1.1.7 carries four commits, and nothing else:
+  81387a2  1.1.7: the tawaf count survives a locked phone
+  80bcfb9  1.1.7: the meter measures the walk, and the slider is the app's own
+  0fa9999  1.1.7: seven pips on the floor ring, lit and staying lit as circuits complete
+  16defbb  1.1.7: the assistant button moves out of the content column
+
+What is proven about which build, stated plainly: the device evidence in this repository -
+the update-in-place runs, the hub sweeps, the sign-in and marker checks - was gathered on
+1.1.6 / 115 and earlier. None of it was gathered on this artifact. What is proven here is
+what could be checked without a device: the version guard (bundle, package.json and
+build.gradle agree on 1.1.7 / 117), seven unit tests over the tawaf day logic, and the
+screens rendered at phone size in a headless browser - the counter, the meter at 0, 3 and
+7 of 7, the pips, the gold slider in dark, light and contrast, and the assistant button's
+new position measured against five screens. The gate's runs on this APK are the device
+evidence for 1.1.7 and belong to this sha256 when they exist.
+
+Known gap, recorded rather than fixed here: the tab bar and several controls sit at 44px
+against Material's 48dp touch target. That is a theme-wide change and it is deliberately
+not in this build.

@@ -141,3 +141,33 @@ with.
 
 The version number is a release number, not a feature slot: 1.1.6 is this correction, and the figure
 work that was rejected at 13:20 is not in it.
+
+## 1.1.7: the walk survives the phone
+
+Four changes, all on the tawaf screen and one on every screen.
+
+The circuit counter was component state, so a phone that locked or an app the system killed came back
+to zero in the middle of the walk. Progress is now saved to the same per-account settings store as the
+reading position - the angle the walker stands at and when the walk started, written once per pause in
+the movement and flushed on pagehide and visibilitychange. A record from today resumes and the screen
+says so; a record from an earlier day is cleared and the screen says that too, because a count that
+silently reappears is more alarming than one that starts at 1. Start over clears the record.
+
+The circuit meter filled by the angle inside the current circuit, which is zero at every start line, so
+three circuits of walking looked like nothing had happened. It now fills across the whole walk and
+carries six hairlines for the seven circuits. The view slider is the app's own gold control instead of
+the browser's blue one, in both engines and in every theme. Seven pips sit on the floor ring and light
+as each circuit completes - a completed-circuit marker, not a second position indicator, so the walker
+stays the only thing that moves.
+
+The assistant button sat at the middle of the screen edge, where on this screen it covered the counter's
+button row: a tap target on top of a tap target. It is a round button in the bottom inline-end corner
+now, above the tab bar, with the screen's bottom padding grown from 84px to 160px so a page scrolled to
+its end clears it. In Arabic that is the bottom-left corner, because at bottom-right it still clipped the
+right-aligned button row; it is still the thumb corner for a right-handed grip. The voice button, when
+that is switched on, moves above it rather than sharing the spot, and the assistant sheet opens above the
+button instead of over it.
+
+Not verified here, and not claimed: the locked-screen and process-kill paths need a device. The reload
+test and the pagehide/visibilitychange flush are what this build can show; whether Android's WebView
+fires them before it kills the process is the emulator's question.
