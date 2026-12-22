@@ -92,6 +92,13 @@ const landing = (await evaluate('(document.body.innerText||"").replace(/\\s+/g,"
 fs.writeFileSync(outDir + '/hub-mode.txt', 'mode=' + mode + '\nlanding=' + landing + '\n');
 console.log('way in: ' + mode + ' | landing: ' + landing.slice(0, 80));
 
+// The version the app itself prints, for the gate's version-agreement row. Collected from the app's
+// own text, not from the APK, so a deposit that misreports itself shows up as a disagreement.
+const verScan = await evaluate("(function(){const t=(document.body.innerText||'');const m=t.match(/\\b\\d+\\.\\d+\\.\\d+\\b/g);return m?[...new Set(m)].slice(0,5):[];})()");
+const appVers = verScan.result?.result?.value || [];
+fs.appendFileSync(outDir + '/hub-mode.txt', 'app-version=' + JSON.stringify(appVers) + '\n');
+console.log('app-version on screen: ' + JSON.stringify(appVers));
+
 const entries = (await evaluate('JSON.stringify(window.__hubSweep.entries())')).result?.result?.value;
 const names = JSON.parse(entries || '[]');
 console.log('hub entries:', names.length);

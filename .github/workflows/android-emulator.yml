@@ -308,6 +308,19 @@ jobs:
           head -3 bundle.txt
           echo "commit: $(git rev-parse HEAD)"
 
+      - name: Version agreement row
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ 2>/dev/null | sort -V | tail -1)
+          MANIFEST=$("${BT}aapt" dump badging app-release.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
+          BUNDLE=$(unzip -p app-release.apk assets/public/build-info.json | python3 -c "import json,sys;print(json.load(sys.stdin).get('version',''))")
+          echo "manifest versionName: $MANIFEST"
+          echo "bundle build-info:    $BUNDLE"
+          echo "MANIFEST=$MANIFEST" >> "$GITHUB_ENV"
+          echo "BUNDLE=$BUNDLE" >> "$GITHUB_ENV"
+          echo "::notice::version agreement: manifest=$MANIFEST bundle=$BUNDLE"
+          if [ -z "$MANIFEST" ] || [ -z "$BUNDLE" ]; then echo "::error::version row could not read one side: manifest='$MANIFEST' bundle='$BUNDLE'"; exit 1; fi
+          if [ "$MANIFEST" != "$BUNDLE" ]; then echo "::error::version disagreement: the APK reports $MANIFEST but its bundle was built as $BUNDLE"; exit 1; fi
+
       - name: Provision a throwaway account for this run
         run: |
           node scripts/ci-account.mjs create --out "$RUNNER_TEMP/ci-account.json" > /dev/null
@@ -352,8 +365,8 @@ jobs:
             for _i in $(seq 1 30); do adb shell pidof com.yaqeen.app | grep -q . && break; sleep 2; done
             adb shell pidof com.yaqeen.app > artifacts/pid.txt 2>&1 || { echo "app not running"; adb shell dumpsys activity exit-info com.yaqeen.app > artifacts/exit-info.txt 2>&1; exit 1; }
             sleep 15
-            echo "== sign in"
-            timeout 300 sh scripts/emu-signin.sh 2>&1 | tee artifacts/signin.txt
+            echo "== signed-out pass: no sign-in, on purpose"
+            echo "hub_only is the guest pass: the sweep enters through the app's own no-account path" > artifacts/signin.txt
             echo "== hub sweep"
             timeout 1500 node scripts/emu-hub.mjs 9223 artifacts 2>&1 | tee artifacts/hub.log
             adb logcat -d > artifacts/logcat.txt 2>&1 || true
@@ -369,6 +382,15 @@ jobs:
           n=$(grep -c '^FAIL' "$f" || true)
           echo "buckets: exercised=$ex opened-only=$op reading=$rd failed=$n total=$(wc -l < "$f")"
           echo "::notice::hub sweep buckets: exercised=$ex opened-only=$op reading=$rd failed=$n"
+          if [ -f artifacts/hub-mode.txt ]; then
+            tr '\n' ' ' < artifacts/hub-mode.txt > artifacts/hub-mode-line.txt
+            echo "::notice::hub way-in and version: $(cat artifacts/hub-mode-line.txt)"
+            APP=$(sed -n 's/.*app-version=\(\[[^]]*\]\).*/\1/p' artifacts/hub-mode.txt | tr -d '[]"')
+            echo "app screen says: $APP"
+            for v in $APP; do
+              if [ "$v" != "$MANIFEST" ]; then echo "::error::version disagreement: the app's own screen says $v, its manifest says $MANIFEST"; fi
+            done
+          fi
           grep '^FAIL' "$f" | while IFS= read -r line; do echo "::error::$line"; done
           if [ "$n" != "0" ]; then echo "$n hub entries failed"; exit 1; fi
 
