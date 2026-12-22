@@ -11,5 +11,7 @@ Built from source, for the record:
   Signer SHA-256:     31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93
   How it was built:   BUILD.md
 
-This build re-applies what the 1.1.0 (110) artifact carried, because that artifact is the only
-surviving copy of that work: see BUILD.md and the commit message on release/1.1.1.
+This build re-applies the parts of the 1.1.0 (110) work that survive in that artifact - its styles,
+its copy, its section order, its prayer-row motion - plus the assistant button. The 1.1.0 components
+that are code, not style (qibla compass drawing, mushaf flow, ayah sheet, animated step figure), are
+NOT in this build: see BUILD.md.

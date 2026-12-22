@@ -72,6 +72,14 @@ aapt2 dump badging app-release.apk
 The signer matches the certificate the 1.0.59 and 1.1.0 artifacts carry, and versionCode 111 is
 higher than both, so it installs over either.
 
+## What this build does not contain
+
+The styles, the copy, the section order and the prayer-row motion are in. The 1.1.0 components whose
+value is in their code are not, because a minified bundle does not give back JSX: the qibla compass
+drawing, the mushaf reading flow, the ayah sheet and the animated step figure are styles waiting for
+their components. Their CSS is present, so the components can be written against it, but nothing on
+screen uses those classes yet.
+
 ## Not verified here
 
 The APK was not installed or launched on an emulator by this build: the machine that built it has
