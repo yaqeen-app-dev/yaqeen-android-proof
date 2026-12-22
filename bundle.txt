@@ -1,4 +1,4 @@
-app 1.0.59, index-DEkf2Orm.js
+app 1.1.1, index-DxaWaKWK.js
 
 Built from source, for the record:
   Source repository:  yaqeen-app-dev/yaqeen  (private)
