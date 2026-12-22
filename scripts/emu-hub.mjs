@@ -172,8 +172,31 @@ window.__hubSweep = (function () {
       if (!el) return false; el.click(); return true;
     },
     closeAssistant() {
+      // The assistant's own button is a toggle: while its sheet is open it renders «×», so the label
+      // that opened it no longer matches. Press the toggle itself rather than hunting for a close label.
+      if (document.querySelector('.bot-sheet')) {
+        const fab = document.querySelector('[data-testid="bot-fab"]');
+        if (fab) { fab.click(); return 'fab'; }
+      }
       const el = [...document.querySelectorAll('button,[role=button]')].filter(vis).find(e => /^(إغلاق|Close)$/.test(txt(e)));
-      if (el) { el.click(); return true; } return false;
+      if (el) { el.click(); return 'close'; } return 'none';
+    },
+    // The pressed control's own state: selection, toggles and tabs change here and nowhere else. A
+    // chosen reciter, a switched tab or a flipped toggle leaves the page's text the same length.
+    sig(label) {
+      const el = [...document.querySelectorAll('button,[role=button],input,select,textarea,div,span,li,a')]
+        .filter(vis).find(e => txt(e) === label);
+      if (!el) return null;
+      const own = [
+        el.className || '',
+        el.getAttribute('aria-selected') || '',
+        el.getAttribute('aria-pressed') || '',
+        el.getAttribute('aria-checked') || '',
+        el.getAttribute('aria-current') || '',
+        el.getAttribute('data-state') || '',
+      ].join('|');
+      const par = el.parentElement ? (el.parentElement.className || '') : '';
+      return own + '#' + par;
     },
     state() {
       const body = (document.body.innerText || '').replace(/\\s+/g, ' ').trim();
@@ -259,6 +282,8 @@ fs.writeFileSync(`${outDir}/hub-rows.json`, '[]');
 for (const name of names) {
   const atHub = await backToHub(name);
   if (atHub !== 'hub') { console.error('could not get back to the hub before ' + name); await diagnoseStuck(name); }
+  await evaluate('window.__hubSweep.closeAssistant()');
+  await new Promise((r) => setTimeout(r, 200));
   const opened = (await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`)).result?.result?.value;
   await new Promise((r) => setTimeout(r, 1100));
   await evaluate('window.__hubSweep.closeAssistant()');
@@ -281,14 +306,18 @@ for (const name of names) {
     let changed = 0;
     for (const c of state.ctrls.slice(0, 2)) {
       const before = state.body;
+      const beforeSig = (await evaluate(`window.__hubSweep.sig(${JSON.stringify(c)})`)).result?.result?.value ?? null;
       const pressed = (await evaluate(`window.__hubSweep.press(${JSON.stringify(c)})`)).result?.result?.value || 'missing';
       if (pressed === 'external') { rec.pressed.push({ c, external: true }); console.log('skipped external link control: ' + c); continue; }
       await new Promise((r) => setTimeout(r, 800));
       const afterRaw = (await evaluate('(document.body.innerText||"").replace(/\\s+/g," ").trim()')).result?.result?.value || '';
+      const afterSig = (await evaluate(`window.__hubSweep.sig(${JSON.stringify(c)})`)).result?.result?.value ?? null;
       const grew = Math.abs(afterRaw.length - before.length);
-      const moved = afterRaw.slice(0, 90) !== before.slice(0, 90);
-      rec.pressed.push({ c, grew, moved });
-      if (grew > 20 || moved) { changed++; break; }
+      // The control's own state, or a large change in the page's text. Not the first 90 characters:
+      // the header carries a countdown, so that test fires on its own.
+      const ownChanged = beforeSig !== null && afterSig !== null && beforeSig !== afterSig;
+      rec.pressed.push({ c, grew, ownChanged });
+      if (ownChanged || grew >= 20) { changed++; break; }
       await backToHub(name);
       await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`);
       await new Promise((r) => setTimeout(r, 700));
