@@ -30,12 +30,16 @@ on:
         description: 'Language job only, about five minutes, for re-testing that row alone (1 yes, 0 no)'
         default: '0'
         required: false
+      hub_only:
+        description: 'Hub-entry sweep only: install, sign in, open all 140 entries (1 yes, 0 no)'
+        default: '0'
+        required: false
 
 jobs:
   emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 175
-    if: ${{ inputs.speech_only != '1' && inputs.lang_only != '1' }}
+    if: ${{ inputs.speech_only != '1' && inputs.lang_only != '1' && inputs.hub_only != '1' }}
     strategy:
       fail-fast: false
       matrix:
@@ -160,7 +164,7 @@ jobs:
   language:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    if: ${{ inputs.speech_only != '1' && inputs.family_only != '1' }}
+    if: ${{ inputs.speech_only != '1' && inputs.family_only != '1' && inputs.hub_only != '1' }}
     name: language-default
     steps:
       - uses: actions/checkout@v4
@@ -218,7 +222,7 @@ jobs:
   speech:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    if: ${{ inputs.speech != '0' && inputs.lang_only != '1' }}
+    if: ${{ inputs.speech != '0' && inputs.lang_only != '1' && inputs.hub_only != '1' }}
     name: emulator-api34-speech
     steps:
       - uses: actions/checkout@v4
@@ -274,3 +278,97 @@ jobs:
           name: emulator-api34-speech-artifacts
           path: artifacts/
           retention-days: 14
+
+  # The app's own feature index, entry by entry, on a real Android runtime and nothing else, so the
+  # sweep is not queued behind the long screen flow: install, sign in through the app's own form,
+  # open all 140 hub entries, use their controls, one verdict per entry.
+  hub:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: ${{ inputs.hub_only == '1' }}
+    name: hub-sweep
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Put the Android build-tools on PATH (aapt reads the package name)
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ 2>/dev/null | sort -V | tail -1)
+          echo "build-tools: $BT"
+          echo "$BT" >> "$GITHUB_PATH"
+
+      - name: Show what will be installed
+        run: |
+          ls -l app-release.apk
+          sha256sum app-release.apk
+          head -3 bundle.txt
+          echo "commit: $(git rev-parse HEAD)"
+
+      - name: Provision a throwaway account for this run
+        run: |
+          node scripts/ci-account.mjs create --out "$RUNNER_TEMP/ci-account.json" > /dev/null
+          U=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/ci-account.json'))['username'])")
+          P=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/ci-account.json'))['password'])")
+          echo "::add-mask::$P"
+          { echo "YQ_E2E_USER=$U"; echo "YQ_E2E_PASS=$P"; } >> "$GITHUB_ENV"
+          echo "provisioned $U"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          EMU_APK: app-release.apk
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          cores: 4
+          ram-size: 3072M
+          heap-size: 512M
+          disk-size: 6144M
+          force-avd-creation: true
+          emulator-boot-timeout: 1800
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
+          disable-animations: true
+          script: |
+            mkdir -p artifacts
+            set -o pipefail
+            adb shell dumpsys webviewupdate > artifacts/webview.txt 2>&1
+            adb logcat -c
+            echo "== install"
+            timeout 240 adb install -r "$EMU_APK" 2>&1 | tee artifacts/install.txt
+            adb shell pm grant com.yaqeen.app android.permission.POST_NOTIFICATIONS 2>/dev/null || true
+            echo "== launch"
+            adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+            for _i in $(seq 1 30); do adb shell pidof com.yaqeen.app | grep -q . && break; sleep 2; done
+            adb shell pidof com.yaqeen.app > artifacts/pid.txt 2>&1 || { echo "app not running"; adb shell dumpsys activity exit-info com.yaqeen.app > artifacts/exit-info.txt 2>&1; exit 1; }
+            sleep 15
+            echo "== sign in"
+            timeout 300 sh scripts/emu-signin.sh 2>&1 | tee artifacts/signin.txt
+            echo "== hub sweep"
+            timeout 1500 node scripts/emu-hub.mjs 9223 artifacts 2>&1 | tee artifacts/hub.log
+            adb logcat -d > artifacts/logcat.txt 2>&1 || true
+
+      - name: Fail the job when any hub entry failed
+        if: always()
+        run: |
+          f=artifacts/hub-flow.txt
+          if [ ! -f "$f" ]; then echo "no hub-flow.txt: the hub sweep never wrote a result"; exit 1; fi
+          cat "$f"
+          n=$(grep -c '^FAIL' "$f" || true)
+          if [ "$n" != "0" ]; then echo "$n hub entries failed"; exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hub-sweep-artifacts
+          path: artifacts/
+          retention-days: 14
+
+      - name: Delete the throwaway account
+        if: always()
+        run: node scripts/ci-account.mjs delete --in "$RUNNER_TEMP/ci-account.json" || true
