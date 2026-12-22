@@ -148,7 +148,10 @@ for (const name of names) {
     rec.verdict = changed > 0 ? 'EXERCISED' : 'OPENED';
   }
   rows.push(rec);
-  flow.push(`${rec.verdict === 'FAIL' ? 'FAIL' : 'PASS'} row hub:${name} ${rec.verdict} len=${rec.len} controls=${rec.controls}`);
+  const line = `${rec.verdict === 'FAIL' ? 'FAIL' : 'PASS'} row hub:${name} ${rec.verdict} len=${rec.len} controls=${rec.controls}`;
+  flow.push(rec.verdict === 'FAIL'
+    ? `${line} | screen: ${(state.body || '').replace(/\\s+/g, ' ').slice(0, 140)} | note: ${rec.note || ''}`
+    : line);
   fs.writeFileSync(`${outDir}/hub-flow.txt`, flow.join('\n') + '\n');
   fs.writeFileSync(`${outDir}/hub-rows.json`, JSON.stringify(rows, null, 1));
 }
