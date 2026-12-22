@@ -147,12 +147,24 @@ const HELPER = `
 window.__hubSweep = (function () {
   const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
     return r.width > 8 && r.height > 8 && s.display !== 'none' && s.visibility !== 'hidden'; };
+  // Anything that would leave the app: a control inside a link to another origin. Pressing one hands
+  // the URL to the system browser, which backgrounds the app and freezes the WebView for the rest of
+  // the run. The list, the open and the press all refuse it, so a green run cannot come from a sweep
+  // that quietly stopped pressing.
+  const offOrigin = (el) => {
+    const a = el.closest ? el.closest('a[href]') : null;
+    if (!a) return false;
+    try {
+      const h = new URL(a.getAttribute('href'), location.href);
+      return h.origin !== location.origin;
+    } catch (e) { return false; }
+  };
   const txt = (el) => (el.innerText || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
   const DANGER = /حذف|مسح|خروج|إلغاء الاشتراك|إعادة تعيين|تسجيل الخروج/;
   const TABS = ['رجوع','Back','الرئيسية','القرآن','الصلاة','الأذكار','المزيد','More','إغلاق','Close','الأقسام','Sections'];
   return {
     entries() {
-      const els = [...document.querySelectorAll('button,[role=button],a[href]')].filter(vis);
+      const els = [...document.querySelectorAll('button,[role=button],a[href]')].filter(el => vis(el) && !offOrigin(el));
       return els.map(txt).filter(t => t && !TABS.includes(t) && !t.startsWith('مساعد الميزات'));
     },
     open(label) {
@@ -165,14 +177,6 @@ window.__hubSweep = (function () {
     },
     state() {
       const body = (document.body.innerText || '').replace(/\\s+/g, ' ').trim();
-      const offOrigin = (el) => {
-        const a = el.closest ? el.closest('a[href]') : null;
-        if (!a) return false;
-        try {
-          const h = new URL(a.getAttribute('href'), location.href);
-          return h.origin !== location.origin;
-        } catch (e) { return false; }
-      };
       const ctrls = [...document.querySelectorAll('button,[role=button],input,select,textarea,div,span,li,a')]
         .filter(el => vis(el) && getComputedStyle(el).cursor === 'pointer' && !offOrigin(el))
         // The elements are turned into {el, t} here: without this the filter below reads .t on an
@@ -184,11 +188,6 @@ window.__hubSweep = (function () {
       return { body, ctrls };
     },
     press(label) {
-      const offOrigin = (el) => {
-        const a = el.closest ? el.closest('a[href]') : null;
-        if (!a) return false;
-        try { const h = new URL(a.getAttribute('href'), location.href); return h.origin !== location.origin; } catch (e) { return false; }
-      };
       const el = [...document.querySelectorAll('button,[role=button],input,select,textarea,div,span,li,a')]
         .filter(el => vis(el) && getComputedStyle(el).cursor === 'pointer')
         .find(e => txt(e) === label);
