@@ -47,10 +47,16 @@ const evaluate = (expression) => new Promise((ok) => {
 
 // Back to the hub, whatever screen the last entry left behind. A feature screen can hide the tab
 // bar, so the tab click alone is not enough; Back is what a person would press.
+// One definition of "this is the hub", used by the arrival check and by backToHub. A bare test for
+// «الأقسام» was true on the offline-mode screen too, which stranded two runs: the sweep believed it
+// was home, open() then failed, and every later row was "entry not found". The hub's own subtitle is
+// unique to it, and the control count is something no feature screen can fake.
+const HUB_JS = "(function(){const b=(document.body.innerText||'');const n=[...document.querySelectorAll('button,[role=button],a[href]')].filter(e=>{const q=e.getBoundingClientRect();return q.width>8&&q.height>8;}).length;const title=/كل ميزة في قسمها|Every feature in its topic section/.test(b);return {hub:title&&n>=40,title:title,controls:n,head:b.replace(/\\s+/g,' ').slice(0,120)};})()";
+
 async function backToHub(label) {
   const onHub = async () => {
-    const r = await evaluate("(function(){const b=(document.body.innerText||'');return /Sections|الأقسام/.test(b);})()");
-    return r.result?.result?.value === true;
+    const r = await evaluate(HUB_JS);
+    return (r.result?.result?.value || {}).hub === true;
   };
   // What the screen says, so a log line can name where the sweep was and where it ended.
   const screen = async () => (await evaluate("(function(){return (document.body.innerText||'').replace(/\\s+/g,' ').trim().slice(0,60);})()")).result?.result?.value || '';
@@ -183,7 +189,7 @@ console.log('app-version on screen: ' + JSON.stringify(appVers));
 let onHub = false;
 let hubScreen = '';
 for (let i = 0; i < 4 && !onHub; i++) {
-  const r = await evaluate("(function(){const b=(document.body.innerText||'');return {hub:/Sections|الأقسام/.test(b),head:b.replace(/\\s+/g,' ').slice(0,160)};})()");
+  const r = await evaluate(HUB_JS);
   const v = r.result?.result?.value || {};
   onHub = v.hub === true; hubScreen = v.head || hubScreen;
   if (!onHub) { await backToHub('arrival'); }
@@ -269,3 +275,4 @@ console.log('verdicts', JSON.stringify(c));
 const failed = rows.filter(r => r.verdict === 'FAIL');
 if (failed.length) { console.error('failures:', JSON.stringify(failed.slice(0, 10))); process.exit(1); }
 ws.close();
+
