@@ -44,6 +44,10 @@ const evaluate = (expression) => new Promise((ok) => {
   const id = ++seq; pending.set(id, ok);
   ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } }));
 });
+const sendCdp = (method, params) => new Promise((ok) => {
+  const id = ++seq; pending.set(id, ok);
+  ws.send(JSON.stringify({ id, method, params: params || {} }));
+});
 
 // Back to the hub, whatever screen the last entry left behind. A feature screen can hide the tab
 // bar, so the tab click alone is not enough; Back is what a person would press.
@@ -94,6 +98,26 @@ async function backToHub(label) {
     await new Promise((r) => setTimeout(r, 900));
   }
   return await done((await onHub()) ? 'hub' : 'stuck');
+}
+
+// When the sweep cannot get back to the hub, capture what the WebView actually looks like rather
+// than only the text it will repeat. A frozen page and a working page can read the same through
+// innerText; a screenshot, the visibility state and the focus state tell them apart.
+let stuckCount = 0;
+async function diagnoseStuck(label) {
+  stuckCount++;
+  const r = await evaluate("(function(){const b=(document.body.innerText||'').replace(/\\s+/g,' ').trim();return {visibility:document.visibilityState,focused:document.hasFocus(),href:location.href,sheet:Boolean(document.querySelector('.bot-sheet')),dialog:Boolean(document.querySelector('[role=dialog]')),buttons:[...document.querySelectorAll('button,[role=button],a[href]')].filter(e=>{const q=e.getBoundingClientRect();return q.width>8&&q.height>8;}).length,head:b.slice(0,160)};})()");
+  const info = r.result?.result?.value || {};
+  const line = 'stuck at ' + label + ' | ' + JSON.stringify(info);
+  console.log(line);
+  fs.appendFileSync(outDir + '/stuck.txt', line + '\n');
+  try {
+    const shot = await sendCdp('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
+    const data = shot.result?.data;
+    if (data) fs.writeFileSync(outDir + '/stuck-' + stuckCount + '.jpg', Buffer.from(data, 'base64'));
+  } catch (e) {
+    fs.appendFileSync(outDir + '/stuck.txt', 'screenshot failed at ' + label + ': ' + String(e && e.message || e) + '\n');
+  }
 }
 
 // wait for React to mount. The bridge (__yaqeenGo) only exists when the page URL carries ?tour=1,
@@ -196,6 +220,7 @@ for (let i = 0; i < 4 && !onHub; i++) {
 }
 fs.appendFileSync(outDir + '/hub-mode.txt', 'hub-reached=' + onHub + '\nhub-screen=' + hubScreen + '\n');
 if (!onHub) {
+  await diagnoseStuck('arrival');
   fs.writeFileSync(outDir + '/hub-flow.txt', 'FAIL row hub:setup the hub screen was never reached | screen: ' + hubScreen + '\n');
   console.error('hub never reached; screen said: ' + hubScreen);
   ws.close();
@@ -217,7 +242,7 @@ fs.writeFileSync(`${outDir}/hub-rows.json`, '[]');
 
 for (const name of names) {
   const atHub = await backToHub(name);
-  if (atHub !== 'hub') { console.error('could not get back to the hub before ' + name); }
+  if (atHub !== 'hub') { console.error('could not get back to the hub before ' + name); await diagnoseStuck(name); }
   const opened = (await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`)).result?.result?.value;
   await new Promise((r) => setTimeout(r, 1100));
   await evaluate('window.__hubSweep.closeAssistant()');
