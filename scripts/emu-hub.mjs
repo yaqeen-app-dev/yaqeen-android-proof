@@ -15,7 +15,25 @@ const [port, outDir] = process.argv.slice(2);
 if (!port || !outDir) { console.error('usage: node scripts/emu-hub.mjs <port> <outDir>'); process.exit(1); }
 fs.mkdirSync(outDir, { recursive: true });
 
-const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+// The DevTools port is forwarded by the workflow and may take a few seconds to answer. Poll it
+// instead of assuming it, and record why it never came up.
+let list = null;
+let lastErr = '';
+for (let i = 0; i < 45; i++) {
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/json`);
+    if (r.ok) { list = await r.json(); break; }
+    lastErr = 'HTTP ' + r.status;
+  } catch (e) { lastErr = String(e && e.message || e); }
+  await new Promise((r) => setTimeout(r, 2000));
+}
+if (!list) {
+  const msg = 'the devtools socket on port ' + port + ' never answered: ' + lastErr;
+  console.error(msg);
+  fs.writeFileSync(outDir + '/hub-mode.txt', 'mode=attach-failed\nreason=' + msg + '\n');
+  fs.writeFileSync(outDir + '/hub-flow.txt', 'FAIL row hub:setup ' + msg + '\n');
+  process.exit(3);
+}
 const page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
 if (!page) { console.error('no page target; saw:', list.map((t) => `${t.type}:${t.url}`).join(' | ')); process.exit(2); }
 const ws = new WebSocket(page.webSocketDebuggerUrl);

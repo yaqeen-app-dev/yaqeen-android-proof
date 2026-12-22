@@ -367,6 +367,17 @@ jobs:
             sleep 15
             echo "== signed-out pass: no sign-in, on purpose"
             echo "hub_only is the guest pass: the sweep enters through the app's own no-account path" > artifacts/signin.txt
+            echo "== forward the WebView devtools socket"
+            P=$(adb shell pidof com.yaqeen.app | tr -d '\r')
+            S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
+            echo "pid=$P socket=$S" | tee artifacts/cdp.txt
+            if [ -z "$S" ]; then echo "::error::no WebView devtools socket for pid $P"; exit 1; fi
+            adb forward tcp:9223 localabstract:$S 2>&1 | tee -a artifacts/cdp.txt
+            for _i in $(seq 1 30); do
+              if curl -sf http://127.0.0.1:9223/json/version >> artifacts/cdp.txt 2>&1; then echo "cdp answered after ${_i} tries" | tee -a artifacts/cdp.txt; break; fi
+              sleep 2
+            done
+            grep -q '"Browser"' artifacts/cdp.txt || { echo "::error::the devtools port never answered, so the sweep cannot attach"; exit 1; }
             echo "== hub sweep"
             timeout 1500 node scripts/emu-hub.mjs 9223 artifacts 2>&1 | tee artifacts/hub.log
             adb logcat -d > artifacts/logcat.txt 2>&1 || true
