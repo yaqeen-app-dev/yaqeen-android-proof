@@ -3,10 +3,10 @@
 | | |
 | --- | --- |
 | Source | `yaqeen-app-dev/yaqeen` (private), branch `release/1.1.1` |
-| Commit | `9a709f28f0348fe9898b395c00cb0d2555939ea2` (on top of `main` @ `6cf707e`, on branch `release/1.1.1`) |
-| Built | 2026-12-22, 13:12-13:14 EET (Africa/Cairo) |
+| Commit | `1b9f90df90e127e30a953a64d39a84c59474f9dc` (on top of `main` @ `6cf707e`, on branch `release/1.1.1`) |
+| Built | 2026-12-22, 13:15-13:17 EET (Africa/Cairo) |
 | Result | `app-release.apk`, 28,379,296 bytes, sha256 read from the file below |
-| Package | `com.yaqeen.app`, versionName 1.1.3, versionCode 113, minSdk 23, targetSdk 36 |
+| Package | `com.yaqeen.app`, versionName 1.1.4, versionCode 114, minSdk 23, targetSdk 36 |
 | Web bundle | `assets/public/assets/index-*.js` - read from the APK by `scripts/write-artifact-facts.sh` |
 | Signer | `CN=Yaqeen App, O=Yaqeen, L=Minya, C=EG`, SHA-256 `31:15:6B:63:...:93` (the upload key) |
 
@@ -98,6 +98,13 @@ no WebGL, no new dependency, and it falls back to the flat dial on prefers-reduc
 app's motion switch. The markup was rendered at phone size in headless Chromium and looked at; the
 first attempt projected the needle outside the rim through its translateZ and left the kaaba flat at
 the hub, and both are fixed. It has still not been seen on a real phone.
+
+## 1.1.4: the 3D mushaf
+
+The screen already existed (`Mushaf3D.tsx`, a CSS 3D open book with a leaf that flips around the
+spine). This adds the curl - two shade layers riding the leaf's own angle - and a chip in the reader
+so the page-turn is one tap from the verses. The book's flex items also gained `minWidth: 0`: a
+headless render at phone size showed long verses pushing the left page's text past the card.
 
 ## What is still not judged
 

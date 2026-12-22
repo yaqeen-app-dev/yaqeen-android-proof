@@ -1,13 +1,14 @@
-app 1.1.3, index-DkHKFrGe.js
+app 1.1.4, index-CwXTfBDG.js
 
 Built from source, for the record:
   Source repository:  yaqeen-app-dev/yaqeen  (private)
   Branch:             release/1.1.1
-  Commit:             9a709f28f0348fe9898b395c00cb0d2555939ea2
+  Commit:             1b9f90df90e127e30a953a64d39a84c59474f9dc
   Base:               main @ 6cf707ea4c44c97f8cdc4b3c4fb250b612af38bd
-  Built:              2026-12-22 13:12-13:14 EET (Africa/Cairo)
+  Built:              2026-12-22 13:15-13:17 EET (Africa/Cairo)
   Package:            com.yaqeen.app, minSdk 23, targetSdk 36
+  sha256:             558bdfd44f283a0fd016e22de0e5d1b65e02d549c767fd4c38b478ef899568b2
   Signer SHA-256:     31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93
   How it was built:   BUILD.md
 
-1.1.3 draws the qibla as a 3D instrument (CSS 3D, no WebGL) on top of 1.1.2.
+1.1.4 adds the page curl to the existing 3D mushaf and a way in from the reader.
