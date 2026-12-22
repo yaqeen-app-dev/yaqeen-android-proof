@@ -142,9 +142,14 @@ jobs:
         if: always()
         run: |
           f=artifacts/hub-flow.txt
-          if [ ! -f "$f" ]; then echo "no hub-flow.txt: the hub sweep never wrote a result"; exit 1; fi
-          cat "$f"
+          if [ ! -f "$f" ]; then echo "::error::no hub-flow.txt: the hub sweep never wrote a result"; exit 1; fi
+          ex=$(grep -c 'EXERCISED' "$f" || true)
+          op=$(grep -c ' OPENED ' "$f" || true)
+          rd=$(grep -c 'READING' "$f" || true)
           n=$(grep -c '^FAIL' "$f" || true)
+          echo "buckets: exercised=$ex opened-only=$op reading=$rd failed=$n total=$(wc -l < "$f")"
+          echo "::notice::hub sweep buckets: exercised=$ex opened-only=$op reading=$rd failed=$n"
+          grep '^FAIL' "$f" | while IFS= read -r line; do echo "::error::$line"; done
           if [ "$n" != "0" ]; then echo "$n hub entries failed"; exit 1; fi
 
       - uses: actions/upload-artifact@v4
@@ -357,9 +362,14 @@ jobs:
         if: always()
         run: |
           f=artifacts/hub-flow.txt
-          if [ ! -f "$f" ]; then echo "no hub-flow.txt: the hub sweep never wrote a result"; exit 1; fi
-          cat "$f"
+          if [ ! -f "$f" ]; then echo "::error::no hub-flow.txt: the hub sweep never wrote a result"; exit 1; fi
+          ex=$(grep -c 'EXERCISED' "$f" || true)
+          op=$(grep -c ' OPENED ' "$f" || true)
+          rd=$(grep -c 'READING' "$f" || true)
           n=$(grep -c '^FAIL' "$f" || true)
+          echo "buckets: exercised=$ex opened-only=$op reading=$rd failed=$n total=$(wc -l < "$f")"
+          echo "::notice::hub sweep buckets: exercised=$ex opened-only=$op reading=$rd failed=$n"
+          grep '^FAIL' "$f" | while IFS= read -r line; do echo "::error::$line"; done
           if [ "$n" != "0" ]; then echo "$n hub entries failed"; exit 1; fi
 
       - uses: actions/upload-artifact@v4
