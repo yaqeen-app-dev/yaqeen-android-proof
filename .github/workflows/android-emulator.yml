@@ -116,15 +116,7 @@ jobs:
             # 140 entries, use the controls it offers, and write one verdict per entry to
             # artifacts/hub-flow.txt. A missing file fails the job, so a sweep that never ran
             # cannot look like a clean one.
-            P=$(adb shell pidof com.yaqeen.app | tr -d '\r')
-            S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
-            if [ -n "$S" ]; then
-              adb forward tcp:9224 localabstract:$S
-              timeout 1500 node scripts/emu-hub.mjs 9224 artifacts 2>&1 | tee artifacts/hub.log
-              echo "hub sweep exit: $?"
-            else
-              echo "hub sweep: no devtools socket for com.yaqeen.app" | tee artifacts/hub.log
-            fi
+            HUB_MODE=auto sh scripts/hub-sweep.sh 9224 artifacts
             exit $rc
 
       # The emulator-runner step swallows the flow's exit code, so a run with failing checks
@@ -367,35 +359,8 @@ jobs:
             sleep 15
             echo "== signed-out pass: no sign-in, on purpose"
             echo "hub_only is the guest pass: the sweep enters through the app's own no-account path" > artifacts/signin.txt
-            echo "== forward the WebView devtools socket"
-            S=""
-            for _i in $(seq 1 30); do
-              S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r')
-              P=$(adb shell pidof com.yaqeen.app | tr -d '\r')
-              echo "try ${_i}: pid=${P:-none} socket=${S:-none}" | tee -a artifacts/cdp.txt
-              [ -n "$S" ] && break
-              if [ -z "$P" ] && [ "${_i}" = "6" ]; then
-                echo "app not running on try ${_i}; relaunching once" | tee -a artifacts/cdp.txt
-                adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 >> artifacts/cdp.txt 2>&1
-                echo "the app process was gone and had to be relaunched before the sweep could attach" > artifacts/relaunch.txt
-              fi
-              sleep 2
-            done
-            if [ -z "$S" ]; then
-              echo "::error::no WebView devtools socket appeared within 60s"
-              adb shell dumpsys activity exit-info com.yaqeen.app 2>&1 | head -30 | while IFS= read -r l; do echo "::error::exit-info: $l"; done
-              adb logcat -d -t 40 2>&1 | while IFS= read -r l; do echo "::error::logcat: $l"; done
-              exit 1
-            fi
-            echo "socket=$S" | tee -a artifacts/cdp.txt
-            adb forward tcp:9223 localabstract:$S 2>&1 | tee -a artifacts/cdp.txt
-            for _i in $(seq 1 30); do
-              if curl -sf http://127.0.0.1:9223/json/version >> artifacts/cdp.txt 2>&1; then echo "cdp answered after ${_i} tries" | tee -a artifacts/cdp.txt; break; fi
-              sleep 2
-            done
-            grep -q '"Browser"' artifacts/cdp.txt || { echo "::error::the devtools port never answered, so the sweep cannot attach"; exit 1; }
             echo "== hub sweep"
-            timeout 1500 node scripts/emu-hub.mjs 9223 artifacts 2>&1 | tee artifacts/hub.log
+            HUB_MODE=guest sh scripts/hub-sweep.sh 9223 artifacts
             adb logcat -d > artifacts/logcat.txt 2>&1 || true
 
       - name: Fail the job when any hub entry failed
