@@ -257,6 +257,7 @@ jobs:
             adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1
             sleep 15
             adb shell dumpsys package com.yaqeen.app | grep -iE 'versionName|RECORD_AUDIO' > artifacts/speech-install.txt 2>&1
+            sh scripts/tts-probe.sh artifacts
             timeout 1200 stdbuf -oL sh scripts/speech-flow.sh 2>&1 | tee artifacts/speech-script.log
 
       # Same gate as the main jobs: a run with failing checks must not look green.
@@ -359,6 +360,8 @@ jobs:
             sleep 15
             echo "== signed-out pass: no sign-in, on purpose"
             echo "hub_only is the guest pass: the sweep enters through the app's own no-account path" > artifacts/signin.txt
+            echo "== tts probe (read-only)"
+            sh scripts/tts-probe.sh artifacts
             echo "== hub sweep"
             HUB_MODE=guest sh scripts/hub-sweep.sh 9223 artifacts
             adb logcat -d > artifacts/logcat.txt 2>&1 || true
