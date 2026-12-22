@@ -368,10 +368,25 @@ jobs:
             echo "== signed-out pass: no sign-in, on purpose"
             echo "hub_only is the guest pass: the sweep enters through the app's own no-account path" > artifacts/signin.txt
             echo "== forward the WebView devtools socket"
-            P=$(adb shell pidof com.yaqeen.app | tr -d '\r')
-            S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
-            echo "pid=$P socket=$S" | tee artifacts/cdp.txt
-            if [ -z "$S" ]; then echo "::error::no WebView devtools socket for pid $P"; exit 1; fi
+            S=""
+            for _i in $(seq 1 30); do
+              S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r')
+              P=$(adb shell pidof com.yaqeen.app | tr -d '\r')
+              echo "try ${_i}: pid=${P:-none} socket=${S:-none}" | tee -a artifacts/cdp.txt
+              [ -n "$S" ] && break
+              if [ -z "$P" ] && [ "${_i}" = "6" ]; then
+                echo "app not running on try ${_i}; relaunching once" | tee -a artifacts/cdp.txt
+                adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 >> artifacts/cdp.txt 2>&1
+              fi
+              sleep 2
+            done
+            if [ -z "$S" ]; then
+              echo "::error::no WebView devtools socket appeared within 60s"
+              adb shell dumpsys activity exit-info com.yaqeen.app 2>&1 | head -30 | while IFS= read -r l; do echo "::error::exit-info: $l"; done
+              adb logcat -d -t 40 2>&1 | while IFS= read -r l; do echo "::error::logcat: $l"; done
+              exit 1
+            fi
+            echo "socket=$S" | tee -a artifacts/cdp.txt
             adb forward tcp:9223 localabstract:$S 2>&1 | tee -a artifacts/cdp.txt
             for _i in $(seq 1 30); do
               if curl -sf http://127.0.0.1:9223/json/version >> artifacts/cdp.txt 2>&1; then echo "cdp answered after ${_i} tries" | tee -a artifacts/cdp.txt; break; fi
@@ -385,6 +400,9 @@ jobs:
       - name: Fail the job when any hub entry failed
         if: always()
         run: |
+          if ! grep -q '"Browser"' artifacts/cdp.txt 2>/dev/null; then
+            adb logcat -d -t 40 2>&1 | while IFS= read -r l; do echo "::error::logcat: $l"; done || true
+          fi
           f=artifacts/hub-flow.txt
           if [ ! -f "$f" ]; then echo "::error::no hub-flow.txt: the hub sweep never wrote a result"; exit 1; fi
           ex=$(grep -c 'EXERCISED' "$f" || true)
