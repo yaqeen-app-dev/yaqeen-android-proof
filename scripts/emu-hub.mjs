@@ -75,10 +75,16 @@ window.__hubSweep = (function () {
 })(); true;`;
 await evaluate(HELPER);
 
-// The account wall has no bypass: if the app is signed out, every entry click lands on the wall and
-// the sweep would report wrong-screen failures. Check first and stop with a clear reason.
-const signedIn = (await evaluate("(function(){try{return Boolean(localStorage.getItem('yaqeen.auth'));}catch(e){return false;}})()")).result?.result?.value;
-if (!signedIn) { console.error('not signed in: the app is on the account wall'); fs.writeFileSync(`${outDir}/hub-flow.txt`, 'FAIL row hub:setup the app was not signed in\n'); process.exit(1); }
+// Whatever stands between the app and its hub gets dismissed here, and the sweep records what that
+// was. It never stops on this: the deployed build opens straight into the app with no account at all,
+// so a wall may not exist. If the hub still cannot be reached, the entry loop reports that honestly.
+let mode = 'direct';
+const wayIn = await evaluate("(function(){const els=[...document.querySelectorAll('button,[role=button],a')].filter(e=>e.offsetParent);const pick=(re)=>els.find(e=>re.test((e.innerText||'').trim()));const g=pick(/بلا حساب|بدون حساب/);if(g){g.click();return 'guest';}const s=pick(/تخطي|Skip/);if(s){s.click();return 'onboarding-skip';}return 'none';})()");
+mode = wayIn.result?.result?.value || 'none';
+await new Promise(r => setTimeout(r, 2500));
+const landing = (await evaluate('(document.body.innerText||"").replace(/\\s+/g," ").trim().slice(0,160)')).result?.result?.value || '';
+fs.writeFileSync(outDir + '/hub-mode.txt', 'mode=' + mode + '\nlanding=' + landing + '\n');
+console.log('way in: ' + mode + ' | landing: ' + landing.slice(0, 80));
 
 const entries = (await evaluate('JSON.stringify(window.__hubSweep.entries())')).result?.result?.value;
 const names = JSON.parse(entries || '[]');
@@ -93,11 +99,11 @@ fs.writeFileSync(`${outDir}/hub-rows.json`, '[]');
 
 for (const name of names) {
   await evaluate('window.__hubSweep.go()');
-  await new Promise((r) => setTimeout(r, 700));
+  await new Promise((r) => setTimeout(r, 500));
   const opened = (await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`)).result?.result?.value;
-  await new Promise((r) => setTimeout(r, 1400));
+  await new Promise((r) => setTimeout(r, 1100));
   await evaluate('window.__hubSweep.closeAssistant()');
-  await new Promise((r) => setTimeout(r, 300));
+  await new Promise((r) => setTimeout(r, 250));
   const st = (await evaluate('JSON.stringify(window.__hubSweep.state())')).result?.result?.value;
   const state = JSON.parse(st || '{"body":"","ctrls":[]}');
   const rec = { entry: name, len: state.body.length, controls: state.ctrls.length, pressed: [], verdict: 'FAIL' };
@@ -109,18 +115,22 @@ for (const name of names) {
     for (const c of state.ctrls.slice(0, 2)) {
       const before = state.body;
       await evaluate(`window.__hubSweep.press(${JSON.stringify(c)})`);
-      await new Promise((r) => setTimeout(r, 1000));
+      await new Promise((r) => setTimeout(r, 800));
       const afterRaw = (await evaluate('(document.body.innerText||"").replace(/\\s+/g," ").trim()')).result?.result?.value || '';
       const grew = Math.abs(afterRaw.length - before.length);
       const moved = afterRaw.slice(0, 90) !== before.slice(0, 90);
       rec.pressed.push({ c, grew, moved });
-      if (grew > 20 || moved) changed++;
+      if (grew > 20 || moved) { changed++; break; }
       await evaluate('window.__hubSweep.go()');
-      await new Promise((r) => setTimeout(r, 600));
+      await new Promise((r) => setTimeout(r, 400));
       await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`);
-      await new Promise((r) => setTimeout(r, 1100));
+      await new Promise((r) => setTimeout(r, 700));
       await evaluate('window.__hubSweep.closeAssistant()');
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    if (changed) {
+      await evaluate('window.__hubSweep.go()');
+      await new Promise((r) => setTimeout(r, 400));
     }
     rec.verdict = changed > 0 ? 'EXERCISED' : 'OPENED';
   }
