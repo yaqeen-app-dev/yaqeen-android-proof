@@ -1,17 +1,15 @@
-app 1.1.1, index-DxaWaKWK.js
+app 1.1.2, index-GKYiWxre.js
 
 Built from source, for the record:
   Source repository:  yaqeen-app-dev/yaqeen  (private)
   Branch:             release/1.1.1
-  Commit:             f86bef781445c4787f042a7b96c166e95ea4b4e5
+  Commit:             ea66b616b51e92e6fb5a60f85db459df80595a5c
   Base:               main @ 6cf707ea4c44c97f8cdc4b3c4fb250b612af38bd
-  Built:              2026-12-22 12:49-12:52 EET (Africa/Cairo)
+  Built:              2026-12-22 12:55-12:57 EET (Africa/Cairo)
   Package:            com.yaqeen.app, minSdk 23, targetSdk 36
-  sha256:             3d0b42d36b68d328156076387272bc7ca6c40a3f2541e9a7f98052ff5892996f
+  sha256:             56d75e9d6364b3164bde0cad29b7e8cd0540eab532acf1c179a5cd91667601f9
   Signer SHA-256:     31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93
   How it was built:   BUILD.md
 
-This build re-applies the parts of the 1.1.0 (110) work that survive in that artifact - its styles,
-its copy, its section order, its prayer-row motion - plus the assistant button. The 1.1.0 components
-that are code, not style (qibla compass drawing, mushaf flow, ayah sheet, animated step figure), are
-NOT in this build: see BUILD.md.
+1.1.2 adds the components that 1.1.1 could not: the drawn qibla compass, the animated step figure,
+and the ayah sheet over the mushaf flow. What is still not judged by eye: see BUILD.md.

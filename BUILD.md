@@ -3,10 +3,10 @@
 | | |
 | --- | --- |
 | Source | `yaqeen-app-dev/yaqeen` (private), branch `release/1.1.1` |
-| Commit | `f86bef781445c4787f042a7b96c166e95ea4b4e5` (on top of `main` @ `6cf707e`) |
-| Built | 2026-12-22, 12:49-12:52 EET (Africa/Cairo) |
-| Result | `app-release.apk`, 28,375,248 bytes, sha256 `3d0b42d36b68d328156076387272bc7ca6c40a3f2541e9a7f98052ff5892996f` |
-| Package | `com.yaqeen.app`, versionName 1.1.1, versionCode 111, minSdk 23, targetSdk 36 |
+| Commit | `ea66b616b51e92e6fb5a60f85db459df80595a5c` (on top of `main` @ `6cf707e`, on branch `release/1.1.1`) |
+| Built | 2026-12-22, 12:55-12:57 EET (Africa/Cairo) |
+| Result | `app-release.apk`, 28,379,344 bytes, sha256 `56d75e9d6364b3164bde0cad29b7e8cd0540eab532acf1c179a5cd91667601f9` |
+| Package | `com.yaqeen.app`, versionName 1.1.2, versionCode 112, minSdk 23, targetSdk 36 |
 | Web bundle | `assets/public/assets/index-*.js` - read from the APK by `scripts/write-artifact-facts.sh` |
 | Signer | `CN=Yaqeen App, O=Yaqeen, L=Minya, C=EG`, SHA-256 `31:15:6B:63:...:93` (the upload key) |
 
@@ -72,13 +72,29 @@ aapt2 dump badging app-release.apk
 The signer matches the certificate the 1.0.59 and 1.1.0 artifacts carry, and versionCode 111 is
 higher than both, so it installs over either.
 
-## What this build does not contain
+## What 1.1.2 adds over 1.1.1
 
-The styles, the copy, the section order and the prayer-row motion are in. The 1.1.0 components whose
-value is in their code are not, because a minified bundle does not give back JSX: the qibla compass
-drawing, the mushaf reading flow, the ayah sheet and the animated step figure are styles waiting for
-their components. Their CSS is present, so the components can be written against it, but nothing on
-screen uses those classes yet.
+The components that 1.1.1 could not carry, written against the recovered styles:
+
+- `src/ui/QiblaCompass.tsx` - dial, rim, ticks (major and mid), cardinal labels, the kaaba mark with
+  its band, arrow and tail, hub, degrees readout and the `facing` state, turned by the phone's
+  heading, from main's own `qiblaBearing`. Mounted on the qibla screen above the plain needle.
+- `src/ui/StepFigure.tsx` - pose interpolation with smoothstep easing, the hand's own path resampled
+  at equal arc length for the dashed trail, a requestAnimationFrame loop, and a `still` fallback for
+  both `prefers-reduced-motion` and the app's `data-motion` switch. Mounted on the how-to-pray step
+  screen, drawing the movement from the pose before the step to the step itself.
+- the reader's verses now carry the mushaf flow classes, and tapping a verse opens an ayah sheet with
+  play, tafsir, copy, bookmark and highlight.
+
+The figure's maths is checked before it is looked at: `scripts/check-step-figure.mjs` fails if a hand
+crosses the torso axis during a transition, if any joint jumps between samples, or if the trail's
+dashes are uneven. It passes on all 9 poses and 8 transitions.
+
+## What is still not judged
+
+Whether the figure reads as real prayer movement, whether the compass's proportions look right on a
+phone, and whether the sheet feels right are taste, and this machine cannot see the app: no emulator,
+no KVM. Those three judgements belong to the emulator screenshots.
 
 ## Not verified here
 
