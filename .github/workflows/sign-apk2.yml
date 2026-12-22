@@ -36,8 +36,11 @@ jobs:
           KEYSTORE_PASS: ${{ secrets.YAQEEN_KEYSTORE_PASS }}
           EXPECTED: '31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93'
           IN: ${{ inputs.apk }}
+          DEFAULT_APK: app-release-unsigned.apk
         run: |
           set -eu
+          [ -n "${IN:-}" ] || IN="$DEFAULT_APK"
+          echo "signing $IN"
           KS="$RUNNER_TEMP/ci-release.keystore"
           trap 'rm -f "$KS"' EXIT
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
