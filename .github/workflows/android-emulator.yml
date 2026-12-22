@@ -362,6 +362,8 @@ jobs:
             echo "hub_only is the guest pass: the sweep enters through the app's own no-account path" > artifacts/signin.txt
             echo "== tts probe (read-only)"
             sh scripts/tts-probe.sh artifacts
+            echo "== cold start (read-only)"
+            sh scripts/cold-start.sh artifacts
             echo "== hub sweep"
             HUB_MODE=guest sh scripts/hub-sweep.sh 9223 artifacts
             adb logcat -d > artifacts/logcat.txt 2>&1 || true
