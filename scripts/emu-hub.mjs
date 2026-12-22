@@ -155,6 +155,7 @@ console.log('hub reached: ' + hubScreen.slice(0, 80));
 const entries = (await evaluate('JSON.stringify(window.__hubSweep.entries())')).result?.result?.value;
 const names = JSON.parse(entries || '[]');
 console.log('hub entries:', names.length);
+console.log('hub entry list: ' + JSON.stringify(names));
 const flow = [];
 const rows = [];
 // Written before the first entry and appended after each one, so a sweep that dies part way still
@@ -170,6 +171,14 @@ for (const name of names) {
   await new Promise((r) => setTimeout(r, 1100));
   await evaluate('window.__hubSweep.closeAssistant()');
   await new Promise((r) => setTimeout(r, 250));
+  if (!globalThis.__appVersion && /الإعدادات|Settings/.test(name)) {
+    const v = (await evaluate("(function(){const t=(document.body.innerText||'');const m=t.match(/\\b\\d+\\.\\d+\\.\\d+\\b/g);return m?[...new Set(m)].slice(0,5):[];})()")).result?.result?.value || [];
+    if (v.length) {
+      globalThis.__appVersion = v;
+      fs.appendFileSync(outDir + '/hub-mode.txt', 'app-version-from-settings=' + JSON.stringify(v) + '\n');
+      console.log('app-version from Settings: ' + JSON.stringify(v));
+    }
+  }
   const st = (await evaluate('JSON.stringify(window.__hubSweep.state())')).result?.result?.value;
   const state = JSON.parse(st || '{"body":"","ctrls":[]}');
   const rec = { entry: name, len: state.body.length, controls: state.ctrls.length, pressed: [], verdict: 'FAIL' };
