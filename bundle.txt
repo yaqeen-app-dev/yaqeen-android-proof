@@ -2,14 +2,14 @@ app 1.0.59, index-DEkf2Orm.js
 
 Built from source, for the record:
   Source repository:  yaqeen-app-dev/yaqeen  (private)
-  Branch:             main
-  Commit:             6cf707ea4c44c97f8cdc4b3c4fb250b612af38bd
-  Commit date:        2026-12-11T02:51:41+02:00
-  Built:              2026-12-22 12:33-12:37 EET (Africa/Cairo)
+  Branch:             release/1.1.1
+  Commit:             f86bef781445c4787f042a7b96c166e95ea4b4e5
+  Base:               main @ 6cf707ea4c44c97f8cdc4b3c4fb250b612af38bd
+  Built:              2026-12-22 12:49-12:52 EET (Africa/Cairo)
   Package:            com.yaqeen.app, minSdk 23, targetSdk 36
-  sha256:             69dc77a5296bced14c38cb2e35af29ba51af0f208331e15d0246035a527d20d9
+  sha256:             3d0b42d36b68d328156076387272bc7ca6c40a3f2541e9a7f98052ff5892996f
   Signer SHA-256:     31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93
-                      (same certificate as the previous app-release.apk on main)
   How it was built:   BUILD.md
 
-The line above is the machine-read one: scripts/version-check.sh takes the version from it.
+This build re-applies what the 1.1.0 (110) artifact carried, because that artifact is the only
+surviving copy of that work: see BUILD.md and the commit message on release/1.1.1.
