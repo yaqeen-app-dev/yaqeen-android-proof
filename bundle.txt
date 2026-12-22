@@ -1,15 +1,13 @@
-app 1.1.2, index-GKYiWxre.js
+app 1.1.3, index-DkHKFrGe.js
 
 Built from source, for the record:
   Source repository:  yaqeen-app-dev/yaqeen  (private)
   Branch:             release/1.1.1
-  Commit:             ea66b616b51e92e6fb5a60f85db459df80595a5c
+  Commit:             9a709f28f0348fe9898b395c00cb0d2555939ea2
   Base:               main @ 6cf707ea4c44c97f8cdc4b3c4fb250b612af38bd
-  Built:              2026-12-22 12:55-12:57 EET (Africa/Cairo)
+  Built:              2026-12-22 13:12-13:14 EET (Africa/Cairo)
   Package:            com.yaqeen.app, minSdk 23, targetSdk 36
-  sha256:             56d75e9d6364b3164bde0cad29b7e8cd0540eab532acf1c179a5cd91667601f9
   Signer SHA-256:     31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93
   How it was built:   BUILD.md
 
-1.1.2 adds the components that 1.1.1 could not: the drawn qibla compass, the animated step figure,
-and the ayah sheet over the mushaf flow. What is still not judged by eye: see BUILD.md.
+1.1.3 draws the qibla as a 3D instrument (CSS 3D, no WebGL) on top of 1.1.2.

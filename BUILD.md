@@ -3,10 +3,10 @@
 | | |
 | --- | --- |
 | Source | `yaqeen-app-dev/yaqeen` (private), branch `release/1.1.1` |
-| Commit | `ea66b616b51e92e6fb5a60f85db459df80595a5c` (on top of `main` @ `6cf707e`, on branch `release/1.1.1`) |
-| Built | 2026-12-22, 12:55-12:57 EET (Africa/Cairo) |
-| Result | `app-release.apk`, 28,379,344 bytes, sha256 `56d75e9d6364b3164bde0cad29b7e8cd0540eab532acf1c179a5cd91667601f9` |
-| Package | `com.yaqeen.app`, versionName 1.1.2, versionCode 112, minSdk 23, targetSdk 36 |
+| Commit | `9a709f28f0348fe9898b395c00cb0d2555939ea2` (on top of `main` @ `6cf707e`, on branch `release/1.1.1`) |
+| Built | 2026-12-22, 13:12-13:14 EET (Africa/Cairo) |
+| Result | `app-release.apk`, 28,379,296 bytes, sha256 read from the file below |
+| Package | `com.yaqeen.app`, versionName 1.1.3, versionCode 113, minSdk 23, targetSdk 36 |
 | Web bundle | `assets/public/assets/index-*.js` - read from the APK by `scripts/write-artifact-facts.sh` |
 | Signer | `CN=Yaqeen App, O=Yaqeen, L=Minya, C=EG`, SHA-256 `31:15:6B:63:...:93` (the upload key) |
 
@@ -89,6 +89,15 @@ The components that 1.1.1 could not carry, written against the recovered styles:
 The figure's maths is checked before it is looked at: `scripts/check-step-figure.mjs` fails if a hand
 crosses the torso axis during a transition, if any joint jumps between samples, or if the trail's
 dashes are uneven. It passes on all 9 poses and 8 transitions.
+
+## 1.1.3: the qibla as a 3D instrument
+
+The plate lies at an angle (rotateX 58), its rim, ticks and cardinal marks stand on it, the needle is
+drawn in the plate's own plane and the kaaba is a small raised box with its gold band. CSS 3D only:
+no WebGL, no new dependency, and it falls back to the flat dial on prefers-reduced-motion or the
+app's motion switch. The markup was rendered at phone size in headless Chromium and looked at; the
+first attempt projected the needle outside the rim through its translateZ and left the kaaba flat at
+the hub, and both are fixed. It has still not been seen on a real phone.
 
 ## What is still not judged
 
