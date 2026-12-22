@@ -125,3 +125,19 @@ no KVM. Those three judgements belong to the emulator screenshots.
 The APK was not installed or launched on an emulator by this build: the machine that built it has
 no KVM and no emulator image. Install, launch, screenshots and the screen-by-screen flow are what
 `android-emulator` in this repository runs, against this file.
+
+## 1.1.6: the label matches the manifest
+
+No feature. 1.1.5 was built before its version bump, so the web bundle it shipped had been compiled
+while package.json still said 1.1.4: the manifest installed 115/1.1.5 and the Settings screen printed
+1.1.4. A build whose own label is wrong makes every later check that trusts it worthless.
+
+This build is made from the committed tree after the bump, and the pipeline now enforces the order:
+the build writes `dist/build-info.json` with the version it inlined, and `postbuild` runs
+`scripts/assert-bundle-version.mjs`, which fails if that version, package.json and build.gradle's
+versionName disagree, or if the version never reached the shipped javascript. That file also ships
+inside the APK at `assets/public/build-info.json`, so the artifact carries the number it was built
+with.
+
+The version number is a release number, not a feature slot: 1.1.6 is this correction, and the figure
+work that was rejected at 13:20 is not in it.

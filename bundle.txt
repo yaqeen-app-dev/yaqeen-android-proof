@@ -1,14 +1,17 @@
-app 1.1.5, index-ChQMNmXe.js
+app 1.1.6, index-Bz5ojc4i.js
 
 Built from source, for the record:
   Source repository:  yaqeen-app-dev/yaqeen  (private)
   Branch:             release/1.1.1
-  Commit:             c7afdd352337f987ab582cd531dc2b33f48d5071
+  Commit:             d354fbce0c1ec6c814a317e49f59aa86ee5e60c7
   Base:               main @ 6cf707ea4c44c97f8cdc4b3c4fb250b612af38bd
-  Built:              2026-12-22 13:17-13:19 EET (Africa/Cairo)
+  Built:              2026-12-22 13:24-13:25 EET (Africa/Cairo)
   Package:            com.yaqeen.app, minSdk 23, targetSdk 36
-  sha256:             e43f6595792a17a52b25b446087351438cfee7cc0ba60ca8be619df6ce8cd07e
+  sha256:             343aa19c6b421f27217b6e23ed4d627f2f3c64cdc8181fc437739057e8a2bc3d
   Signer SHA-256:     31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93
   How it was built:   BUILD.md
 
-1.1.5 walks the tawaf: one angle drives the walker and the count.
+1.1.6 is 1.1.5 corrected: no feature. 1.1.5 was built before its version bump, so
+its bundle carried the previous version and the Settings screen said 1.1.4 under a
+115 manifest. This build runs after the bump, and postbuild now refuses to ship a
+bundle whose version disagrees with build.gradle.
