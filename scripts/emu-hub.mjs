@@ -52,26 +52,42 @@ async function backToHub(label) {
     const r = await evaluate("(function(){const b=(document.body.innerText||'');return /Sections|الأقسام/.test(b);})()");
     return r.result?.result?.value === true;
   };
+  // What the screen says, so a log line can name where the sweep was and where it ended.
+  const screen = async () => (await evaluate("(function(){return (document.body.innerText||'').replace(/\\s+/g,' ').trim().slice(0,60);})()")).result?.result?.value || '';
+  const from = await screen();
+  const took = [];
+  const done = async (result) => {
+    const to = await screen();
+    console.log('backToHub(' + label + '): ' + (took.length ? took.join('>') : 'already-hub') + ' | from="' + from.slice(0, 45) + '" to="' + to.slice(0, 45) + '" result=' + result);
+    return result;
+  };
   for (let i = 0; i < 6; i++) {
-    if (await onHub()) return 'hub';
+    if (await onHub()) return await done('hub');
+    // The app's own router is the reliable way back, and it exists (the run logged bridge=true).
+    // It was never being used because the Back branch always matched first and did nothing.
+    const went = (await evaluate("(function(){try{if(typeof window.__yaqeenGo==='function'){window.__yaqeenGo({name:'more'});return 'bridge';}}catch(e){}return 'none';})()")).result?.result?.value || 'none';
+    if (went === 'bridge') { took.push('router'); await new Promise((r) => setTimeout(r, 1200)); continue; }
     // The app's Back is a div or span with a pointer cursor, not a button or a link, so match any
     // element whose own text is exactly the back label and that looks clickable.
     const how = (await evaluate("(function(){const vis=e=>{const r=e.getBoundingClientRect();return r.width>8&&r.height>8&&getComputedStyle(e).visibility!=='hidden';};const txt=e=>(e.innerText||e.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim();const cands=[...document.querySelectorAll('button,[role=button],a,div,span,li')].filter(e=>vis(e)&&/^(رجوع|Back|‹|رجوع ‹|⟵)$/.test(txt(e)));if(cands.length){cands[0].click();return 'back';}return 'none';})()")).result?.result?.value || 'none';
-    if (how === 'none') {
+    if (how === 'back') { took.push('back'); }
+    else {
       const tab = await evaluate('window.__hubSweep.go()');
-      if ((tab.result?.result?.value || 'none') === 'none') {
+      if ((tab.result?.result?.value || 'none') !== 'none') { took.push('tab'); }
+      else {
         // Last resort: reload the app root, which always lands on a screen with the tab bar.
         await evaluate("(function(){location.href='https://localhost/';return 'reload';})()");
         await new Promise((r) => setTimeout(r, 6000));
         // A reload throws away the injected helper, so put it back before anything else uses it.
         await evaluate(HELPER);
         await new Promise((r) => setTimeout(r, 1500));
+        took.push('reload');
         console.log('helper re-injected after reload at ' + label);
       }
     }
     await new Promise((r) => setTimeout(r, 900));
   }
-  return (await onHub()) ? 'hub' : 'stuck';
+  return await done((await onHub()) ? 'hub' : 'stuck');
 }
 
 // wait for React to mount. The bridge (__yaqeenGo) only exists when the page URL carries ?tour=1,
