@@ -63,6 +63,10 @@ async function backToHub(label) {
         // Last resort: reload the app root, which always lands on a screen with the tab bar.
         await evaluate("(function(){location.href='https://localhost/';return 'reload';})()");
         await new Promise((r) => setTimeout(r, 6000));
+        // A reload throws away the injected helper, so put it back before anything else uses it.
+        await evaluate(HELPER);
+        await new Promise((r) => setTimeout(r, 1500));
+        console.log('helper re-injected after reload at ' + label);
       }
     }
     await new Promise((r) => setTimeout(r, 900));
