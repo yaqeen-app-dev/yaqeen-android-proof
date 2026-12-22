@@ -6,6 +6,8 @@ name: sign-apk
 # The keystore, its password and the base64 never reach the log.
 
 on:
+  push:
+    branches: ['build/unsigned-111']
   workflow_dispatch:
     inputs:
       apk:
