@@ -377,6 +377,7 @@ jobs:
               if [ -z "$P" ] && [ "${_i}" = "6" ]; then
                 echo "app not running on try ${_i}; relaunching once" | tee -a artifacts/cdp.txt
                 adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 >> artifacts/cdp.txt 2>&1
+                echo "the app process was gone and had to be relaunched before the sweep could attach" > artifacts/relaunch.txt
               fi
               sleep 2
             done
@@ -400,6 +401,7 @@ jobs:
       - name: Fail the job when any hub entry failed
         if: always()
         run: |
+          if [ -f artifacts/relaunch.txt ]; then echo "::warning::$(cat artifacts/relaunch.txt)"; fi
           if ! grep -q '"Browser"' artifacts/cdp.txt 2>/dev/null; then
             adb logcat -d -t 40 2>&1 | while IFS= read -r l; do echo "::error::logcat: $l"; done || true
           fi
