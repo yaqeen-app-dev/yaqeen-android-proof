@@ -1,3 +1,21 @@
+## 1.1.9 (versionCode 119) - 2026-12-23
+
+| | |
+| --- | --- |
+| Source | `yaqeen-app-dev/yaqeen` (private), branch `build/next-after-1.1.8` |
+| Commit | `26f6c46` on top of `c89331b` (the 0026 anonymous-count change stays unapplied) |
+| Built | 2026-12-23, 18:00-18:01 EET (Africa/Cairo) |
+| Result | `app-release.apk`, 28,497,165 bytes, sha256 `1573ac42ee03fb5a90ce629a3883c8ba6ff0ce815a74f739714faaded67dca1c` |
+| Package | `com.yaqeen.app`, versionName 1.1.9, versionCode 119, minSdk 23, targetSdk 36 |
+| Web bundle | `assets/public/assets/index-BcnTtK6X.js`, built with `vite --base=/` |
+| Signer | `CN=Yaqeen App, O=Yaqeen, L=Minya, C=EG`, SHA-256 `31:15:6B:63:...:FB:93` (the upload key) |
+
+What changed since 1.1.8: the 3D mushaf counts spreads instead of pages, so a surah that fits on
+one spread no longer shows a dead forward button; the assistant sheet has a microphone that feeds
+the same search as typing; the reciters licence line says «لم نتأكد بعد من إذن استخدام تسجيل»;
+`assets/public/quran-NOTICE.txt` ships and the settings screen opens it; fr/tr/ur/id carry the
+strings this branch added.
+
 # How app-release.apk was built
 
 | | |

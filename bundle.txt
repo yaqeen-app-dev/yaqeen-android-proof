@@ -1,14 +1,13 @@
-app 1.1.8, index-CY_7AASO.js
+app 1.1.9, index-BcnTtK6X.js
 
 Built from source, for the record:
   Source repository:  yaqeen-app-dev/yaqeen  (private)
-  Branch:             release/1.1.1
-  Commit:             c89331b3f255c4055d25fa01de9cc7539178cb88
-  Base:               main @ 6cf707ea4c44c97f8cdc4b3c4fb250b612af38bd
-  Built:              2026-12-23 11:35-11:36 EET (Africa/Cairo)
+  Branch:             build/next-after-1.1.8
+  Commit:             26f6c46 (base c89331b; the 0026 change stays unapplied)
+  Built:              2026-12-23 18:00-18:01 EET (Africa/Cairo)
   Package:            com.yaqeen.app, minSdk 23, targetSdk 36
-  sha256:             8605ddedd1729087ebed23b4e935fb65f97a4c731d1d5bdcfb8df91b63ee347d
-  Size:               28492993 bytes
+  sha256:             1573ac42ee03fb5a90ce629a3883c8ba6ff0ce815a74f739714faaded67dca1c
+  Size:               28497165 bytes
   Signer SHA-256:     31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93
   How it was built:   BUILD.md
-  Web bundle:         dist/build-info.json carries version, commit, branch and built_at
+  Web bundle:         assets/public/assets/index-BcnTtK6X.js (vite --base=/)
