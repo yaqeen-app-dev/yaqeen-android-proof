@@ -1,10 +1,11 @@
 {
  "commit": "c89331b3f255c4055d25fa01de9cc7539178cb88",
- "bundle": "assets/index-CY_7AASO.js",
- "bytes": 940589,
- "sha256": "4560047218d4e1ca36a3b6961e15bd52b0d42df2f477021eed309b24f42010c4",
- "built_at": "2026-12-23T09:42:15.527Z",
+ "bundle": "assets/index-9oXAy4Yb.js",
+ "bytes": 940631,
+ "sha256": "8ee8546644e2037104d7b8986d47cf9cdcfe6397ccdedd0246c90d6e89e54163",
+ "built_at": "2026-12-23T09:50:23.946Z",
  "version": "1.1.8",
  "stamp": "c89331b",
- "branch": "release/1.1.1"
+ "branch": "release/1.1.1",
+ "base": "/yaqeen-android-proof/"
 }
