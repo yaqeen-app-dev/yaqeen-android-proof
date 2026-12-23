@@ -375,16 +375,18 @@ jobs:
             sh scripts/tts-probe.sh artifacts
             echo "== cold start (read-only)"
             sh scripts/cold-start.sh artifacts
-            echo "== audio probe: does the app actually make sound?"
-            # The probe drives the WebView through the devtools socket, so the forward has to exist
-            # before it runs (hub-sweep.sh sets the same one later, too late for this).
-            S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r')
-            if [ -n "$S" ]; then adb forward tcp:9223 "localabstract:$S" >> artifacts/cdp.txt 2>&1; fi
-            # A probe that cannot attach must not leave a verdict behind; it records the failure
-            # and the job fails on it at the end, after the sweep has still produced its data.
-            sh scripts/audio-probe.sh 9223 artifacts || echo "audio probe could not attach to the WebView" >> artifacts/harness-failed.txt
             echo "== hub sweep"
+            # The sweep runs first because it is what clears onboarding: a freshly installed app sits
+            # on the welcome screen, and the audio probe cannot reach the listening screen from there
+            # (run 51348526422: "could not reach the listening screen; nothing pressed"). The sweep
+            # ends on the hub with onboarding skipped, which is where the probe needs the app to be.
             HUB_MODE=guest sh scripts/hub-sweep.sh 9223 artifacts
+            echo "== audio probe: does the app actually make sound?"
+            # The probe establishes its own devtools forward (the socket name carries the app's pid,
+            # which every restart replaces), so no forward is set up here.
+            # A probe that cannot attach or cannot reach the player must not leave a verdict behind;
+            # it records the failure and the job fails on it at the end.
+            sh scripts/audio-probe.sh 9223 artifacts || echo "audio probe could not attach to the WebView" >> artifacts/harness-failed.txt
             adb logcat -d > artifacts/logcat.txt 2>&1 || true
 
       - name: Fail the job when any hub entry failed
