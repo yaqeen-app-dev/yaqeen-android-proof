@@ -8,6 +8,22 @@ if (!port || !outDir) { console.error('usage: node scripts/audio-probe.mjs <port
 fs.mkdirSync(outDir, { recursive: true });
 const note = (s) => { fs.appendFileSync(outDir + '/audio-press.txt', s + '\n'); console.log(s); };
 
+// openListen reports how it reached the listening screen: 'bridge' through the app's router,
+// 'scrolled' by scrolling the hub, 'opened' by a visible row. Any of them is success; anything
+// else is a harness stop. Kept in one place, and exercisable without a device:
+//   AUDIO_PROBE_SELFTEST=1 node scripts/audio-probe.mjs 9223 /tmp/x
+const SCREEN_OK = ['opened', 'bridge', 'scrolled'];
+const reachedScreen = (v) => SCREEN_OK.includes(v);
+if (process.env.AUDIO_PROBE_SELFTEST === '1') {
+  for (const v of ['opened', 'bridge', 'scrolled', 'missing', undefined]) {
+    const ok = reachedScreen(v);
+    console.log(ok
+      ? `CONTINUE  <- openListen returned ${JSON.stringify(v)}: goes on to press play`
+      : `STOP exit 4 <- openListen returned ${JSON.stringify(v)}: "could not reach the listening screen; nothing pressed"`);
+  }
+  process.exit(0);
+}
+
 let list = null, lastErr = '';
 for (let i = 0; i < 45; i++) {
   try { const r = await fetch(`http://127.0.0.1:${port}/json`); if (r.ok) { list = await r.json(); break; } lastErr = 'HTTP ' + r.status; }
@@ -63,10 +79,8 @@ for (let i = 0; i < 6 && !JSON.parse(hub).hub; i++) { await val('window.__audioP
 note('hub: ' + hub);
 const opened = await val('window.__audioProbe.openListen()');
 note('open listening screen: ' + opened);
-// openListen reports how it got there ('bridge' through the router, 'scrolled' by scrolling the
-// hub, 'opened' by a visible row); any of them is a success. Run 51360572526 exited here with
-// 'bridge' because this line still demanded the old single value - the guard rejected its own fix.
-if (!['opened', 'bridge', 'scrolled'].includes(opened)) { note('could not reach the listening screen; nothing pressed'); process.exit(4); }
+// Run 51360572526 exited here with 'bridge' because this line still demanded the old single value.
+if (!reachedScreen(opened)) { note('could not reach the listening screen; nothing pressed'); process.exit(4); }
 await sleep(1500);
 note('screen: ' + await val('window.__audioProbe.screen()'));
 const before = await val('JSON.stringify(window.__audioProbe.playState())');
