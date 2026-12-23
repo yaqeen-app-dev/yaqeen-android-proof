@@ -1,1 +1,10 @@
-{"commit":"c8a99c0","bundle":"assets/index-C5zSw8fE.js","bytes":3316665,"sha256":"6ebde510f7ca8512159c48c3460d19370852c85fa18bfeec3f2996ae38604bcf","built_at":"2026-12-19T09:48:43Z"}
+{
+ "commit": "c89331b3f255c4055d25fa01de9cc7539178cb88",
+ "bundle": "assets/index-CY_7AASO.js",
+ "bytes": 940589,
+ "sha256": "4560047218d4e1ca36a3b6961e15bd52b0d42df2f477021eed309b24f42010c4",
+ "built_at": "2026-12-23T09:42:15.527Z",
+ "version": "1.1.8",
+ "stamp": "c89331b",
+ "branch": "release/1.1.1"
+}
