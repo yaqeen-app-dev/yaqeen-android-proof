@@ -1,3 +1,21 @@
+## 1.1.10 (versionCode 120) - 2026-12-23
+
+| | |
+| --- | --- |
+| Source | `yaqeen-app-dev/yaqeen` (private), branch `build/next-after-1.1.8` |
+| Commit | `1f11e3b` on top of `c89331b` (the 0026 anonymous-count change stays unapplied) |
+| Built | 2026-12-23, 20:31-20:32 EET (Africa/Cairo) |
+| Result | `app-release.apk`, 28,497,165 bytes, sha256 `715bdc3f28cced225dc05533003d303dd5014416223786b8fd1585d8b37418fc` |
+| Package | `com.yaqeen.app`, versionName 1.1.10, versionCode 120, minSdk 23, targetSdk 36 |
+| Web bundle | `assets/public/assets/index-_a-MkbGK.js`, built with `vite --base=/` |
+| Signer | `CN=Yaqeen App, O=Yaqeen, L=Minya, C=EG`, SHA-256 `31:15:6B:63:...:FB:93` (the upload key) |
+
+Changed since 1.1.9: the Arabic reader header names the surah in Arabic instead of printing its
+English title inside an Arabic line; the share card caption prints the ayah number in Arabic-Indic
+digits. 1.1.9 also carried the Quran credit as a real link on the reader, the mushaf, the Peace
+screen and the kids stories, the 3D mushaf spread counter, the assistant microphone, the reciters
+licence wording, the shipped `quran-NOTICE.txt` and its settings row, and fr/tr/ur/id strings.
+
 ## 1.1.9 (versionCode 119) - 2026-12-23
 
 | | |
