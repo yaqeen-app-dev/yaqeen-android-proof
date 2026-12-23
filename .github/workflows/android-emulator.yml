@@ -343,7 +343,9 @@ jobs:
           disk-size: 6144M
           force-avd-creation: true
           emulator-boot-timeout: 1800
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
+          # No -noaudio here on purpose: this job runs the audio probe, and a guest with no audio
+          # device cannot play anything, so every verdict would be INCONCLUSIVE rather than true.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -camera-front none -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
           disable-animations: true
           script: |
             mkdir -p artifacts
@@ -372,6 +374,12 @@ jobs:
             sh scripts/tts-probe.sh artifacts
             echo "== cold start (read-only)"
             sh scripts/cold-start.sh artifacts
+            echo "== audio probe: does the app actually make sound?"
+            # The probe drives the WebView through the devtools socket, so the forward has to exist
+            # before it runs (hub-sweep.sh sets the same one later, too late for this).
+            S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r')
+            if [ -n "$S" ]; then adb forward tcp:9223 "localabstract:$S" >> artifacts/cdp.txt 2>&1; fi
+            sh scripts/audio-probe.sh 9223 artifacts
             echo "== hub sweep"
             HUB_MODE=guest sh scripts/hub-sweep.sh 9223 artifacts
             adb logcat -d > artifacts/logcat.txt 2>&1 || true

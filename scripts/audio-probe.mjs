@@ -1,0 +1,63 @@
+// Press play on one surah inside the real WebView, so the shell wrapper can compare the device's
+// audio state before and after. This script only drives the UI and reports what it pressed; the
+// verdict comes from adb, not from the app's own screen.
+// Usage: node scripts/audio-probe.mjs <port> <outDir>
+import fs from 'node:fs';
+const [port, outDir] = process.argv.slice(2);
+if (!port || !outDir) { console.error('usage: node scripts/audio-probe.mjs <port> <outDir>'); process.exit(1); }
+fs.mkdirSync(outDir, { recursive: true });
+const note = (s) => { fs.appendFileSync(outDir + '/audio-press.txt', s + '\n'); console.log(s); };
+
+let list = null, lastErr = '';
+for (let i = 0; i < 45; i++) {
+  try { const r = await fetch(`http://127.0.0.1:${port}/json`); if (r.ok) { list = await r.json(); break; } lastErr = 'HTTP ' + r.status; }
+  catch (e) { lastErr = String(e && e.message || e); }
+  await new Promise((r) => setTimeout(r, 2000));
+}
+if (!list) { note('attach-failed: devtools socket never answered: ' + lastErr); process.exit(3); }
+const page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+if (!page) { note('attach-failed: no page target; saw ' + list.map(t => t.type + ':' + t.url).join(' | ')); process.exit(2); }
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = () => bad(new Error('websocket failed')); });
+let seq = 0; const pending = new Map();
+ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
+const evaluate = (expression) => new Promise((ok) => {
+  const id = ++seq; pending.set(id, ok);
+  ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } }));
+});
+const val = async (js) => (await evaluate(js)).result?.result?.value;
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+const HELP = `
+window.__audioProbe = (function(){
+  const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 8 && r.height > 8 && s.display !== 'none' && s.visibility !== 'hidden'; };
+  const txt = (el) => (el.innerText || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
+  const click = (re) => { const el = [...document.querySelectorAll('button,[role=button],a[href],div,span,li')].filter(vis).find(e => re.test(txt(e))); if (!el) return false; el.click(); return true; };
+  return {
+    hub() { const b = document.body.innerText || ''; const n = [...document.querySelectorAll('button,[role=button],a[href]')].filter(vis).length; return { hub: /كل ميزة في قسمها|Every feature in its topic section/.test(b) && n >= 40, head: b.replace(/\\s+/g,' ').slice(0,100) }; },
+    toMore() { if (typeof window.__yaqeenGo === 'function') { try { window.__yaqeenGo({name:'more'}); return 'bridge'; } catch(e){} } return click(/^(المزيد|More)$/) ? 'tab' : 'none'; },
+    openListen() { return click(/^الاستماع للقرآن/) ? 'opened' : 'missing'; },
+    pressPlay() { const el = [...document.querySelectorAll('button,[role=button]')].filter(vis).find(e => /تشغيل السورة|تشغيل|Play/.test(txt(e))); if (!el) return 'missing'; el.click(); return txt(el); },
+    screen() { return (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 220); },
+    playState() { const t = document.body.innerText || ''; return { stop: /إيقاف|Pause|Stop/.test(t), audioEls: document.querySelectorAll('audio,video').length, paused: [...document.querySelectorAll('audio,video')].map(a => a.paused) }; }
+  };
+})(); 'ok'`;
+await evaluate(HELP);
+
+let hub = await val('JSON.stringify(window.__audioProbe.hub())');
+for (let i = 0; i < 6 && !JSON.parse(hub).hub; i++) { await val('window.__audioProbe.toMore()'); await sleep(1200); hub = await val('JSON.stringify(window.__audioProbe.hub())'); }
+note('hub: ' + hub);
+const opened = await val('window.__audioProbe.openListen()');
+note('open listening screen: ' + opened);
+if (opened !== 'opened') { note('could not reach the listening screen; nothing pressed'); process.exit(4); }
+await sleep(1500);
+note('screen: ' + await val('window.__audioProbe.screen()'));
+const before = await val('JSON.stringify(window.__audioProbe.playState())');
+note('app state before press: ' + before);
+const pressed = await val('window.__audioProbe.pressPlay()');
+note('pressed: ' + pressed);
+await sleep(9000);
+note('app state after press: ' + await val('JSON.stringify(window.__audioProbe.playState())'));
+note('screen after press: ' + await val('window.__audioProbe.screen()'));
+ws.close();
+process.exit(0);
