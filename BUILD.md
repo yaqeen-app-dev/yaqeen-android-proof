@@ -1,3 +1,19 @@
+## 1.1.11 (versionCode 121) - 2026-12-23
+
+| | |
+| --- | --- |
+| Source | `yaqeen-app-dev/yaqeen` (private), branch `build/next-after-1.1.8` |
+| Commit | `05d87a2` on top of `c89331b` (the 0026 anonymous-count change stays unapplied) |
+| Built | 2026-12-23, 21:57-21:58 EET (Africa/Cairo) |
+| Result | `app-release.apk`, 28,497,165 bytes, sha256 `e1df842c4dbea286073775762340636ac1133858c8c61d518c818fed74617b9a` |
+| Package | `com.yaqeen.app`, versionName 1.1.11, versionCode 121, minSdk 23, targetSdk 36 |
+| Web bundle | `assets/public/assets/index-CT5TOWNX.js`, built with `vite --base=/` |
+| Signer | `CN=Yaqeen App, O=Yaqeen, L=Minya, C=EG`, SHA-256 `31:15:6B:63:...:FB:93` (the upload key) |
+
+Changed since 1.1.10: the reader header names the surah once (the Arabic line carries the counts, not
+a second copy of the name), and the qibla instrument's readout goes through the app's number
+formatter, so the bearing is no longer printed in Latin digits beside its Arabic-Indic twin.
+
 ## 1.1.10 (versionCode 120) - 2026-12-23
 
 | | |
