@@ -30,7 +30,18 @@ say "players-before=$(grep -c 'AudioPlaybackConfiguration' "$OUT/audio-before.tx
 say "sessions-before=$(grep -c 'MediaSession' "$OUT/media-session-before.txt" 2>/dev/null || echo 0)"
 
 say "-- pressing play"
-node scripts/audio-probe.mjs "$PORT" "$OUT" 2>&1 | tee -a "$V"
+rm -f "$OUT/audio-press.txt"
+node scripts/audio-probe.mjs "$PORT" "$OUT" > "$OUT/.press.out" 2>&1
+PRESS=$?
+cat "$OUT/.press.out" | tee -a "$V"
+if [ "$PRESS" -ne 0 ]; then
+  # The probe never drove the app, so it cannot say anything about the app. A SILENT verdict here
+  # would be read later as evidence that the reader is mute, so no verdict is written at all and
+  # the caller is told to fail.
+  rm -f "$V"
+  echo "HARNESS: devtools attach failed (audio-probe.mjs exit $PRESS) - no verdict written"
+  exit "$PRESS"
+fi
 
 say "-- snapshot after"
 snap after

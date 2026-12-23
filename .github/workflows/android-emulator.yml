@@ -133,6 +133,7 @@ jobs:
       - name: Fail the job when any hub entry failed
         if: always()
         run: |
+          if [ -f artifacts/harness-failed.txt ]; then echo "::error::$(cat artifacts/harness-failed.txt) - see audio-press.txt"; exit 1; fi
           f=artifacts/hub-flow.txt
           if [ ! -f "$f" ]; then echo "::error::no hub-flow.txt: the hub sweep never wrote a result"; exit 1; fi
           ex=$(grep -c 'EXERCISED' "$f" || true)
@@ -379,7 +380,9 @@ jobs:
             # before it runs (hub-sweep.sh sets the same one later, too late for this).
             S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r')
             if [ -n "$S" ]; then adb forward tcp:9223 "localabstract:$S" >> artifacts/cdp.txt 2>&1; fi
-            sh scripts/audio-probe.sh 9223 artifacts
+            # A probe that cannot attach must not leave a verdict behind; it records the failure
+            # and the job fails on it at the end, after the sweep has still produced its data.
+            sh scripts/audio-probe.sh 9223 artifacts || echo "audio probe could not attach to the WebView" >> artifacts/harness-failed.txt
             echo "== hub sweep"
             HUB_MODE=guest sh scripts/hub-sweep.sh 9223 artifacts
             adb logcat -d > artifacts/logcat.txt 2>&1 || true
