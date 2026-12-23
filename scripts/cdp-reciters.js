@@ -23,13 +23,18 @@
   if (missing.length) return { ok: false, why: 'reciter control is missing ' + missing.join(','), options };
 
   const sheet = () => document.querySelector('.ayah-sheet');
+  const verseTools = () => [...document.querySelectorAll('button')].find((b) => /^(تشغيل الآية|Play ayah)$/.test((b.getAttribute('aria-label') || '').trim()));
   const openVerse = async (a) => {
-    if (sheet()) return true;
+    if (sheet() || verseTools()) return true;
     const nums = [...document.querySelectorAll('.mushaf-num')];
     if (!nums.length) return false;
     nums[Math.min(a - 1, nums.length - 1)].click();
     await wait0(700);
-    return Boolean(sheet());
+    // The current layout keeps every verse's tools on the screen and opens the tafsir from its number;
+    // there is no .ayah-sheet to wait for. What has to exist is a control that acts on this verse.
+    // (23 Dec 2026: this row waited for .ayah-sheet, so it stopped with "no verse number to open the
+    // tools" before it ever reached playback - run 51377932064, {"why":"no verse number to open the tools"}.)
+    return Boolean(sheet() || verseTools());
   };
   // The play control in the verse's tools; the inline button is still there for the card layout.
   const playBtn = () => {
@@ -38,8 +43,7 @@
     return inSheet || [...document.querySelectorAll('button')].find((b) => /تشغيل الآية|Play ayah/.test(b.getAttribute('aria-label') || ''));
   };
 
-  if (!(await openVerse(1))) return { ok: false, why: 'no verse number to open the tools', href: location.hash };
-  if (!sheet()) return { ok: false, why: 'the verse tools did not open', href: location.hash };
+  if (!(await openVerse(1))) return { ok: false, why: 'no verse number and no verse tools on the reader', href: location.hash };
 
   const out = [];
   for (const id of ids) {

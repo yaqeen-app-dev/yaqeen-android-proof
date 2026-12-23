@@ -12,16 +12,24 @@
   await wait(2000);
   const labels = [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || '').filter(Boolean);
   const sheet = () => document.querySelector('.ayah-sheet');
-  // Open the first verse's tools from its number.
-  if (!sheet()) {
-    const num = [...document.querySelectorAll('.mushaf-num')][0];
-    if (num) { num.click(); await wait(800); }
+  const block = () => document.querySelector('.tafsir-text')
+    || [...document.querySelectorAll('div')].find((d) => d.style && d.style.whiteSpace === 'pre-line' && (d.innerText || '').trim().length > 40);
+  // The layout the reader actually renders: the ayah number IS the tafsir control, and pressing it puts
+  // the block on the screen. No sheet is involved. (23 Dec 2026: this row required .ayah-sheet, which the
+  // reader does not render, so it reported a missing control while the block was one tap away. Run
+  // 51377932064 is the proof: sheetOpen false, with «تفسير الآية» on every ayah's number.)
+  const nums = [...document.querySelectorAll('.mushaf-num')];
+  if (nums.length) { nums[0].click(); await wait(1200); }
+  // Older layout, kept as a fallback: the number opens a sheet that carries a «التفسير» button.
+  let from = 'ayah number';
+  let btn = null;
+  if (!block()) {
+    const s = sheet();
+    btn = (s && [...s.querySelectorAll('button')].find((b) => /^(التفسير|Tafsir)$/.test((b.textContent || '').trim())))
+      || [...document.querySelectorAll('button')].find((b) => /الآية 1 — التفسير|Ayah 1 — tafsir/.test(b.getAttribute('aria-label') || ''));
+    if (btn) { from = s ? 'verse tools' : 'inline control'; btn.click(); }
   }
-  const inSheet = sheet() && [...sheet().querySelectorAll('button')].find((b) => /^(التفسير|Tafsir)$/.test((b.textContent || '').trim()));
-  const inline = [...document.querySelectorAll('button')].find((b) => /الآية 1 — التفسير|Ayah 1 — tafsir/.test(b.getAttribute('aria-label') || ''));
-  const btn = inSheet || inline;
-  if (!btn) return { ok: false, why: 'no tafsir control for the first ayah', sheetOpen: Boolean(sheet()), labels: labels.slice(0, 25) };
-  btn.click();
+  if (!block() && !btn) return { ok: false, why: 'no tafsir control and no tafsir block for the first ayah', sheetOpen: Boolean(sheet()), numbers: nums.length, labels: labels.slice(0, 25) };
   // The tafsir text of the verse: the mushaf sheet prints it in .tafsir-text, the card layout in a
   // pre-line block. Read whichever the screen actually rendered.
   let text = '';
@@ -42,7 +50,7 @@
     chars: text.length,
     missingFromBuild: missing,
     sample: text.slice(0, 220),
-    from: inSheet ? 'verse tools' : 'inline control',
+    from,
     loading,
     failedOffline: failed,
   };
