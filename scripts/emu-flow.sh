@@ -533,7 +533,15 @@ step prayer_month_card_agrees_with_the_calendar sh -c "node scripts/cdp-eval.mjs
   # Youssef, 12 Dec 2026) and now says «في القائمة فقط · لم نتأكد بعد من إذن استخدام تسجيله». The row kept
   # asking for the retired wording, so it went red on an APK that was right. It now asks for the status line
   # the screen actually prints.
-  step reciters_licence_words eval "more_then 'قرّاء العالم' && sleep 3 && has_text 'لم نتأكد بعد من إذن استخدام تسجيل'"
+  # The reciters row sits ~25 rows down a 140-entry list, and tapping it is not reliable on a slow
+  # guest: run 51393650002 failed this row on api30 with the More list still on screen and passed it
+  # on api34, same APK. Go through the router the app exposes, and fail loudly if it is not there.
+  SOCK_RC=$(sock_now); [ -n "$SOCK_RC" ] && adb forward tcp:9244 localabstract:$SOCK_RC >/dev/null 2>&1
+  node scripts/cdp-eval.mjs 9244 "(() => { if (typeof window.__yaqeenGo !== 'function') return 'no-router'; window.__yaqeenGo({ name: 'reciters' }); return 'routed'; })()" > artifacts/reciters-nav.txt 2>&1 || true
+  cat artifacts/reciters-nav.txt
+  sleep 4
+  # Both directions: his wording present, and the phrase he rejected absent.
+  step reciters_licence_words eval "grep -q routed artifacts/reciters-nav.txt && has_text 'لم نتأكد بعد من إذن استخدام تسجيل' && ! has_text 'الرخصة قيد الفحص'"
   SOCK_M=$(sock_now); [ -n "$SOCK_M" ] && adb forward tcp:9229 localabstract:$SOCK_M >/dev/null 2>&1
   step mutashabihat_example sh -c "node scripts/cdp-eval.mjs 9229 @scripts/cdp-repeats.js > artifacts/repeats.txt 2>&1; cat artifacts/repeats.txt; json_ok artifacts/repeats.txt"
   # ---- row 9: the reader plays all four playable reciters end to end (real <audio> time) ----
