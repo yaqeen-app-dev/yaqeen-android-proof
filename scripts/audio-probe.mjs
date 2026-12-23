@@ -63,7 +63,10 @@ for (let i = 0; i < 6 && !JSON.parse(hub).hub; i++) { await val('window.__audioP
 note('hub: ' + hub);
 const opened = await val('window.__audioProbe.openListen()');
 note('open listening screen: ' + opened);
-if (opened !== 'opened') { note('could not reach the listening screen; nothing pressed'); process.exit(4); }
+// openListen reports how it got there ('bridge' through the router, 'scrolled' by scrolling the
+// hub, 'opened' by a visible row); any of them is a success. Run 51360572526 exited here with
+// 'bridge' because this line still demanded the old single value - the guard rejected its own fix.
+if (!['opened', 'bridge', 'scrolled'].includes(opened)) { note('could not reach the listening screen; nothing pressed'); process.exit(4); }
 await sleep(1500);
 note('screen: ' + await val('window.__audioProbe.screen()'));
 const before = await val('JSON.stringify(window.__audioProbe.playState())');
