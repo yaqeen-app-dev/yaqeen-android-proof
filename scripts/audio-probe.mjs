@@ -36,7 +36,21 @@ window.__audioProbe = (function(){
   return {
     hub() { const b = document.body.innerText || ''; const n = [...document.querySelectorAll('button,[role=button],a[href]')].filter(vis).length; return { hub: /كل ميزة في قسمها|Every feature in its topic section/.test(b) && n >= 40, head: b.replace(/\\s+/g,' ').slice(0,100) }; },
     toMore() { if (typeof window.__yaqeenGo === 'function') { try { window.__yaqeenGo({name:'more'}); return 'bridge'; } catch(e){} } return click(/^(المزيد|More)$/) ? 'tab' : 'none'; },
-    openListen() { return click(/^الاستماع للقرآن/) ? 'opened' : 'missing'; },
+    openListen() {
+      // The hub lists 140 entries; the listening row is far below the fold, and a visibility filter
+      // will never see it (run 51354729015: "open listening screen: missing" with hub:true). Go
+      // through the router the app exposes, and fall back to scrolling the hub before giving up.
+      if (typeof window.__yaqeenGo === 'function') {
+        try { window.__yaqeenGo({ name: 'audio' }); return 'bridge'; } catch (e) {}
+      }
+      for (let i = 0; i < 12; i++) {
+        if (click(/^الاستماع للقرآن/)) return 'scrolled';
+        window.scrollBy(0, window.innerHeight * 0.8);
+        const sc = [...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 40);
+        sc.forEach(e => { e.scrollTop = e.scrollTop + e.clientHeight * 0.8; });
+      }
+      return 'missing';
+    },
     pressPlay() { const el = [...document.querySelectorAll('button,[role=button]')].filter(vis).find(e => /تشغيل السورة|تشغيل|Play/.test(txt(e))); if (!el) return 'missing'; el.click(); return txt(el); },
     screen() { return (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 220); },
     playState() { const t = document.body.innerText || ''; return { stop: /إيقاف|Pause|Stop/.test(t), audioEls: document.querySelectorAll('audio,video').length, paused: [...document.querySelectorAll('audio,video')].map(a => a.paused) }; }

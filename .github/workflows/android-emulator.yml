@@ -386,7 +386,7 @@ jobs:
             # which every restart replaces), so no forward is set up here.
             # A probe that cannot attach or cannot reach the player must not leave a verdict behind;
             # it records the failure and the job fails on it at the end.
-            sh scripts/audio-probe.sh 9223 artifacts || echo "audio probe could not attach to the WebView" >> artifacts/harness-failed.txt
+            sh scripts/audio-probe.sh 9223 artifacts || echo "audio probe did not produce a verdict - see audio-press.txt for which step stopped it" >> artifacts/harness-failed.txt
             adb logcat -d > artifacts/logcat.txt 2>&1 || true
 
       - name: Fail the job when any hub entry failed
