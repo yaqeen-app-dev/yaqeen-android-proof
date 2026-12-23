@@ -29,6 +29,33 @@ snap before
 say "players-before=$(grep -c 'AudioPlaybackConfiguration' "$OUT/audio-before.txt" 2>/dev/null || echo 0)"
 say "sessions-before=$(grep -c 'MediaSession' "$OUT/media-session-before.txt" 2>/dev/null || echo 0)"
 
+# The socket name carries the app's pid, and every restart before this step - the first-install
+# launch, three cold-start runs - replaces it, so a forward made earlier can point at a socket that
+# is gone. Establish it here and wait for /json to answer: an attach that never answers is a harness
+# failure, not silence from the app.
+attach() {
+  i=0
+  while [ "$i" -lt 30 ]; do
+    S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r')
+    if [ -n "$S" ]; then
+      adb forward --remove "tcp:$PORT" >/dev/null 2>&1 || true
+      adb forward "tcp:$PORT" "localabstract:$S" >/dev/null 2>&1 || true
+      if curl -s --max-time 3 "http://127.0.0.1:$PORT/json" 2>/dev/null | grep -q webSocketDebuggerUrl; then
+        echo "attach: socket=$S port=$PORT (attempt $((i+1)))" >> "$OUT/cdp.txt"
+        return 0
+      fi
+    fi
+    i=$((i+1)); sleep 2
+  done
+  return 1
+}
+
+if ! attach; then
+  rm -f "$V"
+  echo "HARNESS: devtools attach failed (no socket answered on port $PORT after 60s) - no verdict written"
+  exit 3
+fi
+
 say "-- pressing play"
 rm -f "$OUT/audio-press.txt"
 node scripts/audio-probe.mjs "$PORT" "$OUT" > "$OUT/.press.out" 2>&1
