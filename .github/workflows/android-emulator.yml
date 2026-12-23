@@ -394,6 +394,7 @@ jobs:
           if ! grep -q '"Browser"' artifacts/cdp.txt 2>/dev/null; then
             adb logcat -d -t 40 2>&1 | while IFS= read -r l; do echo "::error::logcat: $l"; done || true
           fi
+          if [ -f artifacts/harness-failed.txt ]; then echo "::error::$(cat artifacts/harness-failed.txt) - see audio-press.txt"; exit 1; fi
           f=artifacts/hub-flow.txt
           if [ ! -f "$f" ]; then echo "::error::no hub-flow.txt: the hub sweep never wrote a result"; exit 1; fi
           ex=$(grep -c 'EXERCISED' "$f" || true)
