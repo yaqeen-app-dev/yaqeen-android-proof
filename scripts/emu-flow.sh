@@ -805,6 +805,10 @@ if [ "${EMU_SWEEP:-1}" = 1 ]; then
   if [ -n "$SOCK_SWEEP" ]; then
     adb forward tcp:9223 localabstract:$SOCK_SWEEP >/dev/null 2>&1
     node scripts/cdp-sweep.mjs 9223 artifacts scripts/sweep-views.json > artifacts/sweep.log 2>&1
+    # The four rows below grep this file; until it was printed, a failing row named no screen and
+    # nobody could diagnose it from the log. The counts and the offending view names belong in the log.
+    echo "== sweep.log"
+    cat artifacts/sweep.log
     step sweep_every_screen_renders eval "grep -q ' 0 with no text' artifacts/sweep.log"
     # each screen must also put its own text on screen, not just any text: every view carries a
     # phrase only that view shows, so a screen that silently renders the wrong one fails here.
