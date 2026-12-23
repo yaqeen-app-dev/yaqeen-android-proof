@@ -2,8 +2,9 @@
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <link rel="preload" as="font" type="font/woff" href="/yaqeen-android-proof/fonts/Cairo.woff" crossorigin />
-    <link rel="preload" as="font" type="font/woff" href="/yaqeen-android-proof/fonts/Amiri-Regular.woff" crossorigin />
+    <!-- The two font preloads (298 KB together) used to be here. On a 400 kbps connection they
+         compete with the entry chunk for the same pipe and push the first screen back by seconds;
+         the fonts arrive with the first paint instead and the fallback shows until they do. -->
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#0b0a07" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
@@ -12,14 +13,29 @@
     <meta name="apple-mobile-web-app-title" content="يقين" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: https://cdn.mp3quran.net https://everyayah.com https://download.quranicaudio.com https://audio.qurancdn.com https://hyzpqafzqhnabddbpsuh.supabase.co; connect-src 'self' https://www.mp3quran.net https://everyayah.com https://cdn.jsdelivr.net https://world.openfoodfacts.org https://overpass-api.de https://overpass.kumi.systems https://*.supabase.co wss://*.supabase.co; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'" />
-    <link rel="icon" type="image/svg+xml" href="/yaqeen-android-proof/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="يقين: تطبيق إسلامي مجاني يجمع القرآن كاملاً على جهازك، مواقيت الصلاة والقبلة، الأذكار والأدعية بمصادرها، والتحفيظ — ويعمل دون إنترنت." />
     <title>يقين — القرآن ومواقيت الصلاة والأذكار</title>
-    <script type="module" crossorigin src="/yaqeen-android-proof/assets/index-C5zSw8fE.js"></script>
-    <link rel="stylesheet" crossorigin href="/yaqeen-android-proof/assets/index-BKLkJ12K.css">
+    <script type="module" crossorigin src="/assets/index-CY_7AASO.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-Dp5CcMBa.css">
   </head>
   <body>
-    <div id="root"></div>
+    <!-- The shell the browser paints before any JavaScript runs, and the one it keeps if the bundle
+         never arrives. React replaces it on the first commit. Without it the page is blank: on a bad
+         connection, a failed deploy or a cold cache miss, the reader gets zero characters and no way
+         forward. Same palette and register as the app's own empty states. -->
+    <div id="root">
+      <div class="boot">
+        <div class="boot-mark" aria-hidden="true">☾</div>
+        <div class="boot-name">يقين</div>
+        <p class="boot-line">جارٍ فتح التطبيق…</p>
+        <p class="boot-slow">الاتصال بطيء. التطبيق يعمل دون إنترنت بعد أول فتح، وسيُفتح تلقائياً حين يكتمل التحميل.</p>
+        <noscript>
+          <p class="boot-line">التطبيق يحتاج تشغيل JavaScript في المتصفح.</p>
+        </noscript>
+      </div>
+    </div>
+    <style>html,body{color:#e8d48a;background:#0b0a07;margin:0}.boot{box-sizing:border-box;text-align:center;flex-direction:column;justify-content:center;align-items:center;gap:10px;min-height:100vh;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Tahoma,sans-serif;display:flex}.boot-mark{color:#d4af37;font-size:34px}.boot-name{color:#e8d48a;font-size:22px;font-weight:700}.boot-line{color:#b9ac86;margin:0;font-size:15px}.boot-slow{color:#8e8467;opacity:0;max-width:34ch;margin:6px 0 0;font-size:13px;line-height:1.7;animation:.4s 7s forwards boot-slow-in}@keyframes boot-slow-in{to{opacity:1}}@media (prefers-reduced-motion:reduce){.boot-slow{opacity:1;animation:none}}</style>
   </body>
 </html>

@@ -1,0 +1,1 @@
+import{S as e}from"./index-CY_7AASO.js";var t=(t,n,r=2)=>e(t,n,r),n=(t,n)=>`${e(t,n)}${n?`٪`:`%`}`;export{n,t};

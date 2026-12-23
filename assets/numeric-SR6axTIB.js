@@ -1,0 +1,1 @@
+function e(e){let t=e.replace(/[^0-9.]/g,``),n=t.indexOf(`.`);return n===-1?t:t.slice(0,n+1)+t.slice(n+1).replace(/\./g,``)}function t(t){let n=Number(e(t));return Number.isFinite(n)&&n>0?n:0}function n(e){return/[-\u2212\uFE63\uFF0D]/.test(e)}export{n,e as r,t};

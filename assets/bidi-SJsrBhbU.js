@@ -1,0 +1,1 @@
+var e=/[A-Za-z0-9][A-Za-z0-9._:/@+#()\-]*(?: [A-Za-z0-9][A-Za-z0-9._:/@+#()\-]*)*/g;function t(t){return t.replace(e,e=>`\u2066${e}\u2069`)}export{t};
