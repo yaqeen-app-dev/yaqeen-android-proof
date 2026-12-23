@@ -73,7 +73,22 @@ for (const spec of specs) {
   const alsoWant = (Array.isArray(also) ? also : []).map(fill);
   const label = `${view.name}${view.surah ? `-${view.surah}` : ''}${view.id ? `-${view.id}` : ''}`.replace(/[^a-zA-Z0-9-]/g, '');
   const go = await evaluate(`window.__yaqeenGo(${JSON.stringify(view)}), true`);
-  await sleep(900);
+  // A fixed 900ms caught the admin screen at 85 characters with its guard line not yet rendered, so the
+  // row read as a missing phrase while the screen was correct (1.1.10, run 51408324403: VIEW admin len=87
+  // expect=MISS; the same screen at 1.8s is 163 characters and carries «هذه الصفحة للمشرفين فقط»).
+  // Wait for the text to stop growing instead, with a ceiling so a screen that never renders still fails
+  // on its own merits. Stable screens break out in ~500ms, which is no slower than the sleep it replaces.
+  let lastLen = -1;
+  for (let i = 0; i < 12; i++) {
+    await sleep(250);
+    const now = await evaluate('(document.body.innerText || "").length');
+    const len = now.value ?? 0;
+    // The shell is stable long before a screen's own text arrives: admin sat at 87 characters with the
+    // guard line still loading, so stability alone is not enough. Hold a two-second floor, then accept
+    // stability, and give up at three seconds so a screen that never renders still fails on its merits.
+    if (i >= 7 && len >= 40 && len === lastLen) break;
+    lastLen = len;
+  }
   const info = await evaluate(
     "(() => { const t = document.body.innerText || ''; const els = [...document.querySelectorAll('button,a,input,select,textarea,[role=button]')]; const bad = els.filter((e) => { const txt = (e.innerText || '').trim(); const lab = e.getAttribute('aria-label') || e.getAttribute('title') || e.getAttribute('placeholder') || e.getAttribute('alt') || ''; return !txt && !lab; }); return { len: t.length, head: t.replace(/\\s+/g, ' ').slice(0, 120), text: t.replace(/\\s+/g, ' ').slice(0, 6000), interactive: els.length, unlabeled: bad.length }; })()",
   );
