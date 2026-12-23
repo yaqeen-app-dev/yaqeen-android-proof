@@ -10,6 +10,55 @@
 | Web bundle | `assets/public/assets/index-*.js` - read from the APK by `scripts/write-artifact-facts.sh` |
 | Signer | `CN=Yaqeen App, O=Yaqeen, L=Minya, C=EG`, SHA-256 `31:15:6B:63:...:93` (the upload key) |
 
+## 1.1.8 (versionCode 118)
+
+| | |
+| --- | --- |
+| Source | `yaqeen-app-dev/yaqeen`, branch `release/1.1.1` |
+| Commit | `c89331b3f255c4055d25fa01de9cc7539178cb88` |
+| Built | 2026-12-23, 11:31-11:36 EET (Africa/Cairo) |
+| Result | `app-release.apk`, 28,492,993 bytes, sha256 `8605ddedd1729087ebed23b4e935fb65f97a4c731d1d5bdcfb8df91b63ee347d` |
+| Package | `com.yaqeen.app`, versionName 1.1.8, versionCode 118, minSdk 23, targetSdk 36 |
+| Web bundle | read from the APK by `scripts/write-artifact-facts.sh` |
+| Signer | the upload key, SHA-256 `31:15:6B:63:...:93`, `apksigner verify` passes |
+
+Exact steps, on a Linux box with JDK 21 (Temurin) and Android SDK platform 36 + build-tools 35.0.0
+and 36.0.0:
+
+```bash
+git clone https://github.com/yaqeen-app-dev/yaqeen.git && cd yaqeen
+git checkout release/1.1.1                 # c89331b
+npm ci
+node scripts/set-version.mjs 1.1.8 118     # package.json, build.gradle, config.xml together
+npm run build                              # prebuild guards, tsc -b, vite build
+npx cap sync android
+cd android && ./gradlew assembleRelease --no-daemon
+# -> app/build/outputs/apk/release/app-release-unsigned.apk
+```
+
+Signing: the unsigned APK is pushed to a `build/unsigned-118` branch of this repository and signed
+on a GitHub runner by `.github/workflows/sign-apk.yml`, which decodes the sealed keystore from this
+repository's Actions secrets, zipaligns, signs with alias `yaqeen`, checks the certificate digest
+against the expected upload-key fingerprint, and commits the signed APK back to the branch. The
+keystore never leaves the runner and never reaches an agent's filesystem. The signed file was then
+fetched from the branch, verified with `apksigner verify --print-certs` and `aapt2 dump badging`, and
+committed here as `app-release.apk`.
+
+What 1.1.8 changes, all from the gate's passes on 1.1.7: a TTS fallback at the point of use when a
+device has no Arabic voice; a city search box and a Skip on the location step; the calculation method
+named in words as recommended for the chosen city, with the country-to-method table in
+`src/lib/prayer.ts` (standard practice, his to change); `aria-pressed` on the language, city and
+method pills; route-level splitting so the welcome screen and the app shell no longer wait on the
+whole product, with the two 298 KB font preloads removed from the critical path; `noteActivity`
+returning early without a session, so a signed-out view costs no failed requests; a static boot shell
+in `index.html` for the case where the bundle never arrives; and `p_ver` carrying the real version and
+commit in client error reports instead of the literal "web".
+
+Recorded honestly, not fixed here: signed-out errors do not reach the error log (the table has no
+anonymous write grant, and granting one without a rate limit would be a spam surface); the
+`supabase/migrations/0026_anon_activity.sql` file present at the commit above is NOT applied, and
+1.1.8 does not depend on it.
+
 ## Why 1.1.1 exists
 
 The 1.1.0 (110) APK that was on main came from source commit `514e5e5`, which does not exist in
