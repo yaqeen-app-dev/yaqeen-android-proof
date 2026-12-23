@@ -350,14 +350,22 @@ jobs:
             set -o pipefail
             adb shell dumpsys webviewupdate > artifacts/webview.txt 2>&1
             adb logcat -c
+            echo "== first ever install on this device: the naive-user path"
+            # Every pass so far installed over a previous build. A stranger's first run is uninstall,
+            # install, launch, and it is the one path nobody had watched. Recorded here, with the first
+            # screen captured once after launch, before any other script touches the app.
+            adb uninstall com.yaqeen.app > artifacts/first-install.txt 2>&1 || true
             echo "== install"
-            timeout 240 adb install -r "$EMU_APK" 2>&1 | tee artifacts/install.txt
+            timeout 240 adb install "$EMU_APK" 2>&1 | tee -a artifacts/install.txt artifacts/first-install.txt
             adb shell pm grant com.yaqeen.app android.permission.POST_NOTIFICATIONS 2>/dev/null || true
             echo "== launch"
             adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
             for _i in $(seq 1 30); do adb shell pidof com.yaqeen.app | grep -q . && break; sleep 2; done
             adb shell pidof com.yaqeen.app > artifacts/pid.txt 2>&1 || { echo "app not running"; adb shell dumpsys activity exit-info com.yaqeen.app > artifacts/exit-info.txt 2>&1; exit 1; }
             sleep 15
+            echo "== first screen after a first install, captured once"
+            adb exec-out screencap -p > artifacts/first-screen.png 2>/dev/null || true
+            adb shell uiautomator dump /sdcard/first-screen.xml > /dev/null 2>&1 && adb pull /sdcard/first-screen.xml artifacts/first-screen.xml > /dev/null 2>&1 || true
             echo "== signed-out pass: no sign-in, on purpose"
             echo "hub_only is the guest pass: the sweep enters through the app's own no-account path" > artifacts/signin.txt
             echo "== tts probe (read-only)"
