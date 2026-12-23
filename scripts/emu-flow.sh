@@ -1028,4 +1028,10 @@ step first_run_setup_shows sh scripts/first-run-check.sh
 adb exec-out screencap -p > artifacts/first-run.png 2>/dev/null || true
 
 cat "$OUT"
+# flow-fails.txt carries the screen each failing row saw; it was written all run and never printed,
+# so a red row named no screen and nobody could diagnose it from the log.
+if [ -s artifacts/flow-fails.txt ]; then
+  echo "== flow-fails.txt"
+  cat artifacts/flow-fails.txt
+fi
 ! grep -q FAIL "$OUT"
