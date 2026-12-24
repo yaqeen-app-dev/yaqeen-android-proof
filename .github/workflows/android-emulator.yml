@@ -101,6 +101,18 @@ jobs:
           script: |
             mkdir -p artifacts
             set -o pipefail
+            # Prove the adb bound fires before trusting it. A timeout nobody has seen fire is the
+            # same as no timeout, and this step fails if the wrapper is missing or silent: the
+            # bounded call must return 124 and say so, and the unbounded shape must still be running
+            # when an outer timeout kills it.
+            source scripts/adb-bounded.sh
+            ( timeout 8 command adb shell 'sleep 300' >/dev/null 2>&1; echo "unbounded adb shell: outer timeout rc=$?" ) | tee artifacts/adb-bound-proof.txt
+            ADB_BOUND=10 adb shell 'sleep 300' >/dev/null 2>&1
+            _brc=$?
+            echo "bounded adb shell (ADB_BOUND=10): rc=$_brc" | tee -a artifacts/adb-bound-proof.txt
+            if [ "$_brc" != "124" ]; then echo "::error::the adb bound did not fire (rc=$_brc, wanted 124)"; exit 1; fi
+            if ! grep -q 'BOUND HIT: adb shell sleep 300 exceeded 10s' artifacts/adb-bound-proof.txt; then
+              echo "::error::the bound fired without saying so"; exit 1; fi
             sh scripts/set-phone-locale.sh 2>&1 | tee artifacts/phone-locale.txt
             # The cap has been raised twice for the same reason and it is still the thing that ends the
             # run: 48277102357 was cut off at 57 minutes, then 48505987145 at 75 minutes, this time in the
