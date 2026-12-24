@@ -35,13 +35,22 @@ async function create() {
   }
   // Mark it is_test on the server so a database-side count cannot swallow it. The account sets the flag
   // on its own profile row, which RLS allows and which needs no service key; the app never reads is_test.
+  // The mark is best-effort and must say so when it fails: since 0029 the profile guard pins is_test for
+  // every caller that is not service_role, so a client can no longer set it and this will fail on every
+  // account from now on. A silent failure here is how twelve unmarked accounts were left in production.
   try {
-    await fetch(`${URLBASE}/rest/v1/profiles?id=eq.${body.user.id}`, {
+    const mr = await fetch(`${URLBASE}/rest/v1/profiles?id=eq.${body.user.id}`, {
       method: 'PATCH',
       headers: { apikey: KEY, authorization: `Bearer ${body.access_token}`, 'content-type': 'application/json', Prefer: 'return=representation' },
       body: JSON.stringify({ is_test: true }),
     });
-  } catch { /* the account works either way; the flag is for counts */ }
+    if (!mr.ok) {
+      console.error(`MARK FAILED: ${username} was created but is_test was not set (http ${mr.status}): ${(await mr.text()).slice(0, 160)}`);
+      console.error('MARK FAILED: the account name is the only marker this account will have; do not rely on is_test.');
+    }
+  } catch (e) {
+    console.error(`MARK FAILED: ${username} was created but the is_test request threw: ${e}`);
+  }
   fs.writeFileSync(out, JSON.stringify({ username, password, email: `${username}@${DOMAIN}`, user_id: body.user?.id }), { mode: 0o600 });
   console.log(username);
 }

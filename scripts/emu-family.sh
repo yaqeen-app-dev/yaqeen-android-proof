@@ -113,6 +113,15 @@ RUN_USER=${YQ_E2E_USER:-}
 RUN_PASS=${YQ_E2E_PASS:-}
 say "child ${CHILD_USER}, guardian ${GUARD_USER}, run account ${RUN_USER:-none}"
 
+# This script makes two accounts every run and, until now, deleted neither: that is where the
+# fam.dad/fam.kid rows in production came from. The cleanup runs on any exit, not on the happy path,
+# because a failing run is exactly the one that leaves an account behind.
+cleanup_family() {
+  sh scripts/ci-delete-account.sh "$CHILD_USER" "$CHILD_PASS" || echo "family cleanup: child ${CHILD_USER} not deleted"
+  sh scripts/ci-delete-account.sh "$GUARD_USER" "$GUARD_PASS" || echo "family cleanup: guardian ${GUARD_USER} not deleted"
+}
+trap cleanup_family EXIT INT TERM
+
 # ---- the child: sign up through the app's own form ----
 say "session before the family rows"
 node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-session.js > artifacts/family-session-before.json 2>&1
