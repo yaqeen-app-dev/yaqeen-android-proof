@@ -20,6 +20,9 @@ OUT=artifacts
 PORT=9223
 USER_NAME=zz_naive_111
 USER_PASS=NaivePass12345
+# The account is deleted on any exit, including failure and SIGTERM, from its credentials rather than
+# through the app: the run that leaves an account behind is the one whose app never signed in.
+trap 'sh scripts/ci-delete-account.sh "$USER_NAME" "$USER_PASS" || echo "naive cleanup: ${USER_NAME} not deleted"' EXIT INT TERM
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-600}"
 
 mkdir -p "$OUT"
