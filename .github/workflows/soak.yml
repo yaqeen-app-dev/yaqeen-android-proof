@@ -6,8 +6,15 @@ name: soak
 #
 # What it records, every interval: dumpsys meminfo for the package (Pss total, Java heap), whether
 # the process is still alive, the activity it is showing, and the count of low-memory / ANR lines in
-# logcat since the previous sample. Each sample is printed as one line so a 2-hour run is readable in
-# the job log, and every full dump is uploaded as an artifact.
+# logcat. Each sample is printed as one line so a 2-hour run is readable in the job log, and every
+# full dump is uploaded as an artifact.
+#
+# Run 51512395972 (first attempt, 24 Dec) failed for a reason that had nothing to do with the app:
+# the emulator runner executes each line of `script:` as its own `sh -c`, so `PKG` was empty by the
+# time `adb shell monkey -p $PKG` ran, monkey exited 255, and the run ended 100 seconds in with an
+# empty CSV. The whole body now lives in scripts/soak.sh, called as one line, and it refuses to
+# sample until the device answers, the APK installs and the process is up - failing with a sentence
+# instead of an exit code nobody can read.
 
 on:
   workflow_dispatch:
@@ -31,7 +38,8 @@ permissions:
 jobs:
   soak:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    # 2 h of samples + a slow boot + install + artifact upload.
+    timeout-minutes: 260
     steps:
       - uses: actions/checkout@v4
 
@@ -49,42 +57,22 @@ jobs:
           api-level: ${{ inputs.api }}
           target: default
           arch: x86_64
-          profile: pixel_6
+          profile: pixel_5
+          cores: 4
+          ram-size: 3072M
+          heap-size: 512M
+          disk-size: 6144M
+          force-avd-creation: true
+          # The default boot wait is 10 minutes; a cold guest on a shared runner has taken
+          # longer than that before, and the flow matrix already runs with 1800.
+          emulator-boot-timeout: 1800
+          # Same options as the flow matrix: without an explicit software GPU the guest can
+          # drop off adb on a headless runner.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: |
-            set -u
-            mkdir -p artifacts
-            PKG=com.yaqeen.app
-            MINUTES=$(python3 -c "print(int(float('${{ inputs.hours }}')*60))")
-            INTERVAL=10
-            echo "== install"
-            timeout 240 adb install "${{ inputs.apk }}" 2>&1 | tee artifacts/install.txt
-            adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null || true
-            adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-            for _i in $(seq 1 30); do adb shell pidof $PKG | grep -q . && break; sleep 2; done
-            adb logcat -c
-            echo "sample,elapsed_min,alive,pss_kb,java_heap_kb,screen,lmgk_since,anr_since" | tee artifacts/soak-samples.csv
-            n=0
-            while [ "$n" -lt "$MINUTES" ]; do
-              sleep $((INTERVAL * 60))
-              n=$((n + INTERVAL))
-              f="artifacts/meminfo-$n.txt"
-              adb shell dumpsys meminfo $PKG > "$f" 2>&1 || true
-              pss=$(awk '/TOTAL/{print $2; exit}' "$f" | tr -d ' ')
-              heap=$(awk '/TOTAL/{print $6; exit}' "$f" | tr -d ' ')
-              alive=$(adb shell pidof $PKG 2>/dev/null | tr -d '\r' | head -c 40)
-              [ -n "$alive" ] && alive=yes || alive=no
-              screen=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 -o "$PKG/[A-Za-z0-9_.]*" | head -1)
-              lmgk=$(adb logcat -d 2>/dev/null | grep -c -i "lowmemorykiller\|onTrimMemory" || true)
-              anr=$(adb logcat -d 2>/dev/null | grep -c -i "ANR in $PKG" || true)
-              echo "$n,$n,$alive,${pss:-?},${heap:-?},${screen:-?},$lmgk,$anr" | tee -a artifacts/soak-samples.csv
-              echo "  meminfo: $(grep -m1 'TOTAL' "$f" || echo 'no TOTAL line')"
-            done
-            adb logcat -d > artifacts/logcat.txt 2>&1 || true
-            echo "== logcat tail"
-            tail -200 artifacts/logcat.txt
-            echo "== crash buffer"
-            adb logcat -b crash -d 2>&1 | tail -100 || true
+          # ONE line on purpose - see the header. The runner runs each line as a separate
+          # `sh -c`, so anything with a variable in it has to be inside the script.
+          script: bash scripts/soak.sh "${{ inputs.hours }}" "${{ inputs.apk }}"
 
       - name: Print the sample table
         if: always()
