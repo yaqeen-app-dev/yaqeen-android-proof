@@ -75,6 +75,9 @@ fi
 
 row "# ---- N the network half: which hosts the app contacts on a guest cold start"
 row "# loopback and the local Capacitor origin are excluded and named, not silently dropped"
+row "# what this method cannot see, stated with every result: it sees host:port, not traffic, and it cannot see"
+row "# a host reached by IP literal or through DNS-over-HTTPS. An empty list is an honest measurement only with"
+row "# that attached; without it, it would be a claim the method cannot support."
 
 # 1. point the device at the proxy, and read the setting back
 adb shell settings put global http_proxy "10.0.2.2:$PROXY_PORT" >/dev/null 2>&1
@@ -144,6 +147,8 @@ row "# excluded (loopback/local origin): $(echo ${EXCL:-none} | tr '\n' ' ')"
 row "# the app's own backend: $(echo ${OWNED:-none} | tr '\n' ' ')"
 if [ -z "$NEW" ] && [ "${SEEN_LOCAL:-0}" -eq 0 ]; then
   row "N1 UNMEASURED no guest-start host list, because the capture was never proved to see one"
+elif [ -z "$UNEXP" ] && [ -z "$HOSTS" ]; then
+  row "N1 PASS a guest cold start contacted nothing at all, which is what the promise wants - and it is not proof against a host reached by IP literal or over DNS-over-HTTPS, neither of which this method can see"
 elif [ -z "$UNEXP" ]; then
   row "N1 PASS a guest cold start contacted nothing outside the app's own backend"
 else
