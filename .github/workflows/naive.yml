@@ -76,6 +76,18 @@ jobs:
             # it is not set here as well, so the locale is not written and the framework restarted twice.
             ( set -o pipefail; sh scripts/naive.sh naive-under-test.apk 2>&1 | tee artifacts/naive-console.txt ); echo "naive exit status: $?" | tee artifacts/naive-status.txt
 
+      # The pass writes its own exit status; without this gate a run that stopped at the preflight still
+      # showed a green job (51568352740: "naive exit status: 1" and the job passed).
+      - name: Fail the job when the pass did not exit 0
+        if: always()
+        run: |
+          f=artifacts/naive-status.txt
+          if [ ! -f "$f" ]; then echo "::error::no naive-status.txt: the pass's exit status was never recorded"; exit 1; fi
+          cat "$f"
+          rc=$(sed -n 's/^naive exit status: //p' "$f" | tail -1)
+          if [ -z "$rc" ]; then echo "::error::the pass status is empty"; exit 1; fi
+          if [ "$rc" != "0" ]; then echo "::error::the pass exited $rc"; exit 1; fi
+
       - name: Upload the evidence
         if: always()
         uses: actions/upload-artifact@v4
