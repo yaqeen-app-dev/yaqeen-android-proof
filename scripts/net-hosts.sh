@@ -160,9 +160,12 @@ if [ "$MODE" = "signup" ]; then
   PW=$(python3 -c "import secrets;print(secrets.token_urlsafe(18))")
   row "# signup attempt: username $U -> ${U}@users.yaqeen.app (the password is generated in the run and never printed; the recovery code is never read)"
   # The app opens on the prayer screen with no account, so there is no form until the account screen is opened.
+  M0=$(wc -l < "$PROXY_LOG" 2>/dev/null || echo 0)
   NAV=$(evaljs "(()=>{if(!window.__yaqeenGo)return 'no-seam';window.__yaqeenGo({name:'account'});return 'went'})()" | tr -d '"')
   row "# account screen: $NAV"
   sleep 6
+  AFNAV=$(tail -n +"$((M0 + 1))" "$PROXY_LOG" 2>/dev/null | sed -n 's/^CONNECT \([^:]*\):.*/\1/p;s/^[A-Z]* \([^:]*\):[0-9]*.*/\1/p' | grep -v '^$' | sort -u)
+  row "# autofill probe, from the moment the account screen opens: $(echo ${AFNAV:-none} | tr '\n' ' ')" 
 
   # Which mechanism asks Google for autofill help? The device has no autofill service configured (measured in
   # run 51615490062), so the A/B on that setting proved nothing. What is left is the WebView's own autofill,
@@ -195,7 +198,7 @@ if [ "$MODE" = "signup" ]; then
     [ "$S1" = "opened" ] && break
     sleep 3
   done
-  S2=$(flat "$(evaljs "(()=>{const set=(el,v)=>{const d=Object.getOwnPropertyDescriptor(el.constructor.prototype,'value').set;d.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}))};const u=document.querySelector('#yq-user'),p=document.querySelector('#yq-pw'),f=document.querySelector('#yq-family');if(!u||!p)return 'no-form';set(u,'$U');set(p,'$PW');if(f)set(f,'Test');const chips=[...document.querySelectorAll('.chips button')];const pick=(re)=>{const c=chips.find(x=>re.test((x.textContent||'').trim()));if(c)c.click();return c?((c.textContent||'').trim()):null};const g=pick(/^(ذكر|Male)$/);const m=pick(/^(مسلم \/ مسلمة|Muslim)$/);return JSON.stringify({filled:true,chips:chips.length,family:!!f,gender:g,muslim:m,active:[...document.querySelectorAll('.chips button.active')].map(x=>(x.textContent||'').trim())})})()")")
+  S2=$(flat "$(evaljs "(()=>{const set=(el,v)=>{const d=Object.getOwnPropertyDescriptor(el.constructor.prototype,'value').set;d.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}))};const u=document.querySelector('#yq-user'),p=document.querySelector('#yq-pw'),f=document.querySelector('#yq-family'),fn=document.querySelector('#yq-first');if(!u||!p)return 'no-form';set(u,'$U');set(p,'$PW');if(f)set(f,'Test');if(fn)set(fn,'Test');const chips=[...document.querySelectorAll('.chips button')];const pick=(re)=>{const c=chips.find(x=>re.test((x.textContent||'').trim()));if(c)c.click();return c?((c.textContent||'').trim()):null};const g=pick(/^(ذكر|Male)$/);const m=pick(/^(مسلم \/ مسلمة|Muslim)$/);return JSON.stringify({filled:true,chips:chips.length,family:!!f,first:!!fn,gender:g,muslim:m,active:[...document.querySelectorAll('.chips button.active')].map(x=>(x.textContent||'').trim())})})()")")
   sleep 1
   S3=$(flat "$(evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/^(إنشاء الحساب|Create account)$/.test((x.textContent||'').trim()));if(!b)return 'no-submit';b.click();return 'submitted'})()")")
   row "# signup steps: $S1 / $S2 / $S3"
