@@ -38,32 +38,27 @@
     return h.toString(16);
   };
 
+  // Leave the guide and come back: re-entering the same route does not reset it, so the sequence
+  // would still be on whatever step the last check left. A route bounce also makes the step under
+  // test mount fresh, which is what lets the samples below catch the run from its first frame.
+  go({ name: 'home' });
+  await wait(400);
   go({ name: 'howto', seq });
-  await wait(1400);
-  // Re-entering the same route does not reset the guide: it is where the last check left it, often
-  // on the last step with التالي disabled. Walk back to the first step with the app's own button,
-  // then forward to the one under test, so the position never depends on what ran before.
-  for (let k = 0; k < 14; k += 1) {
-    const b = prev();
-    if (!b || b.disabled) break;
-    b.click();
-    await wait(200);
-  }
+  await wait(1200);
   for (let k = 0; k < index; k += 1) {
     const b = next();
     if (!b) return { ...out, ok: false, why: `no التالي button at step ${k + 1}` };
     b.click();
     await wait(320);
   }
+  // Sampled the instant the step is on screen: the run has just started, so these are its first
+  // frames. A player that never started, or that stopped on the frame it began on, settles on the
+  // same drawing; a step that really played does not.
+  const early = [hash(drawing())];
+  await wait(150);
+  early.push(hash(drawing()));
   out.heading = heading();
   out.line = line();
-
-  // Two samples taken as the step starts. If the player never started, or stopped on the frame it
-  // began on, these are what the settled drawing is too; a step that really played changes.
-  await wait(120);
-  const early = [hash(drawing())];
-  await wait(160);
-  early.push(hash(drawing()));
 
   // Wait for the clip's element to exist at all: a build without the animation keeps the <img>.
   const deadline = Date.now() + 7000;

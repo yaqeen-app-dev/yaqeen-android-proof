@@ -65,9 +65,14 @@ run_step() {
   moved=no; [ -n "$mv" ] && moved=yes
   if [ -n "$ok" ]; then
     row "PASS lottie:$seq:$n:$id $fr still3s=yes moved=$moved"
-  else
+  elif printf '%s' "$res" | grep -q '"ok":false'; then
+    # A verdict of false is a FAIL with its reason, not a missing answer: the check ran and the
+    # step did not do what it should.
     why=$(printf '%s' "$res" | sed -n 's/.*"why":"\([^"]*\)".*/\1/p' | head -1)
-    row "FAIL lottie:$seq:$n:$id ${why:-no verdict}"
+    st=$(printf '%s' "$res" | grep -o '"stillFor3s":[a-z]*' | head -1)
+    row "FAIL lottie:$seq:$n:$id $fr moved=$moved $st ${why:-}"
+  else
+    row "FAIL lottie:$seq:$n:$id no verdict from the check"
   fi
 }
 
