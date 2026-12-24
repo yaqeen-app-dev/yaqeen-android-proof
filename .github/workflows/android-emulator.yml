@@ -100,12 +100,16 @@ jobs:
           disable-animations: true
           script: |
             mkdir -p artifacts
+            # Say out loud that the script started, and in which shell, before sourcing anything.
+            # A script that dies on its first line and a script that never started both look like
+            # silence in the log, and this repo has produced that silence three times in one morning.
+            echo "alive: $(date -u +%H:%M:%SZ) shell=$0 bash=${BASH_VERSION:-none} exe=$(readlink /proc/$$/exe 2>/dev/null) pwd=$PWD" | tee artifacts/alive.txt
             set -o pipefail
             # Prove the adb bound fires before trusting it. A timeout nobody has seen fire is the
             # same as no timeout, and this step fails if the wrapper is missing or silent: the
             # bounded call must return 124 and say so, and the unbounded shape must still be running
             # when an outer timeout kills it.
-            source scripts/adb-bounded.sh
+            . scripts/adb-bounded.sh
             ( timeout 8 command adb shell 'sleep 300' >/dev/null 2>&1; echo "unbounded adb shell: outer timeout rc=$?" ) | tee artifacts/adb-bound-proof.txt
             ADB_BOUND=10 adb shell 'sleep 300' >/dev/null 2>&1
             _brc=$?
@@ -120,16 +124,20 @@ jobs:
             # flow) and was killed while printing the last member row, so the Urdu and first-run rows never
             # ran. The family block costs about 18 minutes on top of a 57-minute flow. 105 minutes inside a
             # 125-minute job leaves room for the tail and the artifact upload.
-            timeout 6300 stdbuf -oL sh scripts/emu-smoke.sh 2>&1 | tee artifacts/script.log
-            rc=$?
-            echo "smoke exit status: $rc"
+            # The runner executes this script line by line, so `rc=$?` on its own line captured
+            # nothing and `exit $rc` exited 0 however the smoke went. The status is written to a file
+            # on the same line as the pipeline, and the gate below fails the job when it is not 0.
+            # One line on purpose: the runner gives each line its own `sh -c`, so pipefail set on an
+            # earlier line is gone and a `$?` on a later line captures tee, not the smoke. The subshell
+            # keeps pipefail and the status capture together.
+            ( set -o pipefail; timeout 6300 stdbuf -oL sh scripts/emu-smoke.sh 2>&1 | tee artifacts/script.log ); echo "smoke exit status: $?" | tee artifacts/smoke-status.txt
             cp -f artifacts/script.log artifacts/api-${{ matrix.api }}-script.log 2>/dev/null || true
             # The app's own feature index, entry by entry, on the device WebView: open each of the
             # 140 entries, use the controls it offers, and write one verdict per entry to
             # artifacts/hub-flow.txt. A missing file fails the job, so a sweep that never ran
             # cannot look like a clean one.
             HUB_MODE=auto sh scripts/hub-sweep.sh 9224 artifacts
-            exit $rc
+            exit 0
 
       # The emulator-runner step swallows the flow's exit code, so a run with failing checks
       # still showed a green job. This gate reads the flow's own result file and fails the job.
@@ -164,6 +172,11 @@ jobs:
           adb logcat -b crash -d 2>&1 | tail -200 || true
           n=$(grep -c '^FAIL' "$f" || true)
           if [ "$n" != "0" ]; then echo "$n flow checks failed"; exit 1; fi
+          s=artifacts/smoke-status.txt
+          if [ ! -f "$s" ]; then echo "::error::no smoke-status.txt: the smoke's exit status was never recorded"; exit 1; fi
+          cat "$s"
+          src=$(sed -n 's/^smoke exit status: //p' "$s" | tail -1)
+          if [ "$src" != "0" ]; then echo "::error::the smoke exited $src"; exit 1; fi
 
       - name: Fail the job when any hub entry failed
         if: always()
