@@ -256,6 +256,26 @@ else
   rec "MERGECHECK no scripts/mergecheck-emu.sh in this checkout: D3 and D4 were not measured"
 fi
 
+# ---------------------------------------------------------------- N: the network half of the promise
+# The gate proved the SDK half and the no-account half from the browser. The network half needs the real
+# WebView, so it runs here, last, because it clears the app's data and cold-starts it with no account.
+if [ -f ./scripts/net-hosts.sh ]; then
+  sh scripts/net-hosts.sh --selftest > "$OUT/net-hosts-selftest.txt" 2>&1
+  NS=$?
+  rec "NETHOSTS selftest exit=$NS"
+  grep -E '^(ok|FAIL|SELFTEST)' "$OUT/net-hosts-selftest.txt" 2>/dev/null | while read -r l; do rec "NETHOSTS $l"; done
+  if [ "$NS" -ne 0 ]; then
+    rec "STOP the net-hosts instrument failed its own selftest; no host list was written"
+  else
+    sh scripts/net-hosts.sh "$PORT" > "$OUT/net-hosts-console.txt" 2>&1
+    grep -E '^(N0|N1) |^# ' "$OUT/net-hosts.txt" 2>/dev/null | while read -r l; do rec "NETHOSTS $l"; done
+    adb logcat -b crash -d > "$OUT/logcat-crash-after-net.txt" 2>&1 || true
+    rec "NETHOSTS crash buffer after the guest cold start: $(grep -c . "$OUT/logcat-crash-after-net.txt" 2>/dev/null || echo 0) lines"
+  fi
+else
+  rec "NETHOSTS no scripts/net-hosts.sh in this checkout: the network half was not measured"
+fi
+
 RES=$(verdict "$OUT/logcat-full.txt" "$OUT/logcat-crash.txt")
 case "$RES" in
   PASS*) rec "$RES"; rec "DONE artifacts: $OUT"; say "done"; exit 0 ;;
