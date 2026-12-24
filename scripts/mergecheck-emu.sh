@@ -60,9 +60,15 @@ num2() { nums "$1" | cut -d' ' -f2; }
 # vouched for is not a pass).
 labelverdict() {
   case "$1" in
-    *الفتحة*) echo FAIL ;;
-    *) if printf '%s' "$1" | grep -qE '^[٠-٩0-9]+ ?/ ?[٠-٩0-9]+$'; then echo PASS; else echo UNMEASURED; fi ;;
+    *الفتحة*) echo FAIL; return ;;
   esac
+  # The digits are tested where the character set is known. Under the runner's C locale grep rejects a
+  # bracket range of Arabic-Indic digits with "Invalid collation character", which made a numbers-only label
+  # read as UNMEASURED and stopped the selftest - run 51606565251 wrote no rows for exactly that reason.
+  printf '%s' "$1" | python3 -c "
+import sys,re
+t=sys.stdin.read().strip()
+print('PASS' if re.fullmatch(r'[٠-٩0-9]+ ?/ ?[٠-٩0-9]+', t) else 'UNMEASURED')"
 }
 
 
