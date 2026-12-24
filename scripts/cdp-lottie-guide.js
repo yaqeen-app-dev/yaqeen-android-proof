@@ -33,6 +33,40 @@
     const c = clipEl();
     return c ? c.querySelector('svg') : null;
   };
+  const canvasEl = () => {
+    const c = clipEl();
+    return c ? c.querySelector('canvas') : null;
+  };
+  // A canvas figure has no DOM geometry: its box is the bounds of the painted pixels, reported in
+  // the clip's own units so the numbers mean the same thing as the SVG renderer's.
+  const canvasFacts = () => {
+    const cv = canvasEl();
+    if (!cv) return null;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return null;
+    const w = cv.width;
+    const h = cv.height;
+    const data = ctx.getImageData(0, 0, w, h).data;
+    let painted = 0;
+    let minX = w;
+    let minY = h;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        if (data[(y * w + x) * 4 + 3] > 8) {
+          painted += 1;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    const k = 358 / w;
+    const box = maxX >= 0 ? [Math.round(minX * k), Math.round(minY * k), Math.round((maxX - minX) * k), Math.round((maxY - minY) * k)] : null;
+    return { painted, box, size: [Math.round(cv.getBoundingClientRect().width), Math.round(cv.getBoundingClientRect().height)] };
+  };
   const drawing = () => {
     const s = svg();
     return s ? s.outerHTML : '';
@@ -136,7 +170,8 @@
       size: [Math.round(r.width), Math.round(r.height)],
     };
   } else {
-    out.dom = { svg: false };
+    const cf = canvasFacts();
+    out.dom = cf ? { svg: false, renderer: 'canvas', paths: 0, painted: cf.painted, bbox: cf.box, viewBox: '0 0 358 336', size: cf.size } : { svg: false };
   }
 
   if (kind === 'timing') {
