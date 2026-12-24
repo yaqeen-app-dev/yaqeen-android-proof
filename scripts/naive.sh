@@ -88,7 +88,8 @@ sock_now() {
 }
 
 launch() {
-  adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
+  # Keep the answer: a launch that fails silently is indistinguishable from a socket that never appears.
+  adb shell am start -n "$PKG/.MainActivity" > artifacts/launch-am.txt 2>&1 || true
   i=0
   while [ "$i" -lt 12 ]; do
     sleep 2
@@ -201,6 +202,18 @@ if [ -f scripts/set-phone-locale.sh ]; then
   say "setting the phone locale to ar-EG"
   sh scripts/set-phone-locale.sh ar-EG >/dev/null 2>&1 || true
   rec "LOCALE set-phone-locale.sh ar-EG ran (exit $?)"
+  # That script restarts the framework, and installing or launching into the restart is how the launch
+  # ended up staring at the launcher with no app process at all (run 51570832737: pid empty, 0 devtools
+  # sockets, mCurrentFocus com.android.launcher3, and ZygoteInit START in the logcat at that second).
+  # Wait for the system to be back before touching the package manager.
+  i=0
+  while [ "$i" -lt 60 ]; do
+    B=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+    P=$(adb shell pm path android 2>/dev/null | tr -d '\r')
+    [ "$B" = "1" ] && [ -n "$P" ] && break
+    sleep 2; i=$((i + 1))
+  done
+  rec "READY after locale: boot_completed=$B pm=$([ -n "$P" ] && echo ok || echo no) waited=$((i * 2))s"
 fi
 fresh_install || exit 1
 launch || exit 1
