@@ -200,7 +200,6 @@ run_step() {
     typo) need="submitGood submitTypo formPresent typoMessage" ;;
     recovery) need="tapLink submit codeFieldFound cardText" ;;
     offline) need="hasShell spinnerOnly" ;;
-    cleanup) need="tapDeleteEntry tapDelete confirmFieldFound deletedCopy" ;;
     *) need="" ;;
   esac
   hollow=$(printf '%s' "$res" | NEED="$need" python3 -c '
@@ -276,11 +275,11 @@ say "step 4: deny the notification permission"
 run_step notify 4
 # The WebView has no Notification API, so the page cannot say whether Android granted the permission:
 # ask the device. A dialog nobody can see is not a dialog that did not appear.
-perm=$(adb shell dumpsys package "$PKG" 2>/dev/null | grep -m1 -i 'POST_NOTIFICATIONS' | tr -d '\r')
+perm=$(adb shell dumpsys package "$PKG" 2>/dev/null | grep -A2 -i 'POST_NOTIFICATIONS' | tr -d '\r' | tr '\n' ' ')
 rec "PERMISSION after the enable tap: ${perm:-no POST_NOTIFICATIONS line in dumpsys package}"
 deny_dialog
 run_step notify-after 4b
-perm2=$(adb shell dumpsys package "$PKG" 2>/dev/null | grep -m1 -i 'POST_NOTIFICATIONS' | tr -d '\r')
+perm2=$(adb shell dumpsys package "$PKG" 2>/dev/null | grep -A2 -i 'POST_NOTIFICATIONS' | tr -d '\r' | tr '\n' ' ')
 rec "PERMISSION after the deny: ${perm2:-no POST_NOTIFICATIONS line in dumpsys package}"
 
 # ---------------------------------------------------------------- step 5: sign up in a hurry
@@ -350,17 +349,43 @@ rec "NETWORK airplane mode off"
 sleep 4
 run_step where 9b
 
-# ---------------------------------------------------------------- cleanup: delete the account
-say "cleanup: delete the throwaway account through the app"
-run_step cleanup 10
-if grep -q '"deletedCopy":"تم حذف حسابك"' "$OUT/step-10-cleanup.json" 2>/dev/null; then
-  rec "CLEANUP the app reported the account deleted"
-else
-  rec "CLEANUP the app did not report a deletion; falling back to the delete RPC with the session the app holds"
-  CDP_KEEP_INTRO=1 node scripts/cdp-eval.mjs $PORT "(()=>{const a=JSON.parse(localStorage.getItem('yaqeen.auth')||'{}');const t=a.access_token||a.token||'';if(!t)return 'no-token';return fetch('https://hyzpqafzqhnabddbpsuh.supabase.co/rest/v1/rpc/delete_my_account',{method:'POST',headers:{apikey:'sb_publishable_xDPoBNzljXcavPzX6Cwxhg_klUiT3uy',authorization:'Bearer '+t,'content-type':'application/json'},body:JSON.stringify({p_confirm:'DELETE'})}).then(r=>r.text()).then(x=>'rpc:'+x.slice(0,60))})()" 2>&1 | tee -a "$LOG"
-fi
-# verify the row is gone rather than trusting the RPC
-CDP_KEEP_INTRO=1 node scripts/cdp-eval.mjs $PORT "(()=>{const u='$USER_NAME';const p='$USER_PASS';return fetch('https://hyzpqafzqhnabddbpsuh.supabase.co/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:'sb_publishable_xDPoBNzljXcavPzX6Cwxhg_klUiT3uy','content-type':'application/json'},body:JSON.stringify({email:u+'@users.yaqeen.app',password:p})}).then(r=>r.text()).then(x=>{let d={};try{d=JSON.parse(x)}catch{};return 'verify:'+(d.access_token?'STILL EXISTS':(d.error_code||d.code||x.slice(0,60)))})})()" 2>&1 | tee -a "$LOG"
+# ---------------------------------------------------------------- cleanup
+# The app's own delete screen is NOT exercised in this pass, and pretending otherwise made a good run
+# read as a failure: step 6 reinstalls, which wipes the session step 5 created, so by this point the app
+# is a guest with no account and no delete entry to find (run 51534157198, step 10 HOLLOW). That screen
+# needs a run of its own - sign up, then delete, with no reinstall in between.
+# What this run must still do is leave nothing behind, so it deletes the account the signup created
+# through the RPC, with the credentials the pass itself knows, and then proves it with a sign-in.
+say "cleanup: delete the account the signup created"
+rec "CLEANUP the app's own delete screen is not exercised here: step 6's reinstall removes the session, so that screen needs a run of its own"
+del=$(python3 - "$USER_NAME" "$USER_PASS" <<'DELACCOUNT'
+import json, os, sys, urllib.request
+u, p = sys.argv[1], sys.argv[2]
+URL = os.environ.get("YQ_SUPABASE_URL", "https://hyzpqafzqhnabddbpsuh.supabase.co")
+KEY = os.environ.get("YQ_SUPABASE_KEY", "sb_publishable_xDPoBNzljXcavPzX6Cwxhg_klUiT3uy")
+
+def post(path, body, tok=None):
+    h = {"apikey": KEY, "content-type": "application/json"}
+    if tok:
+        h["authorization"] = "Bearer " + tok
+    req = urllib.request.Request(URL + path, data=json.dumps(body).encode(), headers=h)
+    try:
+        return json.loads(urllib.request.urlopen(req).read().decode())
+    except Exception as e:
+        return {"error": str(e)}
+
+def signin():
+    return post("/auth/v1/token?grant_type=password", {"email": u + "@users.yaqeen.app", "password": p}).get("access_token")
+
+tok = signin()
+if not tok:
+    print("no-session (the signup left no account to delete)")
+else:
+    print("delete returned " + json.dumps(post("/rest/v1/rpc/delete_my_account", {"p_confirm": "DELETE"}, tok)))
+    print("verify: " + ("STILL EXISTS" if signin() else "GONE"))
+DELACCOUNT
+)
+rec "CLEANUP $del"
 
 # A provisioned account is deleted by the tool that made it, not by the app's UI: the app was not even
 # signed in when the fallback fired in run 51522547379, and the account survived the run.
@@ -372,32 +397,39 @@ if [ -n "${ACCOUNT_JSON:-}" ] && [ -f "$ACCOUNT_JSON" ]; then
     FAILED=$((FAILED + 1))
   fi
 fi
-# The verdict has to be about the account's state after the deletes, not before them. Run 51528819089
-# verified the app-path account first (STILL EXISTS), then ci-account deleted it, and a grep over the
-# whole log turned that earlier line into a red run for a leak that no longer existed. Re-check the
-# provisioned account with its own credentials once every delete has run, and judge only that.
-if [ -n "${ACCOUNT_JSON:-}" ] && [ -f "$ACCOUNT_JSON" ]; then
-  final=$(python3 - "$ACCOUNT_JSON" <<'FINALCHECK'
-import json, sys, urllib.request
-acc = json.load(open(sys.argv[1]))
-URL = "https://hyzpqafzqhnabddbpsuh.supabase.co"
-KEY = "sb_publishable_xDPoBNzljXcavPzX6Cwxhg_klUiT3uy"
-req = urllib.request.Request(URL + "/auth/v1/token?grant_type=password",
-    data=json.dumps({"email": acc["email"], "password": acc["password"]}).encode(),
-    headers={"apikey": KEY, "content-type": "application/json"})
-try:
-    body = json.loads(urllib.request.urlopen(req).read().decode())
-except Exception:
-    body = {}
-print("STILL EXISTS" if body.get("access_token") else "GONE")
+# The verdict is about the accounts' state AFTER every delete, and it covers both accounts this pass can
+# create: the one the signup made and, if it fired, the one ci-account provisioned. Run 51528819089 was
+# marked red by a grep over a verify that ran before the delete, and a check that cannot reach the server
+# must say so rather than count as gone.
+final=$(python3 - "$USER_NAME" "$USER_PASS" "${ACCOUNT_JSON:-}" <<'FINALCHECK'
+import json, os, sys, urllib.request
+URL = os.environ.get("YQ_SUPABASE_URL", "https://hyzpqafzqhnabddbpsuh.supabase.co")
+KEY = os.environ.get("YQ_SUPABASE_KEY", "sb_publishable_xDPoBNzljXcavPzX6Cwxhg_klUiT3uy")
+accts = [(sys.argv[1], sys.argv[2])]
+extra = sys.argv[3] if len(sys.argv) > 3 else ""
+if extra and os.path.exists(extra):
+    a = json.load(open(extra))
+    accts.append((a["username"], a["password"]))
+
+def state(u, pw):
+    req = urllib.request.Request(URL + "/auth/v1/token?grant_type=password",
+        data=json.dumps({"email": u + "@users.yaqeen.app", "password": pw}).encode(),
+        headers={"apikey": KEY, "content-type": "application/json"})
+    try:
+        body = json.loads(urllib.request.urlopen(req).read().decode())
+    except Exception:
+        return "UNVERIFIED"
+    return "STILL EXISTS" if body.get("access_token") else "GONE"
+
+for u, pw in accts:
+    print(u + ": " + state(u, pw))
 FINALCHECK
 )
-  rec "CLEANUP final check after the deletes: $final"
-  [ "$final" = "GONE" ] || FAILED=$((FAILED + 1))
-elif grep -q 'STILL EXISTS' "$LOG" 2>/dev/null; then
-  rec "CLEANUP the account the app created still exists after the delete attempt"
-  FAILED=$((FAILED + 1))
-fi
+rec "CLEANUP final check: $(echo "$final" | tr '\n' ' ')"
+case "$final" in
+  *"STILL EXISTS"*) rec "CLEANUP an account survives its own deletion"; FAILED=$((FAILED + 1)) ;;
+  *"UNVERIFIED"*)   rec "CLEANUP the final check could not reach the server, so no account is proven gone"; FAILED=$((FAILED + 1)) ;;
+esac
 
 adb logcat -d > "$OUT/logcat-full.txt" 2>/dev/null || true
 if [ "$FAILED" -gt 0 ]; then
