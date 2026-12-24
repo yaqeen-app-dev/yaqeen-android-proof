@@ -45,6 +45,9 @@ scripts/naive.sh~present~verdict_granted "$OUT/step-4e-notify-after.json"~4e's v
 scripts/naive.sh~present~USER_NAME="${NAIVE_USER:-zz_naive_111}"~the account name is per run, not a shared constant
 scripts/naive.sh~absent~USER_NAME=zz_naive_111~no bare constant account name (two runs would share one account)
 scripts/naive.sh~present~localStorage.getItem('yaqeen.auth')~signedIn reads the stored token
+scripts/naive-drive.js~present~localStorage.getItem('yaqeen.auth')~signedIn reads the stored token
+scripts/naive-drive.js~present~out.messageAfterFull~the signup step records what the app said after the full submit
+scripts/naive-drive.js~present~out.filledValues~the signup step records what the fields hold before submitting
 scripts/naive-drive.js~absent~out.signedIn = /~signedIn is not decided by the screen (7b typo and 9b where read signed in with no account copy on screen)
 .github/workflows/naive.yml~present~          NAIVE_USER: zz_naive_${{ github.run_id }}~the workflow gives each run its own account name, on the pass step
 .github/workflows/naive.yml~present~mkdir -p artifacts~artifacts/ exists before the console is teed into it (51581471718 lost its console)

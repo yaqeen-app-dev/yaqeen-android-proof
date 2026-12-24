@@ -203,8 +203,20 @@
     const muslim = find('مسلم جديد', 'new Muslim', 'مسلم');
     if (muslim) { muslim.el.click(); await W(400); }
     seen('register-filled');
+    // Record what the fields actually hold before the second submit. A field that looks filled and a field
+    // React believes is filled are different things, and run 51583278523 could not tell them apart.
+    out.filledValues = {
+      first: (byId('yq-first') || {}).value || '',
+      family: (byId('yq-family') || {}).value || '',
+      user: (byId('yq-user') || {}).value || '',
+      genderChipActive: [...document.querySelectorAll('.chips button, .chips [role="button"]')].filter((b) => /active|selected/.test(b.className || '') || b.getAttribute('aria-pressed') === 'true').map((b) => (b.textContent || '').trim()).slice(0, 4),
+    };
     out.submitFull = click('إنشاء الحساب', 'إنشاء', 'متابعة');
     await W(5000); seen('after-submit');
+    // And record what the app said after the second submit. Without this the pass could only infer why no
+    // account appeared: run 51583278523 left "codeModal false" and nothing that named the reason, and the
+    // reason was that the username it used was already taken by a run that had been cancelled mid-flight.
+    out.messageAfterFull = (body().match(/أكمل[^.\n]{0,140}|مستخدم[^.\n]{0,80}|موجود[^.\n]{0,60}|تعذر[^.\n]{0,80}|خطأ[^.\n]{0,80}/) || [''])[0];
     out.codeModal = /كود الاسترجاع/.test(body());
     out.codeShown = (body().match(/\b\d{6}\b/) || [''])[0];
     // The session is the stored token, not the screen. A screen is not a session: "رجوع حسابي" is a
