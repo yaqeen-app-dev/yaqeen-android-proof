@@ -62,8 +62,27 @@ async function del() {
     body: JSON.stringify({ p_confirm: 'DELETE' }),
   });
   if (!dr.ok) { console.error('delete failed', dr.status, (await dr.text()).slice(0, 200)); process.exit(1); }
+  // HTTP 200 is not a deletion. The RPC answers true or false in the body, and until 24 Dec this file
+  // never read it: a false came back 200, printed "deleted <username>", exited 0, and left the account
+  // alive with a clean-looking log. Two accounts are stuck that way. Read the body, then prove the
+  // account is gone by requiring a sign-in attempt to fail.
+  const dbody = await json(dr);
+  if (dbody !== true) {
+    console.error(`delete returned ${JSON.stringify(dbody).slice(0, 200)} - the account was NOT deleted`);
+    process.exit(1);
+  }
+  const check = await fetch(`${URLBASE}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: { apikey: KEY, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: acc.email, password: acc.password }),
+  });
+  const cbody = await json(check);
+  if (cbody.access_token) {
+    console.error(`delete said true but ${acc.username} still signs in - the account survives its own deletion`);
+    process.exit(1);
+  }
   fs.rmSync(file, { force: true });
-  console.log(`deleted ${acc.username}`);
+  console.log(`deleted ${acc.username} (verified: sign-in now refused)`);
 }
 
 if (cmd === 'create') await create();

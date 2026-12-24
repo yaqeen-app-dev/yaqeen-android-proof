@@ -47,6 +47,28 @@
   const seen = (tag) => out.screens.push(snap(tag));
 
   // ---------------------------------------------------------------- 1 blind taps
+  // ---------------------------------------------------------------- 0 guest choice
+  // Until the guest choice is made the app renders AuthGate for EVERY route (App.tsx:647,
+  // needsAuth = !guest && session.status !== 'in'). A pass that never chooses it measures the account
+  // wall for every remaining step and calls it ten steps - run 51528819089 did exactly that.
+  if (step === 'guest') {
+    out.before = body().slice(0, 160);
+    out.taps = [];
+    for (let i = 0; i < 3; i++) {
+      const t = click('التالي', 'Next');
+      if (!t) break;
+      out.taps.push(t);
+      await W(1200);
+    }
+    const sk = click('تخطي', 'Skip');
+    if (sk) { out.taps.push(sk); await W(1200); }
+    out.guest = click('استخدم التطبيق بلا حساب', 'Use the app without an account');
+    await W(2500);
+    seen('after-guest');
+    out.onWallAfter = /سكينة القلب في كل وقت/.test(body());
+    out.result = out.guest ? 'chose-guest' : (out.onWallAfter ? 'STILL-ON-WALL' : 'already-past-wall');
+  }
+
   if (step === 'blind') {
     out.welcomeShown = await waitFor('أهلاً بك في يقين', 15000);
     seen('welcome');
@@ -98,8 +120,12 @@
 
   // ---------------------------------------------------------------- 4 deny notifications
   if (step === 'notify') {
-    out.route = go({ name: 'settings' });
-    await W(2000); seen('settings');
+    // The permission dialog comes from scheduling an alert, not from a settings screen: ensurePermission()
+    // is called by the prayer screen's «تشغيل التنبيهات» button (PrayerScreen.tsx:310, i18n
+    // enableNotifications). Settings has no notification toggle by design, so the old route measured a
+    // control the app does not have. Alerts are requested at the moment of use.
+    out.route = go({ name: 'prayer' });
+    await W(2000); seen('prayer');
     out.permissionBefore = window.Notification ? Notification.permission : 'no-Notification';
     out.tapToggle = click('تشغيل التنبيهات', 'تنبيهات الصلاة', 'التنبيهات');
     // the Android dialog is handled from the shell between this eval and the next

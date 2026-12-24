@@ -185,6 +185,7 @@ run_step() {
   # green that way, having measured the welcome screen ten times. Each step names the evidence it has
   # to produce; if none of it is there, the step did not run, and it fails with what was missing.
   case "$name" in
+    guest) need="result" ;;
     blind) need="welcomeShown tapNext1 tapNext2 tapSkipOnCity" ;;
     cityskip) need="offersSkip offersNext tapSkip" ;;
     method) need="tapStart defaultMethod" ;;
@@ -261,6 +262,14 @@ fresh_install || exit 1
 launch || exit 1
 run_step method 3
 
+# ---------------------------------------------------------------- guest choice, before anything is judged
+# Until the guest choice is made the app renders AuthGate for EVERY route (App.tsx:647,
+# needsAuth = !guest && session.status !== 'in'), so a pass that never chooses it measures the account
+# wall for every remaining step - run 51528819089 did exactly that from step 4 onward.
+say "guest choice"
+run_step guest 3b
+grep -q 'STILL-ON-WALL' "$OUT/step-3b-guest.json" 2>/dev/null && { rec "STEP 3b the account wall is still up after the guest choice"; FAILED=$((FAILED + 1)); }
+
 # ---------------------------------------------------------------- step 4: deny notifications
 say "step 4: deny the notification permission"
 run_step notify 4
@@ -293,6 +302,10 @@ adb shell am force-stop "$PKG" >/dev/null 2>&1
 sleep 2
 launch || true
 run_step where 6c
+# Step 6 reinstalls, which drops the app back at onboarding and back to the account wall: take the
+# guest path again before step 7, or every step after this one measures the wrong screen.
+run_step guest 6d
+grep -q 'STILL-ON-WALL' "$OUT/step-6d-guest.json" 2>/dev/null && { rec "STEP 6d the account wall is still up after the guest choice"; FAILED=$((FAILED + 1)); }
 
 # ---------------------------------------------------------------- step 7: sign out, then a typo
 say "step 7: sign out and mistype the password"
@@ -350,8 +363,30 @@ if [ -n "${ACCOUNT_JSON:-}" ] && [ -f "$ACCOUNT_JSON" ]; then
     FAILED=$((FAILED + 1))
   fi
 fi
-if grep -q 'STILL EXISTS' "$LOG" 2>/dev/null; then
-  rec "CLEANUP the throwaway account still exists on production after every delete attempt"
+# The verdict has to be about the account's state after the deletes, not before them. Run 51528819089
+# verified the app-path account first (STILL EXISTS), then ci-account deleted it, and a grep over the
+# whole log turned that earlier line into a red run for a leak that no longer existed. Re-check the
+# provisioned account with its own credentials once every delete has run, and judge only that.
+if [ -n "${ACCOUNT_JSON:-}" ] && [ -f "$ACCOUNT_JSON" ]; then
+  final=$(python3 - "$ACCOUNT_JSON" <<'FINALCHECK'
+import json, sys, urllib.request
+acc = json.load(open(sys.argv[1]))
+URL = "https://hyzpqafzqhnabddbpsuh.supabase.co"
+KEY = "sb_publishable_xDPoBNzljXcavPzX6Cwxhg_klUiT3uy"
+req = urllib.request.Request(URL + "/auth/v1/token?grant_type=password",
+    data=json.dumps({"email": acc["email"], "password": acc["password"]}).encode(),
+    headers={"apikey": KEY, "content-type": "application/json"})
+try:
+    body = json.loads(urllib.request.urlopen(req).read().decode())
+except Exception:
+    body = {}
+print("STILL EXISTS" if body.get("access_token") else "GONE")
+FINALCHECK
+)
+  rec "CLEANUP final check after the deletes: $final"
+  [ "$final" = "GONE" ] || FAILED=$((FAILED + 1))
+elif grep -q 'STILL EXISTS' "$LOG" 2>/dev/null; then
+  rec "CLEANUP the account the app created still exists after the delete attempt"
   FAILED=$((FAILED + 1))
 fi
 
