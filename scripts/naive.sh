@@ -12,10 +12,16 @@
 # It records facts, not verdicts. Whether a screen is a dead end or just unclear is judged when the
 # artifacts are read, by the agent writing the pass - a shell script cannot read Arabic copy.
 set -u
+
 . "$(dirname "$0")/adb-bounded.sh"
 
 APK="${1:?usage: naive.sh <apk> [expected sha256]}"
 EXPECT="${2:-48450812574011ce8f495fd497ca3217b09c44db126e9e1180665c446cd5eec7}"
+
+# The pass opens by proving which build it is on: a script that exists to be run is called by the
+# thing that must run it. A run with no PREFLIGHT line has not preflighted. This sits after the two
+# arguments are bound, because with set -u an unbound $APK here would abort the pass before it began.
+. "$(dirname "$0")/passpreflight.sh" "$APK" "$EXPECT" naive || exit 1
 PKG=com.yaqeen.app
 OUT=artifacts
 PORT=9223
