@@ -38,7 +38,11 @@ on:
 jobs:
   emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: 175
+    # A hard ceiling on the job, not just on each adb call: 307 calls at 60s each is five hours of
+    # wedge with a green face. The flow's own cap is 105 minutes (timeout 6300) and the two observed
+    # runs were 26 and 55 minutes, so 120 is the smallest number that does not kill a legitimate run;
+    # anything lower has to come with a lower cap on the flow itself.
+    timeout-minutes: 120
     if: ${{ inputs.speech_only != '1' && inputs.lang_only != '1' && inputs.hub_only != '1' }}
     strategy:
       fail-fast: false

@@ -1,17 +1,25 @@
 # Bound every adb call so a wedged adb server cannot hold a job open forever.
-# A bound that fires silently is the same as no bound, so a timeout is reported as an error line.
-# Sourced by the scripts that call adb: the emulator runner gives each line of an inline `script:`
-# its own sh -c, so a function defined there does not survive to the next line, and only a script
-# that sources this keeps the wrapper for all of its calls.
+#
+# One number is wrong for this: `adb install` of a 28 MB APK on a software-rendered emulator can take
+# well over a minute, and a short bound there would look exactly like a broken build. So the bound is
+# per call class, and every bounded-out call says so in its own words, because "bounded out, rc=124"
+# and "adb returned N" are different worlds and only one of them is about the app.
+#
+# Sourced by the scripts that call adb: the emulator runner gives each line of an inline `script:` its
+# own sh -c, so a function defined there does not survive to the next line.
 adb() {
-  _b="${ADB_BOUND:-60}"
   case "$1" in
-    wait-for-device|wait-for-*) _b="${ADB_WAIT_BOUND:-900}" ;;
+    install|install-multiple|install-abd) _b="${ADB_INSTALL_BOUND:-300}" ;;
+    pull|push)                            _b="${ADB_TRANSFER_BOUND:-300}" ;;
+    wait-for-device|wait-for-*)           _b="${ADB_WAIT_BOUND:-900}" ;;
+    *)                                    _b="${ADB_BOUND:-60}" ;;
   esac
   timeout "$_b" command adb "$@"
   _rc=$?
   if [ "$_rc" -eq 124 ]; then
-    echo "::error::BOUND HIT: adb $* exceeded ${_b}s"
+    echo "::error::BOUND HIT: adb $* exceeded ${_b}s (bounded out, not an app result)"
+  elif [ "$_rc" -ne 0 ]; then
+    echo "adb returned $_rc: adb $*"
   fi
   return $_rc
 }
