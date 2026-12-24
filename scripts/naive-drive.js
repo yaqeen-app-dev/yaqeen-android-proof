@@ -40,6 +40,18 @@
   const byId = (id) => document.getElementById(id);
   const primary = () => btns().find((b) => /primary/.test(b.className) && label(b));
 
+  // Every route is gated behind AuthGate until the user signs in or taps «استخدم التطبيق بلا حساب»
+  // (App.tsx, needsAuth). __yaqeenGo sets the view state and returns without error even when the gate
+  // will render instead, so a step must check for the gate and get past it the way a person would, or it
+  // measures the gate and calls it a screen. Run 1 did exactly that for steps 4 to 10.
+  const onWall = () => /حساب واحد لكل شيء|استخدم التطبيق بلا حساب/.test(body());
+  const pastWall = async () => {
+    if (!onWall()) return 'not-on-wall';
+    const hit = click('استخدم التطبيق بلا حساب', 'بلا حساب');
+    await W(1800);
+    return hit || 'wall-with-no-guest-exit';
+  };
+
   const step = window.__naiveStep || 'none';
   const USER = window.__naiveUser || 'zz_naive_111';
   const PASS = window.__naivePass || 'NaivePass12345';
@@ -47,28 +59,6 @@
   const seen = (tag) => out.screens.push(snap(tag));
 
   // ---------------------------------------------------------------- 1 blind taps
-  // ---------------------------------------------------------------- 0 guest choice
-  // Until the guest choice is made the app renders AuthGate for EVERY route (App.tsx:647,
-  // needsAuth = !guest && session.status !== 'in'). A pass that never chooses it measures the account
-  // wall for every remaining step and calls it ten steps - run 51528819089 did exactly that.
-  if (step === 'guest') {
-    out.before = body().slice(0, 160);
-    out.taps = [];
-    for (let i = 0; i < 3; i++) {
-      const t = click('التالي', 'Next');
-      if (!t) break;
-      out.taps.push(t);
-      await W(1200);
-    }
-    const sk = click('تخطي', 'Skip');
-    if (sk) { out.taps.push(sk); await W(1200); }
-    out.guest = click('استخدم التطبيق بلا حساب', 'Use the app without an account');
-    await W(2500);
-    seen('after-guest');
-    out.onWallAfter = /سكينة القلب في كل وقت/.test(body());
-    out.result = out.guest ? 'chose-guest' : (out.onWallAfter ? 'STILL-ON-WALL' : 'already-past-wall');
-  }
-
   if (step === 'blind') {
     out.welcomeShown = await waitFor('أهلاً بك في يقين', 15000);
     seen('welcome');
@@ -118,31 +108,46 @@
     out.homeText = body().slice(0, 500);
   }
 
-  // ---------------------------------------------------------------- 4 deny notifications
+  // ---------------------------------------------------------------- 4 the account wall
+  if (step === 'wall') {
+    out.route = go({ name: 'settings' });
+    await W(2000); seen('after-go-settings');
+    out.wallShown = onWall();
+    out.wallText = body().slice(0, 700);
+    out.wallButtons = btns().map(label).filter(Boolean).slice(0, 20);
+    out.guestExit = await pastWall();
+    seen('after-guest-exit');
+    out.reachedSettings = /تنبيهات|طريقة الحساب|المظهر/.test(body());
+  }
+
+  // ---------------------------------------------------------------- 4b deny notifications where they fire
+  // POST_NOTIFICATIONS is requested by ensurePermission() when an alert is actually scheduled, not by a
+  // toggle in Settings (there is no such toggle). So the naive move is: sign up for an alert on the prayer
+  // screen, meet the Android dialog, deny it, and see what the app says.
   if (step === 'notify') {
-    // The permission dialog comes from scheduling an alert, not from a settings screen: ensurePermission()
-    // is called by the prayer screen's «تشغيل التنبيهات» button (PrayerScreen.tsx:310, i18n
-    // enableNotifications). Settings has no notification toggle by design, so the old route measured a
-    // control the app does not have. Alerts are requested at the moment of use.
+    out.guest = await pastWall();
     out.route = go({ name: 'prayer' });
-    await W(2000); seen('prayer');
-    out.permissionBefore = window.Notification ? Notification.permission : 'no-Notification';
-    out.tapToggle = click('تشغيل التنبيهات', 'تنبيهات الصلاة', 'التنبيهات');
-    // the Android dialog is handled from the shell between this eval and the next
-    await W(2500); seen('after-toggle');
-    out.permissionAfter = window.Notification ? Notification.permission : 'no-Notification';
+    await W(2500); seen('prayer');
+    out.alertsBefore = window.Notification ? Notification.permission : 'no-Notification';
+    out.tapped = click('تنبيه', 'تذكير', 'إشعار', 'تشغيل');
+    await W(3000); seen('after-alert-tap');
+    out.alertsAfter = window.Notification ? Notification.permission : 'no-Notification';
+    out.copy = body().slice(0, 800);
   }
   if (step === 'notify-after') {
-    seen('settings-after-deny');
-    out.settingsText = body();
-    out.blockedCopy = (body().match(/[^.]{0,80}رفض التنبيهات[^.]{0,60}/) || [''])[0];
-    out.toggleState = (() => { const f = find('تشغيل التنبيهات', 'التنبيهات مفعّلة', 'تنبيهات الصلاة'); return f ? label(f.el) : null; })();
+    seen('prayer-after-deny');
+    out.permissionNow = window.Notification ? Notification.permission : 'no-Notification';
+    out.text = body().slice(0, 900);
+    out.blamesBrowser = /المتصفح رفض التنبيهات|Browser blocked/.test(body());
+    out.offersSystemSettings = /إعدادات النظام|إعدادات الجهاز|settings/.test(body());
   }
 
   // ---------------------------------------------------------------- 5 sign up in a hurry
   if (step === 'signup') {
+    // the wall IS where signup starts: a guest meets it on the first route he opens
     out.route = go({ name: 'account' });
     await W(2500); seen('account');
+    out.wallShown = onWall();
     out.registerTab = click('إنشاء حساب', 'حساب جديد', 'تسجيل حساب');  // the ghost switch on the sign-in card
     await W(1500); seen('register-form');
     setVal(byId('yq-user'), USER);
@@ -199,6 +204,7 @@
 
   // ---------------------------------------------------------------- 7 sign out, typo
   if (step === 'signout') {
+    out.wall = await pastWall();
     out.route = go({ name: 'account' });
     await W(2500); seen('account');
     out.tapSignOut = click('خروج');
@@ -253,6 +259,7 @@
 
   // ---------------------------------------------------------------- cleanup: delete the account
   if (step === 'cleanup') {
+    out.wall = await pastWall();
     out.route = go({ name: 'account' });
     await W(2500); seen('account');
     out.tapDeleteEntry = click('حذف الحساب', 'احذف حسابي', 'حذف نهائي');

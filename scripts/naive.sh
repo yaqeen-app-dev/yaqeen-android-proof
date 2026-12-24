@@ -185,12 +185,12 @@ run_step() {
   # green that way, having measured the welcome screen ten times. Each step names the evidence it has
   # to produce; if none of it is there, the step did not run, and it fails with what was missing.
   case "$name" in
-    guest) need="result" ;;
+    wall) need="guestExit" ;;
     blind) need="welcomeShown tapNext1 tapNext2 tapSkipOnCity" ;;
     cityskip) need="offersSkip offersNext tapSkip" ;;
     method) need="tapStart defaultMethod" ;;
-    notify) need="tapToggle permissionAfter" ;;
-    notify-after) need="toggleState blockedCopy" ;;
+    notify) need="tapped alertsAfter copy" ;;
+    notify-after) need="permissionNow text" ;;
     signup) need="registerTab submitFull submitIncomplete codeModal" ;;
     codedismiss) need="modalPresent modalAfterTap saveButtonDisabled" ;;
     codedismiss-after-back) need="modalAfterBack" ;;
@@ -267,8 +267,8 @@ run_step method 3
 # needsAuth = !guest && session.status !== 'in'), so a pass that never chooses it measures the account
 # wall for every remaining step - run 51528819089 did exactly that from step 4 onward.
 say "guest choice"
-run_step guest 3b
-grep -q 'STILL-ON-WALL' "$OUT/step-3b-guest.json" 2>/dev/null && { rec "STEP 3b the account wall is still up after the guest choice"; FAILED=$((FAILED + 1)); }
+run_step wall 3b
+grep -q 'wall-with-no-guest-exit' "$OUT/step-3b-wall.json" 2>/dev/null && { rec "STEP 3b the account wall offered no guest exit"; FAILED=$((FAILED + 1)); }
 
 # ---------------------------------------------------------------- step 4: deny notifications
 say "step 4: deny the notification permission"
@@ -304,8 +304,8 @@ launch || true
 run_step where 6c
 # Step 6 reinstalls, which drops the app back at onboarding and back to the account wall: take the
 # guest path again before step 7, or every step after this one measures the wrong screen.
-run_step guest 6d
-grep -q 'STILL-ON-WALL' "$OUT/step-6d-guest.json" 2>/dev/null && { rec "STEP 6d the account wall is still up after the guest choice"; FAILED=$((FAILED + 1)); }
+run_step wall 6d
+grep -q 'wall-with-no-guest-exit' "$OUT/step-6d-wall.json" 2>/dev/null && { rec "STEP 6d the account wall offered no guest exit"; FAILED=$((FAILED + 1)); }
 
 # ---------------------------------------------------------------- step 7: sign out, then a typo
 say "step 7: sign out and mistype the password"
