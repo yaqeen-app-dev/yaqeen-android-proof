@@ -72,11 +72,8 @@ jobs:
           # The status of the pass is printed as a number, on the same line as the pipeline, because
           # a status captured on its own line comes back empty and an empty status exits 0.
           script: |
-            # The pass is written against the app's Arabic copy. The -prop flags below do not take on the
-            # CI images, so the phone is set to Arabic on the running device first; without this the app
-            # opens in English, every Arabic selector misses, and the pass comes back green having
-            # measured the welcome screen (runs 51522547379 and 51561679719).
-            sh scripts/set-phone-locale.sh 2>&1 | tee artifacts/phone-locale.txt
+            # The pass sets the phone to Arabic itself and stops if the app is not rendering Arabic;
+            # it is not set here as well, so the locale is not written and the framework restarted twice.
             ( set -o pipefail; sh scripts/naive.sh naive-under-test.apk 2>&1 | tee artifacts/naive-console.txt ); echo "naive exit status: $?" | tee artifacts/naive-status.txt
 
       - name: Upload the evidence

@@ -73,10 +73,18 @@
     return hit || 'wall-with-no-guest-exit';
   };
 
+  // Mount, then language. A WebView that has not mounted serves the static shell, whose body is the
+  // manifest description in English; every selector misses and every step still "succeeds". And an app
+  // rendering in English makes every Arabic selector miss even when it did mount. Both are recorded before
+  // any step acts, so a run that measured nothing says so in its own output.
+  const mounted = (() => {
+    const t = (document.body && document.body.innerText || '').trim();
+    return { ready: document.readyState, go: typeof window.__yaqeenGo, bodyLen: t.length, arabic: /[\u0600-\u06FF]/.test(t) };
+  })();
   const step = window.__naiveStep || 'none';
   const USER = window.__naiveUser || 'zz_naive_111';
   const PASS = window.__naivePass || 'NaivePass12345';
-  const out = { step, ok: true, screens: [] };
+  const out = { step, ok: true, mounted: mounted.go === 'function' && mounted.bodyLen > 0, shellBody: mounted.bodyLen < 200 && !mounted.arabic, arabic: mounted.arabic, screens: [] };
   const seen = (tag) => out.screens.push(snap(tag));
 
   // ---------------------------------------------------------------- 1 blind taps

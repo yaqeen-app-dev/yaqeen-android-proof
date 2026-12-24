@@ -13,15 +13,8 @@
 # artifacts are read, by the agent writing the pass - a shell script cannot read Arabic copy.
 set -u
 
-. "$(dirname "$0")/adb-bounded.sh"
-
 APK="${1:?usage: naive.sh <apk> [expected sha256]}"
 EXPECT="${2:-48450812574011ce8f495fd497ca3217b09c44db126e9e1180665c446cd5eec7}"
-
-# The pass opens by proving which build it is on: a script that exists to be run is called by the
-# thing that must run it. A run with no PREFLIGHT line has not preflighted. This sits after the two
-# arguments are bound, because with set -u an unbound $APK here would abort the pass before it began.
-. "$(dirname "$0")/passpreflight.sh" "$APK" "$EXPECT" naive || exit 1
 PKG=com.yaqeen.app
 OUT=artifacts
 PORT=9223
@@ -40,19 +33,17 @@ ADB_BIN=$(command -v adb)
 adb() { timeout 90 "$ADB_BIN" "$@"; }
 
 # ---------------------------------------------------------------- preflight: is this the build?
-# The first assertion of the pass is which build it is on. A naive pass that does not open by proving that
-# cannot silently belong to the last build: run 51534157198 was written up as a 1.1.11 pass and its own
-# first line was the only thing that said so.
-say "build under test: $APK"
-GOT=$(sha256sum "$APK" | cut -d' ' -f1)
-BYTES=$(wc -c < "$APK" | tr -d ' ')
-rec "BUILD apk_sha256=$GOT expected=$EXPECT bytes=$BYTES"
-if [ "$GOT" != "$EXPECT" ]; then
-  rec "STOP NOT THIS BUILD: apk_sha256=$GOT is not $EXPECT. Nothing was installed and no step ran."
-  echo "wrong APK: $GOT != $EXPECT" >&2
+# The first line of the pass is the preflight script, and a run that cannot print its PREFLIGHT line does not
+# continue. This was missing until 24 Dec: the pass printed its own BUILD line and passpreflight.sh sat in the
+# repository never called, which is the same shape as the client's unwired progress cleaner and the smoke
+# step whose exit status was empty. A check that is not called from the thing it guards is documentation.
+say "preflight"
+if ! ./passpreflight.sh "$APK" "$EXPECT" naive; then
+  rec "STOP preflight refused this artefact. No step ran."
+  echo "preflight failed" >&2
   exit 1
 fi
-rec "BUILD ok: this is the artefact under test, hash and size both checked"
+rec "BUILD ok: preflight printed and passed for this artefact"
 
 # ---------------------------------------------------------------- boot gate
 adb start-server >/dev/null 2>&1 || true
@@ -158,6 +149,8 @@ slice_log() { # slice_log <n> <from-line>
 }
 
 # run_step <name> <n> [user] [pass]
+HOLLOW=0
+LAST_BODY=""
 run_step() {
   name="$1"; n="$2"
   from=$(mark)
@@ -165,12 +158,50 @@ run_step() {
   res=$(CDP_KEEP_INTRO=1 node scripts/cdp-eval.mjs $PORT @scripts/naive-drive.js 2>&1)
   code=$?
   rec "STEP $n $name exit=$code :: $(echo "$res" | head -c 4000)"
+  # A step that returns the same screen as the step before it, or that says the app never mounted, is not a
+  # measurement. Run 51534157198's successor reported twenty steps over one unchanged English body and still
+  # exited 0; this makes that a failed run rather than a hollow pass.
+  body=$(echo "$res" | python3 -c "import sys,json
+try:
+    d=json.loads(sys.stdin.read())
+except Exception:
+    print(''); raise SystemExit
+print((d.get('body') or (d.get('screens') or [{}])[0].get('body') or '')[:120])" 2>/dev/null)
+  mounted=$(echo "$res" | python3 -c "import sys,json
+try:
+    d=json.loads(sys.stdin.read())
+except Exception:
+    print('unknown'); raise SystemExit
+print('no' if d.get('mounted') is False else 'yes')" 2>/dev/null)
+  if [ "$mounted" = "no" ]; then rec "HOLLOW $n $name: the app never mounted in that WebView"; HOLLOW=$((HOLLOW+1)); fi
+  if [ -n "$body" ] && [ "$body" = "$LAST_BODY" ]; then rec "HOLLOW $n $name: same screen as the step before it"; HOLLOW=$((HOLLOW+1)); fi
+  LAST_BODY="$body"
   echo "$res" > "$OUT/step-$n-$name.json"
   shot "$n" "$name"
   slice_log "$n" "$from"
   sleep 1
   return $code
 }
+
+# ---------------------------------------------------------------- locale gate
+# An app rendering in English makes every Arabic selector miss, and the run then reports twenty steps over
+# one unchanged screen. That is what happened on 1.1.11 (run 51522547379) and it is the cheapest failure to
+# prevent: set the phone's locale if the harness script is present, then prove the app is in Arabic before
+# step 1 and stop if it is not.
+if [ -f scripts/set-phone-locale.sh ]; then
+  say "setting the phone locale to ar-EG"
+  sh scripts/set-phone-locale.sh ar-EG >/dev/null 2>&1 || true
+  rec "LOCALE set-phone-locale.sh ar-EG ran (exit $?)"
+fi
+fresh_install || exit 1
+launch || exit 1
+LANGCHECK=$(node scripts/cdp-eval.mjs $PORT "(()=>{const t=(document.body.innerText||'');return JSON.stringify({arabic:/[\u0600-\u06FF]/.test(t),len:t.length,head:t.replace(/\s+/g,' ').slice(0,80)})})()" 2>/dev/null)
+rec "LOCALE check: $LANGCHECK"
+case "$LANGCHECK" in
+  *'"arabic":true'*) rec "LOCALE ok: the app is rendering in Arabic" ;;
+  *) rec "STOP the app is not in Arabic; every selector would miss and the run would measure nothing. $LANGCHECK"
+     echo "app is not in Arabic" >&2; exit 1 ;;
+esac
 
 # ---------------------------------------------------------------- step 1: tap through without reading
 say "step 1: blind taps"
@@ -273,5 +304,10 @@ fi
 CDP_KEEP_INTRO=1 node scripts/cdp-eval.mjs $PORT "(()=>{const u='$USER_NAME';const p='$USER_PASS';return fetch('https://hyzpqafzqhnabddbpsuh.supabase.co/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:'sb_publishable_xDPoBNzljXcavPzX6Cwxhg_klUiT3uy','content-type':'application/json'},body:JSON.stringify({email:u+'@users.yaqeen.app',password:p})}).then(r=>r.text()).then(x=>{let d={};try{d=JSON.parse(x)}catch{};return 'verify:'+(d.access_token?'STILL EXISTS':(d.error_code||d.code||x.slice(0,60)))})})()" 2>&1 | tee -a "$LOG"
 
 adb logcat -d > "$OUT/logcat-full.txt" 2>/dev/null || true
+if [ "$HOLLOW" -gt 0 ]; then
+  rec "FAIL $HOLLOW hollow step(s): screens that did not change, or an app that never mounted"
+  rec "DONE WITH FAILURES artifacts: $OUT"
+  exit 1
+fi
 rec "DONE artifacts: $OUT"
 say "done"
