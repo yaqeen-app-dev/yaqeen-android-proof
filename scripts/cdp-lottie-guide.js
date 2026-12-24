@@ -60,7 +60,7 @@
     return out;
   }
 
-  // rest
+  // rest (and timing, which is rest plus a replay with the frame intervals sampled)
   go({ name: 'home' });
   await wait(400);
   go({ name: 'howto', seq });
@@ -128,6 +128,36 @@
     };
   } else {
     out.dom = { svg: false };
+  }
+
+  if (kind === 'timing') {
+    // Replay this step's run and sample the frame intervals while it plays.
+    const p2 = prev();
+    if (p2 && !p2.disabled) {
+      p2.click();
+      await wait(500);
+    }
+    const gaps = [];
+    let last = 0;
+    let stop = false;
+    const tick = (t) => {
+      if (last) gaps.push(t - last);
+      last = t;
+      if (!stop) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    const n2 = next();
+    if (n2) n2.click();
+    await wait(2200);
+    stop = true;
+    gaps.sort((a, b) => a - b);
+    const at = (q) => (gaps.length ? Math.round(gaps[Math.min(gaps.length - 1, Math.floor(q * gaps.length))] * 10) / 10 : null);
+    out.frames = gaps.length;
+    out.p50 = at(0.5);
+    out.p95 = at(0.95);
+    out.max = gaps.length ? Math.round(gaps[gaps.length - 1] * 10) / 10 : null;
+    out.over33 = gaps.filter((g) => g > 33).length;
+    out.over50 = gaps.filter((g) => g > 50).length;
   }
 
   out.earlyHashes = early;
