@@ -10,8 +10,16 @@
 # a cold start must make. Loopback and the local origin are excluded from the verdict and named in it, not
 # silently dropped.
 #
-# Usage: net-hosts.sh [devtools-port]
+# Usage: net-hosts.sh [--signup] [devtools-port]
+#
+#   guest   (default) cold start with no account: the promise's own case
+#   signup  create one throwaway account through the app's own signup, capture the signed-in start, and
+#           leave the account for the caller to delete - this script never deletes anything
 set -u
+MODE=guest
+case "${1:-}" in
+  --signup) MODE=signup; shift ;;
+esac
 PORT="${1:-9223}"
 OUT=artifacts
 M=$OUT/net-hosts.txt
@@ -50,6 +58,10 @@ if [ "${1:-}" = "--selftest" ]; then
   echo "$H" | grep -qx "pagead2.googlesyndication.com" && echo "ok   the parser reads hosts out of the proxy log" || { echo "FAIL the parser found no hosts"; bad=1; }
   echo "$H" | grep -qx "hyzpqafzqhnabddbpsuh.supabase.co" && echo "ok   the parser keeps the app's own backend" || { echo "FAIL the parser dropped the backend"; bad=1; }
   echo "$H" | grep -q "listening" && { echo "FAIL the parser read a comment line as a host"; bad=1; } || echo "ok   the parser ignores the proxy's own comment lines"
+  # the baseline: a host that was there before the app started is the emulator's, not the app's
+  B="connectivitycheck.gstatic.com"; H="connectivitycheck.gstatic.com ads.example.com"
+  A=$(for h in $H; do echo "$B" | grep -qx "$h" || echo "$h"; done)
+  [ "$A" = "ads.example.com" ] && echo "ok   a host seen before the app started is not counted as the app's" || { echo "FAIL the baseline did not remove the emulator's own host: $A"; bad=1; }
   # a proxy that never starts must not read as an empty host list
   python3 scripts/net-hosts-proxy.py 18899 "$T/live.log" & PP=$!
   sleep 1
@@ -73,7 +85,7 @@ PY
   exit "$bad"
 fi
 
-row "# ---- N the network half: which hosts the app contacts on a guest cold start"
+row "# ---- N the network half: which hosts the app contacts on a $MODE cold start"
 row "# loopback and the local Capacitor origin are excluded and named, not silently dropped"
 row "# what this method cannot see, stated with every result: it sees host:port, not traffic, and it cannot see"
 row "# a host reached by IP literal or through DNS-over-HTTPS. An empty list is an honest measurement only with"
@@ -93,6 +105,13 @@ if ! kill -0 "$PROXY_PID" 2>/dev/null; then
 fi
 row "# proxy pid $PROXY_PID on the host, port $PROXY_PORT"
 
+# 1b. the baseline: what talks before the app exists. The proxy is a device-wide setting, so the emulator's own
+# services can appear in the same log, and a host that was already there is not the app's. Without this, the
+# captive-portal check would read as an app finding.
+sleep 15
+BASE=$(sed -n 's/^CONNECT \([^:]*\):.*/\1/p;s/^[A-Z]* \([^:]*\):[0-9]*.*/\1/p' "$PROXY_LOG" 2>/dev/null | grep -v '^$' | sort -u)
+row "# baseline before the app starts (the emulator's own traffic): $(echo ${BASE:-none} | tr '\n' ' ')"
+
 # 2. cold start with no account. The app is a new process, so its devtools socket is new too: the forward is
 # re-established or the sentinel below has no way to reach the page, which is what made run 51607188587's
 # sentinel read "none" and left the whole row UNMEASURED.
@@ -102,6 +121,7 @@ forward_devtools() {
     P=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
     if [ -n "$P" ]; then
       SOCK=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
+      [ -z "$SOCK" ] && SOCK=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_[0-9]*" | head -1 | tr -d '\r')
       if [ -n "$SOCK" ]; then
         adb forward --remove tcp:$PORT >/dev/null 2>&1
         adb forward tcp:$PORT localabstract:"$SOCK" >/dev/null 2>&1 && return 0
@@ -115,10 +135,49 @@ adb shell pm clear "$PKG" >/dev/null 2>&1
 sleep 2
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 12
-if forward_devtools; then row "# devtools socket re-forwarded to tcp:$PORT after the cold start"; else row "# the devtools socket could not be re-forwarded; the sentinel below will say so"; fi
+if forward_devtools; then
+  row "# devtools socket re-forwarded to tcp:$PORT after the cold start"
+  # A bridge that answers nothing must not be read as "no button": run 51608094146 recorded "guest entry: none"
+  # and measured the account screen, because the bridge was silent and the tap never happened.
+  BRIDGE=$(evaljs "(()=>String(1+1))()" | tr -d '"' | tr -d '\n')
+  if [ "$BRIDGE" = "2" ]; then
+    row "# the devtools bridge answers: 1+1 = $BRIDGE"
+  else
+    row "# THE DEVTOOLS BRIDGE IS SILENT (1+1 answered '${BRIDGE:-nothing}'): any 'none' below is the bridge, not the app"
+  fi
+else
+  row "# the devtools socket could not be re-forwarded; the sentinel below will say so"
+fi
+if [ "$MODE" = "signup" ]; then
+  # One throwaway account, through the app's own signup. The username is printed before the form is touched so
+  # a half-created account can still be found and deleted. The password is generated here and never printed.
+  # The six-digit recovery code the app shows once is never read: the capture does not need it, so it never
+  # exists outside the screen.
+  U="zznethosts$(date -u +%H%M%S)"
+  PW=$(python3 -c "import secrets;print(secrets.token_urlsafe(18))")
+  row "# signup attempt: username $U -> ${U}@users.yaqeen.app (the password is generated in the run and never printed; the recovery code is never read)"
+  S1=$(evaljs "(()=>{const b=[...document.querySelectorAll('button,a,[role=button]')].find(x=>/^(حساب جديد|Create account)$/.test((x.textContent||'').trim()));if(!b)return 'no-signup-link';b.click();return 'opened'})()" | tr -d '"')
+  sleep 2
+  S2=$(evaljs "(()=>{const set=(el,v)=>{const d=Object.getOwnPropertyDescriptor(el.constructor.prototype,'value').set;d.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}))};const u=document.querySelector('#yq-user'),p=document.querySelector('#yq-pw');if(!u||!p)return 'no-form';set(u,'$U');set(p,'$PW');const chips=[...document.querySelectorAll('.chips button')];if(chips[0])chips[0].click();const m=chips.find(c=>/مسلم/.test(c.textContent||''));if(m)m.click();return JSON.stringify({filled:true,chips:chips.length})})()" | tr -d '"')
+  sleep 1
+  S3=$(evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/^(إنشاء الحساب|Create account)$/.test((x.textContent||'').trim()));if(!b)return 'no-submit';b.click();return 'submitted'})()" | tr -d '"')
+  row "# signup steps: $S1 / $S2 / $S3"
+  sleep 12
+  # the code screen may stand between signup and the app; acknowledge it without reading it
+  S4=$(evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/^(متابعة|تم|حسناً|Continue|Done|OK)$/.test((x.textContent||'').trim()));if(!b)return 'no-ack-button';b.click();return 'acknowledged'})()" | tr -d '"')
+  sleep 4
+  S5=$(evaljs "(()=>{const form=!!document.querySelector('#yq-user');const tok=Object.keys(localStorage).filter(k=>/auth-token/.test(k)).length;return JSON.stringify({formStillThere:form,tokenKeys:tok})})()" | tr -d '"')
+  row "# signup result: $S4 / $S5"
+  case "$S5" in
+    *'"formStillThere":false'*) row "# signup: the form is gone, so the app left the account screen" ;;
+    *) row "# signup: THE FORM IS STILL THERE - this may be a partial account, username $U, delete it" ;;
+  esac
+  sleep 6
+else
 SKIP=$(evaljs "(()=>{const b=[...document.querySelectorAll('button,a,[role=button]')].find(x=>/^(تخطي|Skip|استخدم التطبيق بلا حساب|Use without an account)$/.test((x.textContent||'').trim()));if(!b)return 'none';b.click();return 'tapped '+((b.textContent||'').trim().slice(0,24))})()" | tr -d '"')
 row "# guest entry: $SKIP"
 sleep 6
+fi
 adb exec-out screencap -p > "$OUT/net-hosts-screen.png" 2>/dev/null
 # the prayer screen is up and settled: give the app its own time to finish whatever it starts
 sleep 25
@@ -165,7 +224,10 @@ if [ -z "$HOSTS" ]; then
 else
   for h in $HOSTS; do row "#   $h  $(classify "$h")"; done
 fi
-UNEXP=$(for h in $HOSTS; do [ "$(classify "$h")" = UNEXPECTED ] && echo "$h"; done)
+# a host seen before the app started is the emulator's, not the app's
+APPONLY=$(for h in $HOSTS; do echo "$BASE" | grep -qx "$h" || echo "$h"; done)
+row "# hosts seen only after the app started: $(echo ${APPONLY:-none} | tr '\n' ' ')"
+UNEXP=$(for h in $APPONLY; do [ "$(classify "$h")" = UNEXPECTED ] && echo "$h"; done)
 OWNED=$(for h in $HOSTS; do [ "$(classify "$h")" = OWN ] && echo "$h"; done)
 EXCL=$(for h in $HOSTS; do [ "$(classify "$h")" = EXCLUDED ] && echo "$h"; done)
 row "# excluded (loopback/local origin): $(echo ${EXCL:-none} | tr '\n' ' ')"

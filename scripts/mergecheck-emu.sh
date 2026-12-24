@@ -37,12 +37,16 @@ counter() {
   evaljs "(()=>{const re=/([٠-٩0-9]+)\s*(?:من|of|\/)\s*([٠-٩0-9]+)/;const els=[...document.querySelectorAll('span,div')].filter(e=>e.children.length===0);const hit=els.map(e=>(e.textContent||'').replace(/\s+/g,' ').trim()).filter(t=>re.test(t)&&t.length<24);return hit.length?hit[0]:''})()" | tr -d '"' | tr -d '\n'
 }
 # The turn control as a coordinate target, found by the words it carries rather than by its class.
-# The rectangle is in CSS pixels and adb taps in device pixels. Run 51607188587 tapped the unscaled point and
-# opened the surah picker instead of the turn button; the screenshot after the tap shows the picker. The scale
-# is read from the page rather than assumed, and it is printed with the row.
+# The rectangle is in CSS pixels and adb taps in device pixels, and the two are not related by
+# devicePixelRatio: this build renders a layout viewport narrower than the visual one, so the ratio that maps
+# CSS to device is device_width / window.innerWidth. Run 51607188587 tapped CSS pixels unscaled and opened the
+# surah picker; run 51608094146 multiplied by devicePixelRatio (2.75) and tapped 869,1867 on a 728x1578 screen,
+# off the glass. The scale is computed from both ends and printed with the row.
 turnbtn() {
-  evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/اقلب الصفحة|Turn page/.test(x.textContent||''));if(!b)return 'none';const r=b.getBoundingClientRect();const d=window.devicePixelRatio||1;return Math.round((r.left+r.width/2)*d)+' '+Math.round((r.top+r.height/2)*d)+' scale='+d})()" | tr -d '"' | tr -d '\n'
+  evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/اقلب الصفحة|Turn page/.test(x.textContent||''));if(!b)return 'none';const r=b.getBoundingClientRect();return Math.round(r.left+r.width/2)+' '+Math.round(r.top+r.height/2)})()" | tr -d '"' | tr -d '\n'
 }
+viewport() { evaljs "(()=>String(window.innerWidth||0))()" | tr -d '"' | tr -d '\n'; }
+devicesize() { adb shell wm size 2>/dev/null | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | head -1 | tr -d '\r'; }
 fitsentence() {
   evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');return /السورة كاملة في هاتين الصفحتين|whole surah fits/i.test(t)?'yes':'no'})()" | tr -d '"' | tr -d '\n'
 }
@@ -183,8 +187,20 @@ esac
 # 1a: the turn itself, on a surah with 107 spreads. This is the row the feature lives or dies on.
 XY=$(turnbtn)
 if [ "$XY" != "none" ] && [ -n "$XY" ]; then
-  row "# 1a the move is a COORDINATE TAP at $XY on the turn button (device pixels; the page's scale is in that line), with a screenshot either side"
-  adb shell input tap $(echo "$XY" | sed 's/ scale=.*//') >/dev/null 2>&1
+  CSSX=$(echo "$XY" | cut -d' ' -f1); CSSY=$(echo "$XY" | cut -d' ' -f2)
+  DEVW=$(devicesize | cut -d' ' -f1); VW=$(viewport)
+  TAP=$(python3 -c "
+import sys
+try:
+    x,y,w,v = $CSSX,$CSSY,int('$DEVW'),int('$VW')
+    s = w/v
+    print(int(round(x*s)), int(round(y*s)), round(s,3))
+except Exception:
+    print('', '', '')
+" 2>/dev/null)
+  TX=$(echo "$TAP" | cut -d' ' -f1); TY=$(echo "$TAP" | cut -d' ' -f2); TS=$(echo "$TAP" | cut -d' ' -f3)
+  row "# 1a the move is a COORDINATE TAP at $TX,$TY on the turn button: css $CSSX,$CSSY x scale $TS (device width $DEVW / viewport $VW), with a screenshot either side"
+  adb shell input tap "$TX" "$TY" >/dev/null 2>&1
   sleep 3
   C3=$(counter)
   shot 1a-after
