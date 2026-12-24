@@ -14,6 +14,24 @@ ROWS="$OUT/lottie-guides.txt"
 : > "$ROWS"
 
 say() { echo "[lottie $(date -u +%H:%M:%S)] $*"; }
+
+# The devtools socket is named after the app's pid, so a WebView restart (the emulator killed the
+# window once mid-run) leaves the old forward pointing at a dead socket and every later check fails
+# with "fetch failed". Re-point it before each check instead of trusting the one made at sign-in.
+ensure_cdp() {
+  P=$(timeout 30 adb shell pidof com.yaqeen.app 2>/dev/null | tr -d '\r')
+  if [ -z "$P" ]; then
+    timeout 30 adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1 || true
+    sleep 8
+    P=$(timeout 30 adb shell pidof com.yaqeen.app 2>/dev/null | tr -d '\r')
+  fi
+  [ -z "$P" ] && return 1
+  S=$(timeout 30 adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
+  [ -z "$S" ] && return 1
+  timeout 20 adb forward --remove "tcp:$PORT" > /dev/null 2>&1 || true
+  timeout 20 adb forward "tcp:$PORT" "localabstract:$S" > /dev/null 2>&1
+  return 0
+}
 row() { echo "$*" >> "$ROWS"; }
 shot() { timeout 40 adb exec-out screencap -p > "$OUT/$1" 2>/dev/null; }
 
@@ -27,6 +45,7 @@ run_step() {
   id=$(echo "$spec" | cut -d: -f2)
   from=$(echo "$spec" | cut -d: -f3)
   to=$(echo "$spec" | cut -d: -f4)
+  ensure_cdp || say "no devtools socket for $seq step $n"
   node scripts/cdp-eval.mjs "$PORT" "(() => { window.__lottieMode = { seq: '$seq', index: $((n - 1)), mode: '$mode', expect: { from: $from, to: $to } }; return { ok: true }; })()" > "$OUT/lottie-setup.txt" 2>&1
   res=$(node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-lottie-guide.js 2>&1)
   echo "$res" > "$OUT/lottie-$seq-$n-$id.json"
@@ -48,6 +67,7 @@ say "wudu guide"
 for spec in $WUDU; do run_step wudu "$spec" settle; done
 
 say "frame timing on a step that moves (ruku, prayer step 3)"
+ensure_cdp || say "no devtools socket for the timing run"
 node scripts/cdp-eval.mjs "$PORT" "(() => { window.__lottieMode = { seq: 'salah', index: 2, mode: 'timing' }; return { ok: true }; })()" > /dev/null 2>&1
 timing=$(node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-lottie-guide.js 2>&1)
 echo "$timing" > "$OUT/lottie-timing.json"
@@ -59,6 +79,7 @@ nf=$(printf '%s' "$timing" | sed -n 's/.*"frames":\([0-9]*\).*/\1/p')
 row "TIMING lottie:frames n=${nf:-0} p50=${p50:-?}ms p95=${p95:-?}ms max=${mx:-?}ms over33=${o33:-?}"
 
 say "motion off keeps the illustration"
+ensure_cdp || say "no devtools socket for the motion-off check"
 node scripts/cdp-eval.mjs "$PORT" "(() => { window.__lottieMode = { seq: 'salah', index: 2, mode: 'off' }; return { ok: true }; })()" > /dev/null 2>&1
 off=$(node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-lottie-guide.js 2>&1)
 echo "$off" > "$OUT/lottie-motion-off.json"
