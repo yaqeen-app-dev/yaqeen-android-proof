@@ -1,0 +1,94 @@
+name: logcat
+
+# Logcat and crash evidence for a shipped build, on a device.
+#
+# 1.1.12 went through the whole flow suite with no logcat and no crash evidence: the api34 job died inside
+# the unbounded adb call before it printed one. This job exists so that "no crashes" is a measurement
+# rather than an assumption, and so the evidence outlives the run.
+#
+# The detector is proved to fire before it is trusted: the "Self-test the detector" step runs the same
+# verdict function against a synthetic FATAL EXCEPTION, a non-empty crash buffer and an ANR, and fails the
+# job if any of them passes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_commit:
+        description: 'Commit whose app-release.apk is the build under test'
+        default: 'c0ddf8b'
+        required: false
+      apk_sha:
+        description: 'Expected sha256 of that APK (the run refuses to install anything else)'
+        default: '48450812574011ce8f495fd497ca3217b09c44db126e9e1180665c446cd5eec7'
+        required: false
+      api:
+        description: 'Android API level for the guest'
+        default: '34'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  logcat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Self-test the detector before it judges anything
+        run: sh scripts/logcat-pass.sh --selftest
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Pull the APK for the commit under test and check it is the build
+        run: |
+          git show "${{ inputs.apk_commit }}:app-release.apk" > under-test.apk
+          ls -l under-test.apk
+          sha256sum under-test.apk
+          echo "${{ inputs.apk_sha }}  under-test.apk" | sha256sum -c -
+
+      - name: Run the logcat pass
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api }}
+          target: default
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
+          # The runner executes each line of `script:` as its own sh -c, so all the logic lives in the script.
+          # The directory is made before the tee: opening the console file first lost every console we have
+          # tried to keep (51581471718).
+          script: |
+            mkdir -p artifacts
+            ( set -o pipefail; sh scripts/logcat-pass.sh under-test.apk "${{ inputs.apk_sha }}" 2>&1 | tee artifacts/logcat-console.txt ); echo "logcat exit status: $?" | tee artifacts/logcat-status.txt
+
+      - name: Fail the job when the pass did not exit 0
+        if: always()
+        run: |
+          f=artifacts/logcat-status.txt
+          if [ ! -f "$f" ]; then echo "::error::no logcat-status.txt: the pass's exit status was never recorded"; exit 1; fi
+          cat "$f"
+          rc=$(sed -n 's/^logcat exit status: //p' "$f" | tail -1)
+          if [ -z "$rc" ]; then echo "::error::the pass status is empty"; exit 1; fi
+          if [ "$rc" != "0" ]; then echo "::error::the pass exited $rc"; exit 1; fi
+
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logcat-pass
+          path: artifacts/
+          if-no-files-found: warn
