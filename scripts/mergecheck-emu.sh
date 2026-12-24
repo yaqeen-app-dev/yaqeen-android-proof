@@ -9,6 +9,13 @@
 # is counted as UNMEASURED, never as a pass: "the button is missing" is a finding, and "I could not reach
 # the control" is not the same sentence.
 #
+# Two pieces are lifted from the gate side's own driver (mergecheck-emu.js, handed over unrun): finding the
+# smallest visible element that carries a label, so a coordinate tap has a target and a rectangle rather than
+# a guess; and inventorying the assistant's controls with their <use href> icon names and aria labels, because
+# that is what tells a missing microphone apart from an icon-only button - two different findings, only one of
+# them a defect. Its driver never ran and its parser was never shown to work; these two pieces are the part
+# worth keeping, and everything below was proved to fire before it was trusted.
+#
 # Usage: mergecheck-emu.sh [port]     (expects the app running with a forwarded devtools socket)
 set -u
 PORT="${1:-9223}"
@@ -57,7 +64,11 @@ else
   verdict "1a" UNMEASURED "no turn button in the DOM, so no spread could be moved"
 fi
 
-# 1b: the whole-surah-fits case. Al-Kawthar is surah 108.
+# 1b: the whole-surah-fits case. Al-Kawthar is surah 108. The surah list in this build is a <select>, so the
+# select is driven first; the smallest visible element carrying the label is recorded either way, with its
+# rectangle, so the row has a coordinate target if the select ever stops being one.
+TARGET=$(evaljs "(()=>{const vis=e=>{const r=e.getBoundingClientRect();const s=getComputedStyle(e);return r.width>4&&r.height>4&&s.display!=='none'&&s.visibility!=='hidden'};const c=[...document.querySelectorAll('*')].filter(vis).filter(e=>/الكوثر/.test((e.innerText||'').replace(/\s+/g,' ').trim())).sort((a,b)=>(a.innerText||'').length-(b.innerText||'').length)[0];if(!c)return 'none';const r=c.getBoundingClientRect();return JSON.stringify({text:(c.innerText||'').replace(/\s+/g,' ').trim().slice(0,40),x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),w:Math.round(r.width),h:Math.round(r.height)})})()")
+row "# 1b surah label target (smallest element carrying it, with its rectangle): $TARGET"
 evaljs "(()=>{const s=document.querySelector('select[aria-label*=\"السورة\"]')||document.querySelector('select');if(!s)return 'no-select';s.value='108';s.dispatchEvent(new Event('change',{bubbles:true}));return 'selected-108'})()" > "$OUT/mergecheck-1b-select.txt" 2>&1
 sleep 4
 S3=$(evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');const m=t.match(/الفتحة\s*([٠-٩0-9]+)\s*من\s*([٠-٩0-9]+)/);const has=t.includes('الكوثر');return JSON.stringify({raw:m?m[0]:'', kawtharOnScreen:has, body:t.slice(0,160)})})()")
@@ -89,7 +100,7 @@ esac
 row "# ---- D4 the assistant sheet"
 CTL=$(evaljs "(()=>{const f=document.querySelector('.bot-fab');if(!f)return JSON.stringify({fab:false});f.click();return JSON.stringify({fab:true})})()")
 sleep 2
-CTL2=$(evaljs "(()=>{const s=document.querySelector('.bot-sheet');if(!s)return JSON.stringify({sheet:false});const b=[...s.querySelectorAll('button')].map(x=>({label:(x.getAttribute('aria-label')||x.textContent||'').trim().slice(0,60)}));return JSON.stringify({sheet:true,count:b.length,labels:b.map(x=>x.label)})})()")
+CTL2=$(evaljs "(()=>{const s=document.querySelector('.bot-sheet');if(!s)return JSON.stringify({sheet:false});const vis=e=>{const r=e.getBoundingClientRect();return r.width>4&&r.height>4};const b=[...s.querySelectorAll('button,[role=button],input,[aria-label]')].filter(vis).map(x=>{const icons=[...x.querySelectorAll('use')].map(u=>u.getAttribute('href')||u.getAttribute('xlink:href')||'');return {aria:(x.getAttribute('aria-label')||'').slice(0,40),text:(x.textContent||'').replace(/\s+/g,' ').trim().slice(0,30),icons:icons.slice(0,3)}});const wiring=/تعذر تشغيل الميكروفون|speechResult/.test(document.documentElement.innerHTML);return JSON.stringify({sheet:true,count:b.length,controls:b,wiringInPage:wiring})})()")
 shot 2-sheet
 case "$CTL2" in
   *'"sheet":true'*) verdict "2" PASS "the assistant sheet lists its controls: $CTL2" ;;
@@ -97,13 +108,16 @@ case "$CTL2" in
 esac
 
 # 2b: a microphone control, if there is one. Absent is a finding, not an inconclusive.
-MIC=$(evaljs "(()=>{const s=document.querySelector('.bot-sheet');if(!s)return 'no-sheet';const b=[...s.querySelectorAll('button')].find(x=>/ميكروفون|mic|record|تسجيل/i.test((x.getAttribute('aria-label')||'')+' '+(x.textContent||'')));if(!b)return 'absent';b.click();return 'pressed'})()" | tr -d '"')
+MIC=$(evaljs "(()=>{const s=document.querySelector('.bot-sheet');if(!s)return 'no-sheet';const b=[...s.querySelectorAll('button,[role=button],[aria-label]')].find(x=>{const icons=[...x.querySelectorAll('use')].map(u=>u.getAttribute('href')||u.getAttribute('xlink:href')||'').join(' ');return /ميكروفون|mic|record|تسجيل|صوت/i.test((x.getAttribute('aria-label')||'')+' '+(x.textContent||'')+' '+icons)});if(!b)return 'absent';b.click();return 'pressed'})()" | tr -d '"')
 sleep 4
 MIC2=$(evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');return JSON.stringify({failureCopy:/تعذر تشغيل الميكروفون|Could not start the microphone/.test(t), listening:/يستمع|listening|أسجّل|recording/i.test(t), body:t.slice(0,200)})})()")
 shot 2b-mic
 case "$MIC" in
   pressed) verdict "2b" PASS "a microphone control exists and was pressed; the screen after it: $MIC2" ;;
-  absent)  verdict "2b" FAIL "the button is missing: no microphone control among the assistant sheet's controls ($CTL2)" ;;
+  absent)  case "$CTL2" in
+             *'"wiringInPage":true'*) verdict "2b" FAIL "the button is missing while the wiring is still in the page (the failure copy or speechResult is present), so the merge kept the wiring and lost the control: $CTL2" ;;
+             *) verdict "2b" FAIL "the button is missing and the page carries no microphone wiring either: $CTL2" ;;
+           esac ;;
   *)       verdict "2b" UNMEASURED "the assistant sheet was not reachable: $MIC" ;;
 esac
 
