@@ -162,7 +162,35 @@ if [ "$MODE" = "signup" ]; then
   # The app opens on the prayer screen with no account, so there is no form until the account screen is opened.
   NAV=$(evaljs "(()=>{if(!window.__yaqeenGo)return 'no-seam';window.__yaqeenGo({name:'account'});return 'went'})()" | tr -d '"')
   row "# account screen: $NAV"
-  sleep 4
+  sleep 6
+
+  # Which mechanism asks Google for autofill help? The app's own attributes, or the device's autofill service?
+  # The same form is rendered twice, once with the service on and once with it off, and the hosts each time are
+  # compared. This decides the fix instead of guessing at one.
+  AUTOSVC=$(adb shell settings get secure autofill_service 2>/dev/null | tr -d '\r')
+  row "# the device's autofill service: ${AUTOSVC:-empty}"
+  M1=$(wc -l < "$PROXY_LOG" 2>/dev/null || echo 0)
+  sleep 6
+  AFON=$(tail -n +"$((M1 + 1))" "$PROXY_LOG" 2>/dev/null | sed -n 's/^CONNECT \([^:]*\):.*/\1/p;s/^[A-Z]* \([^:]*\):[0-9]*.*/\1/p' | grep -v '^$' | sort -u)
+  adb shell settings put secure autofill_service null >/dev/null 2>&1
+  evaljs "(()=>{location.reload();return 'reloading'})()" >/dev/null 2>&1
+  sleep 10
+  forward_devtools >/dev/null 2>&1
+  NAV2=$(evaljs "(()=>{if(!window.__yaqeenGo)return 'no-seam';window.__yaqeenGo({name:'account'});return 'went'})()" | tr -d '"')
+  sleep 8
+  M2=$(wc -l < "$PROXY_LOG" 2>/dev/null || echo 0)
+  sleep 6
+  AFOFF=$(tail -n +"$((M2 + 1))" "$PROXY_LOG" 2>/dev/null | sed -n 's/^CONNECT \([^:]*\):.*/\1/p;s/^[A-Z]* \([^:]*\):[0-9]*.*/\1/p' | grep -v '^$' | sort -u)
+  [ -n "$AUTOSVC" ] && adb shell settings put secure autofill_service "$AUTOSVC" >/dev/null 2>&1
+  row "# autofill experiment, service ON  ($NAV):  $(echo ${AFON:-none} | tr '\n' ' ')"
+  row "# autofill experiment, service OFF ($NAV2): $(echo ${AFOFF:-none} | tr '\n' ' ')"
+  case "$AFON" in
+    *content-autofill*) case "$AFOFF" in
+        *content-autofill*) row "# autofill: the host appears with the service off too, so the app's own fields are what asks for it" ;;
+        *) row "# autofill: the host is gone with the device service off, so the device's autofill service is the trigger, not the app's markup" ;;
+      esac ;;
+    *) row "# autofill: the host did not appear in this window at all" ;;
+  esac
   S1=none; TRIES=0
   while [ "$TRIES" -lt 8 ]; do
     TRIES=$((TRIES + 1))
@@ -170,11 +198,15 @@ if [ "$MODE" = "signup" ]; then
     [ "$S1" = "opened" ] && break
     sleep 3
   done
-  S2=$(evaljs "(()=>{const set=(el,v)=>{const d=Object.getOwnPropertyDescriptor(el.constructor.prototype,'value').set;d.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}))};const u=document.querySelector('#yq-user'),p=document.querySelector('#yq-pw');if(!u||!p)return 'no-form';set(u,'$U');set(p,'$PW');const chips=[...document.querySelectorAll('.chips button')];if(chips[0])chips[0].click();const m=chips.find(c=>/مسلم/.test(c.textContent||''));if(m)m.click();return JSON.stringify({filled:true,chips:chips.length})})()" | tr -d '"')
+  S2=$(flat "$(evaljs "(()=>{const set=(el,v)=>{const d=Object.getOwnPropertyDescriptor(el.constructor.prototype,'value').set;d.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}))};const u=document.querySelector('#yq-user'),p=document.querySelector('#yq-pw');if(!u||!p)return 'no-form';set(u,'$U');set(p,'$PW');const chips=[...document.querySelectorAll('.chips button')];if(chips[0])chips[0].click();const m=chips.find(c=>/مسلم/.test(c.textContent||''));if(m)m.click();const g=chips.find(c=>/ذكر|أنثى|male|female/i.test(c.textContent||''));if(g&&!chips[0])g.click();return JSON.stringify({filled:true,chips:chips.length,user:u.value.length,pw:p.value.length})})()")")
   sleep 1
-  S3=$(evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/^(إنشاء الحساب|Create account)$/.test((x.textContent||'').trim()));if(!b)return 'no-submit';b.click();return 'submitted'})()" | tr -d '"')
+  S3=$(flat "$(evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/^(إنشاء الحساب|Create account)$/.test((x.textContent||'').trim()));if(!b)return 'no-submit';b.click();return 'submitted'})()")")
   row "# signup steps: $S1 / $S2 / $S3"
-  sleep 12
+  sleep 6
+  # If the app refuses, it says why in its own words on the toast; that sentence is the finding, not my guess.
+  TOAST=$(evaljs "(()=>{const t=document.querySelector('.toast');return t?(t.textContent||'').trim().slice(0,120):''})()" | tr -d '"')
+  [ -n "$TOAST" ] && row "# the app said, after the submit: $TOAST"
+  sleep 6
   # the code screen may stand between signup and the app; acknowledge it without reading it
   S4=$(evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/^(متابعة|تم|حسناً|Continue|Done|OK)$/.test((x.textContent||'').trim()));if(!b)return 'no-ack-button';b.click();return 'acknowledged'})()" | tr -d '"')
   sleep 4
