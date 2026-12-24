@@ -127,6 +127,12 @@ jobs:
           f=artifacts/flow.txt
           if [ ! -f "$f" ]; then echo "no flow.txt: the flow never wrote a result"; exit 1; fi
           cat "$f"
+          echo "== logcat"
+          cat artifacts/logcat.txt 2>/dev/null || echo "(no artifacts/logcat.txt)"
+          echo "== anr trace directory"
+          adb shell ls -l /data/anr 2>&1 | head -40 || true
+          echo "== crash buffer"
+          adb logcat -b crash -d 2>&1 | tail -200 || true
           n=$(grep -c '^FAIL' "$f" || true)
           if [ "$n" != "0" ]; then echo "$n flow checks failed"; exit 1; fi
 
@@ -388,6 +394,15 @@ jobs:
             # it records the failure and the job fails on it at the end.
             sh scripts/audio-probe.sh 9223 artifacts || echo "audio probe did not produce a verdict - see audio-press.txt for which step stopped it" >> artifacts/harness-failed.txt
             adb logcat -d > artifacts/logcat.txt 2>&1 || true
+            # logcat, ANR traces and the crash buffer were written to artifacts and never printed, so
+            # a debugging pass had to ask for a file it could not reach. Whatever a check produces
+            # belongs in the job log.
+            echo "== logcat"
+            cat artifacts/logcat.txt
+            echo "== anr trace directory"
+            adb shell ls -l /data/anr 2>&1 | head -40 || true
+            echo "== crash buffer"
+            adb logcat -b crash -d 2>&1 | tail -200 || true
 
       - name: Fail the job when any hub entry failed
         if: always()
