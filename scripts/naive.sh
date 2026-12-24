@@ -77,7 +77,11 @@ fresh_install() {
   # A first install has not been asked for notifications yet: leave POST_NOTIFICATIONS unset so the app
   # has to ask, which is exactly the moment step 4 is about.
   adb shell pm revoke "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
-  rec "INSTALL fresh: uninstalled, installed, notification permission not granted"
+  # An install that says Success and a package the framework cannot find are two different things:
+  # check the package the launch is about to name, before the launch has a chance to fail obscurely.
+  PP=$(adb shell pm path "$PKG" 2>/dev/null | tr -d '\r')
+  if [ -z "$PP" ]; then rec "INSTALL the package is not known to the framework after a successful install"; return 1; fi
+  rec "INSTALL fresh: uninstalled, installed, notification permission not granted ($PP)"
   return 0
 }
 
@@ -206,14 +210,20 @@ if [ -f scripts/set-phone-locale.sh ]; then
   # ended up staring at the launcher with no app process at all (run 51570832737: pid empty, 0 devtools
   # sockets, mCurrentFocus com.android.launcher3, and ZygoteInit START in the logcat at that second).
   # Wait for the system to be back before touching the package manager.
-  i=0
+  # The restart does not begin until the script returns, so a single "is it up?" check answers for the
+  # system that is about to go down: run 51571458533 installed into that window, install said Success,
+  # and am start then reported "Activity class {com.yaqeen.app/com.yaqeen.app.MainActivity} does not
+  # exist" because the package manager state it had written was gone. Require the framework to answer
+  # three times in a row before anything is installed.
+  i=0; OK=0
   while [ "$i" -lt 60 ]; do
     B=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
     P=$(adb shell pm path android 2>/dev/null | tr -d '\r')
-    [ "$B" = "1" ] && [ -n "$P" ] && break
-    sleep 2; i=$((i + 1))
+    if [ "$B" = "1" ] && [ -n "$P" ]; then OK=$((OK + 1)); else OK=0; fi
+    [ "$OK" -ge 3 ] && break
+    sleep 5; i=$((i + 1))
   done
-  rec "READY after locale: boot_completed=$B pm=$([ -n "$P" ] && echo ok || echo no) waited=$((i * 2))s"
+  rec "READY after locale: boot_completed=$B pm=$([ -n "$P" ] && echo ok || echo no) stable=$OK waited=$((i * 5))s"
 fi
 fresh_install || exit 1
 launch || exit 1
