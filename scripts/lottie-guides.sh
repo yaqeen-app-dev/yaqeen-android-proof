@@ -33,6 +33,19 @@ ensure_cdp() {
   return 0
 }
 row() { echo "$*" >> "$ROWS"; }
+# One field out of a check's JSON, parsed rather than grepped. The check's output is the JSON object
+# on its first line followed by a human line, so a per-line sed matches twice and the value lands in
+# the row with a newline inside it - which split the TIMING row across six lines on the canvas run.
+# This takes the first line that is an object, parses it, and prints one value.
+jfield() {
+  printf '%s' "$1" | node -e '
+    let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
+      const line=s.split("\n").find(l=>l.trim().charAt(0)==="{");
+      let o={}; try{o=JSON.parse(line)}catch(e){}
+      const v=process.argv[1].split(".").reduce((a,k)=>(a==null?a:a[k]),o);
+      process.stdout.write(v===undefined||v===null?"":String(v));
+    });' "$2"
+}
 shot() { timeout 40 adb exec-out screencap -p > "$OUT/$1" 2>/dev/null; }
 
 # seq:step:from:to  (one per guide step, in the app's order)
@@ -100,12 +113,14 @@ ensure_cdp || say "no devtools socket for the timing run"
 setmode salah 2 timing true 100 162
 timing=$(node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-lottie-guide.js 2>&1)
 echo "$timing" > "$OUT/lottie-timing.json"
-p50=$(printf '%s' "$timing" | sed -n 's/.*"p50":\([0-9.]*\).*/\1/p')
-p95=$(printf '%s' "$timing" | sed -n 's/.*"p95":\([0-9.]*\).*/\1/p')
-mx=$(printf '%s' "$timing" | sed -n 's/.*"max":\([0-9.]*\).*/\1/p')
-o33=$(printf '%s' "$timing" | sed -n 's/.*"over33":\([0-9]*\).*/\1/p')
-nf=$(printf '%s' "$timing" | sed -n 's/.*"frames":\([0-9]*\).*/\1/p')
-row "TIMING lottie:frames n=${nf:-0} p50=${p50:-?}ms p95=${p95:-?}ms max=${mx:-?}ms over33=${o33:-?}"
+nf=$(jfield "$timing" frames)
+p50=$(jfield "$timing" p50)
+p95=$(jfield "$timing" p95)
+mx=$(jfield "$timing" max)
+o33=$(jfield "$timing" over33)
+o50=$(jfield "$timing" over50)
+rend=$(jfield "$timing" dom.renderer)
+row "TIMING lottie:frames n=${nf:-0} p50=${p50:-?}ms p95=${p95:-?}ms max=${mx:-?}ms over33=${o33:-?} over50=${o50:-?} renderer=${rend:-?}"
 
 say "motion off keeps the illustration"
 ensure_cdp || say "no devtools socket for the motion-off check"
