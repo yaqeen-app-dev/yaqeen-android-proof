@@ -65,6 +65,10 @@ jobs:
           arch: x86_64
           profile: pixel_5
           disable-animations: true
+          # The pass is written against the app's Arabic copy, so the guest has to be Arabic:
+          # without these props the app opens in English, every Arabic selector misses, and the
+          # pass comes back green having measured the welcome screen ten times (run 51522547379).
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
           script: sh scripts/naive.sh naive-under-test.apk
 
       - name: Upload the evidence

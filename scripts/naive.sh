@@ -22,6 +22,9 @@ USER_NAME=zz_naive_111
 USER_PASS=NaivePass12345
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-600}"
 
+RUNNER_TEMP="${RUNNER_TEMP:-/tmp}"
+FAILED=0
+
 mkdir -p "$OUT"
 LOG=$OUT/naive.txt
 : > "$LOG"
@@ -145,12 +148,67 @@ run_step() {
   res=$(CDP_KEEP_INTRO=1 node scripts/cdp-eval.mjs $PORT @scripts/naive-drive.js 2>&1)
   code=$?
   rec "STEP $n $name exit=$code :: $(echo "$res" | head -c 4000)"
+  # A step that matched nothing still prints ok:true and a pile of nulls - run 51522547379 came back
+  # green that way, having measured the welcome screen ten times. Each step names the evidence it has
+  # to produce; if none of it is there, the step did not run, and it fails with what was missing.
+  case "$name" in
+    blind) need="welcomeShown tapNext1 tapNext2 tapSkipOnCity" ;;
+    cityskip) need="offersSkip offersNext tapSkip" ;;
+    method) need="tapStart defaultMethod" ;;
+    notify) need="tapToggle permissionAfter" ;;
+    notify-after) need="toggleState blockedCopy" ;;
+    signup) need="registerTab submitFull submitIncomplete codeModal" ;;
+    codedismiss) need="modalPresent modalAfterTap saveButtonDisabled" ;;
+    codedismiss-after-back) need="modalAfterBack" ;;
+    where) need="stepGuess onOnboard signedIn" ;;
+    signout) need="tapSignOut signedOut" ;;
+    typo) need="submitGood submitTypo formPresent typoMessage" ;;
+    recovery) need="tapLink submit codeFieldFound cardText" ;;
+    offline) need="hasShell spinnerOnly" ;;
+    cleanup) need="tapDeleteEntry tapDelete confirmFieldFound deletedCopy" ;;
+    *) need="" ;;
+  esac
+  hollow=$(printf '%s' "$res" | NEED="$need" python3 -c '
+import json, os, sys
+need = os.environ.get("NEED", "").split()
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    print("UNPARSEABLE-RESULT")
+    raise SystemExit(0)
+if not isinstance(d, dict) or not need:
+    raise SystemExit(0)
+have = [k for k in need if d.get(k) not in (None, "", False, [], {})]
+if not have:
+    print("looked for " + ", ".join(need))
+' 2>/dev/null)
+  if [ -n "$hollow" ]; then
+    rec "STEP $n $name HOLLOW no evidence: $hollow"
+    code=1
+  fi
   echo "$res" > "$OUT/step-$n-$name.json"
   shot "$n" "$name"
   slice_log "$n" "$from"
   sleep 1
+  [ "$code" -ne 0 ] && FAILED=$((FAILED + 1))
   return $code
 }
+
+# ---------------------------------------------------------------- pre-flight: is the app in Arabic?
+# Every selector in the pass is Arabic copy. A guest without the Arabic locale props opens the app in
+# English, nothing matches, and the pass still reports ok - which is how run 51522547379 finished
+# green in four minutes without leaving the welcome screen. Check the language before judging a step.
+say "pre-flight: language"
+fresh_install || exit 1
+launch || exit 1
+first=$(CDP_KEEP_INTRO=1 node scripts/cdp-eval.mjs $PORT "(()=>((document.body.innerText||'').replace(/\\s+/g,' ').trim()))()" 2>&1)
+case "$first" in
+  *"التالي"*|*"تخطي"*|*"متابعة"*) rec "PREFLIGHT the app is in Arabic" ;;
+  *)
+    rec "STOP the app is not in Arabic. The pass is written against Arabic copy, so every selector would miss and every step would report success having done nothing. First screen said: $(echo "$first" | head -c 300)"
+    exit 1
+    ;;
+esac
 
 # ---------------------------------------------------------------- step 1: tap through without reading
 say "step 1: blind taps"
@@ -208,6 +266,7 @@ say "step 7: sign out and mistype the password"
 if ! grep -q '"signedIn":true' "$OUT/step-5-signup.json" 2>/dev/null; then
   rec "STEP 7 setup: the UI signup did not leave a session; provisioning a throwaway account instead"
   if node scripts/ci-account.mjs create --out "$RUNNER_TEMP/naive-account.json" > "$OUT/ci-account.txt" 2>&1; then
+    ACCOUNT_JSON="$RUNNER_TEMP/naive-account.json"
     USER_NAME=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/naive-account.json'))['username'])")
     USER_PASS=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/naive-account.json'))['password'])")
     rec "STEP 7 account=$USER_NAME (created by ci-account, deleted at the end)"
@@ -248,6 +307,26 @@ fi
 # verify the row is gone rather than trusting the RPC
 CDP_KEEP_INTRO=1 node scripts/cdp-eval.mjs $PORT "(()=>{const u='$USER_NAME';const p='$USER_PASS';return fetch('https://hyzpqafzqhnabddbpsuh.supabase.co/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:'sb_publishable_xDPoBNzljXcavPzX6Cwxhg_klUiT3uy','content-type':'application/json'},body:JSON.stringify({email:u+'@users.yaqeen.app',password:p})}).then(r=>r.text()).then(x=>{let d={};try{d=JSON.parse(x)}catch{};return 'verify:'+(d.access_token?'STILL EXISTS':(d.error_code||d.code||x.slice(0,60)))})})()" 2>&1 | tee -a "$LOG"
 
+# A provisioned account is deleted by the tool that made it, not by the app's UI: the app was not even
+# signed in when the fallback fired in run 51522547379, and the account survived the run.
+if [ -n "${ACCOUNT_JSON:-}" ] && [ -f "$ACCOUNT_JSON" ]; then
+  if node scripts/ci-account.mjs delete --in "$ACCOUNT_JSON" >> "$OUT/ci-account.txt" 2>&1; then
+    rec "CLEANUP ci-account deleted $USER_NAME"
+  else
+    rec "CLEANUP ci-account could NOT delete $USER_NAME - see artifacts/ci-account.txt"
+    FAILED=$((FAILED + 1))
+  fi
+fi
+if grep -q 'STILL EXISTS' "$LOG" 2>/dev/null; then
+  rec "CLEANUP the throwaway account still exists on production after every delete attempt"
+  FAILED=$((FAILED + 1))
+fi
+
 adb logcat -d > "$OUT/logcat-full.txt" 2>/dev/null || true
+if [ "$FAILED" -gt 0 ]; then
+  rec "FAIL $FAILED step(s) came back with no evidence or could not be cleaned up"
+  say "done with failures"
+  exit 1
+fi
 rec "DONE artifacts: $OUT"
 say "done"
