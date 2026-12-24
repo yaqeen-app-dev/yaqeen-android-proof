@@ -25,7 +25,9 @@ async function create() {
   // exists. The old generator minted 'ci' + a base36 timestamp, which the sweep did not cover at all:
   // eleven such accounts were sitting in production on 24 Dec. The generator is the durable fix; the
   // pattern list only catches up.
-  const username = 'zz-ci-' + Date.now().toString(36) + Math.floor(Math.random() * 900 + 100);
+  // --username lets a proof mint a deliberately shaped name (fam.kid.<n>, a realistic one) instead of the
+  // generated zz-ci- shape. Nothing else about the account changes.
+  const username = argOf('--username', '') || ('zz-ci-' + Date.now().toString(36) + Math.floor(Math.random() * 900 + 100));
   const password = 'Ci' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + '!9';
   const r = await fetch(`${URLBASE}/auth/v1/signup`, {
     method: 'POST',

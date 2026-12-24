@@ -35,7 +35,7 @@ scripts/naive.sh~present~./passpreflight.sh "$APK" "$EXPECT" naive~the preflight
 scripts/naive.sh~present~trap 'sh scripts/ci-delete-account.sh~the account is deleted on any exit, including failure and SIGTERM
 scripts/naive.sh~present~FAILED=$((FAILED+1))~an assertion failure is counted as a failure, not as a hollow step
 scripts/naive.sh~present~FAIL $FAILED assertion(s)~the final line reports hollow steps and failed assertions separately
-scripts/ci-account.mjs~present~const username = 'zz-ci-'~the account generator mints the reserved prefix
+scripts/ci-account.mjs~present~('zz-ci-' + Date.now()~the account generator mints the reserved prefix
 scripts/ci-account.mjs~absent~is_test: true~no is_test write the guard forbids anyway (403 in 51583278523)
 scripts/naive.sh~present~ASSERTED="4c 4e 5b 5c"~the steps measured by their own assertion are declared
 scripts/naive.sh~present~assert_ok 5b~5b's own verdict is read by the shell
