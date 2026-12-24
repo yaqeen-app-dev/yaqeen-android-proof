@@ -60,24 +60,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
           disable-animations: false
           script: |
-            set -u
-            mkdir -p artifacts
-            APK="${{ inputs.apk }}"
-            [ -n "$APK" ] || APK=app-release.apk
-            sha256sum "$APK" | tee artifacts/apk-sha256.txt
-            timeout 240 adb install -r "$APK" | tee artifacts/install.txt
-            adb shell pm grant com.yaqeen.app android.permission.POST_NOTIFICATIONS 2>/dev/null || true
-            adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
-            for _i in $(seq 1 30); do adb shell pidof com.yaqeen.app | grep -q . && break; sleep 2; done
-            sleep 12
-            adb shell dumpsys webviewupdate > artifacts/webview.txt 2>&1
-            sh scripts/emu-signin.sh 2>&1 | tee artifacts/signin.txt
-            node scripts/cdp-eval.mjs 9223 @scripts/cdp-dismiss-intro.js > artifacts/intro.txt 2>&1 || true
-            sh scripts/lottie-guides.sh 9223 artifacts 2>&1 | tee artifacts/lottie-log.txt
-            rc=$?
-            echo "lottie-guides exit status: $rc"
-            adb logcat -d > artifacts/logcat.txt 2>&1 || true
-            exit $rc
+            sh scripts/lottie-ondevice.sh "${{ inputs.apk || 'app-release.apk' }}" artifacts
 
       - name: Keep the evidence
         if: always()
