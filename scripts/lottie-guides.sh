@@ -46,7 +46,9 @@ run_step() {
   from=$(echo "$spec" | cut -d: -f3)
   to=$(echo "$spec" | cut -d: -f4)
   ensure_cdp || say "no devtools socket for $seq step $n"
-  node scripts/cdp-eval.mjs "$PORT" "(() => { window.__lottieMode = { seq: '$seq', index: $((n - 1)), mode: '$mode', expect: { from: $from, to: $to } }; return { ok: true }; })()" > "$OUT/lottie-setup.txt" 2>&1
+  # The opening step of each sequence rests on its own hold: nothing travels into it.
+  if [ "$n" = "1" ]; then expectmove=false; else expectmove=true; fi
+  node scripts/cdp-eval.mjs "$PORT" "(() => { window.__lottieMode = { seq: '$seq', index: $((n - 1)), mode: '$mode', expectMove: $expectmove, expect: { from: $from, to: $to } }; return { ok: true }; })()" > "$OUT/lottie-setup.txt" 2>&1
   res=$(node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-lottie-guide.js 2>&1)
   # One retry when the check came back as anything but a verdict: the socket can go between the
   # forward and the evaluation, and a retry is cheaper than a false FAIL.
@@ -54,7 +56,7 @@ run_step() {
     *'"ok"'*) : ;;
     *) say "no verdict for $seq step $n; retrying once"
        ensure_cdp || true
-       node scripts/cdp-eval.mjs "$PORT" "(() => { window.__lottieMode = { seq: '$seq', index: $((n - 1)), mode: '$mode', expect: { from: $from, to: $to } }; return { ok: true }; })()" > /dev/null 2>&1
+       node scripts/cdp-eval.mjs "$PORT" "(() => { window.__lottieMode = { seq: '$seq', index: $((n - 1)), mode: '$mode', expectMove: $expectmove, expect: { from: $from, to: $to } }; return { ok: true }; })()" > /dev/null 2>&1
        res=$(node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-lottie-guide.js 2>&1) ;;
   esac
   echo "$res" > "$OUT/lottie-$seq-$n-$id.json"

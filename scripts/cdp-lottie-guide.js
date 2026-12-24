@@ -110,17 +110,20 @@
   }
 
   // Let the run finish: the drawing is at rest when its markup stops changing.
+  // A slow renderer repeats a frame while the comp is still advancing (the emulator's software
+  // renderer draws one frame in ~100 ms at the tail), so a short stability window declares rest in
+  // the middle of a run. A second and a bit of an unchanging drawing is long enough to mean stopped.
   let settled = '';
   let still = 0;
   const settleStart = Date.now();
-  while (Date.now() - settleStart < 8000) {
+  while (Date.now() - settleStart < 20000) {
     const now = drawing();
     if (now && now === settled) still += 1;
     else {
       still = 0;
       settled = now;
     }
-    if (still >= 4) break;
+    if (still >= 12) break;
     await wait(100);
   }
   out.settleMs = Date.now() - settleStart;
@@ -157,6 +160,10 @@
 
   const expect = mode.expect;
   out.framesOk = expect ? out.from === expect.from && out.to === expect.to : null;
-  out.ok = out.stillFor3s && out.moved && (out.framesOk === null || out.framesOk === true);
+  // The first step of each sequence has no posture before it to travel from: its run is the opening
+  // hold itself, so a still figure there is correct, not a failure to play.
+  const wantMove = mode.expectMove !== false;
+  out.wantMove = wantMove;
+  out.ok = out.stillFor3s && (!wantMove || out.moved) && (out.framesOk === null || out.framesOk === true);
   return out;
 })()
