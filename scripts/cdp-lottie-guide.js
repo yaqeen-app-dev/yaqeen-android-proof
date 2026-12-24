@@ -50,6 +50,13 @@
   out.heading = heading();
   out.line = line();
 
+  // Two samples taken as the step starts. If the player never started, or stopped on the frame it
+  // began on, these are what the settled drawing is too; a step that really played changes.
+  await wait(120);
+  const early = [hash(drawing())];
+  await wait(160);
+  early.push(hash(drawing()));
+
   // Wait for the clip's element to exist at all: a build without the animation keeps the <img>.
   const deadline = Date.now() + 7000;
   while (!clipEl() && Date.now() < deadline) await wait(150);
@@ -121,6 +128,10 @@
   const h2 = hash(drawing());
   out.restHashes = [h0, h1, h2];
   out.stillFor3s = h0 === h1 && h1 === h2;
+  out.earlyHashes = early;
+  // A step whose run starts and ends on different frames must show a different drawing at rest than
+  // at the start. Equal hashes mean the figure never moved, or ended on the frame it began on.
+  out.moved = early.every((h) => h !== h0);
 
   // The controls the owner asked to keep are still on the screen.
   out.controls = {
@@ -143,6 +154,6 @@
 
   const expect = mode.expect;
   out.framesOk = expect ? out.from === expect.from && out.to === expect.to : null;
-  out.ok = out.stillFor3s && (out.framesOk === null || out.framesOk === true);
+  out.ok = out.stillFor3s && out.moved && (out.framesOk === null || out.framesOk === true);
   return out;
 })()

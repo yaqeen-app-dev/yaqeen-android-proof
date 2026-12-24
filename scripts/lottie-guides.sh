@@ -52,8 +52,10 @@ run_step() {
   shot "lottie-$seq-$n-$id.png"
   ok=$(printf '%s' "$res" | grep -o '"ok":true' | head -1)
   fr=$(printf '%s' "$res" | grep -o '"from":[0-9]*,"to":[0-9]*' | head -1)
+  mv=$(printf '%s' "$res" | grep -o '"moved":true' | head -1)
+  moved=no; [ -n "$mv" ] && moved=yes
   if [ -n "$ok" ]; then
-    row "PASS lottie:$seq:$n:$id $fr still3s=yes"
+    row "PASS lottie:$seq:$n:$id $fr still3s=yes moved=$moved"
   else
     why=$(printf '%s' "$res" | sed -n 's/.*"why":"\([^"]*\)".*/\1/p' | head -1)
     row "FAIL lottie:$seq:$n:$id ${why:-no verdict}"
