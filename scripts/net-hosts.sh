@@ -29,6 +29,9 @@ PKG=com.yaqeen.app
 mkdir -p "$OUT"; : > "$M"; : > "$PROXY_LOG"
 
 row() { echo "$*" | tee -a "$M"; }
+# The bridge escapes its own answer once more, so {"k":true} arrives as {\"k\":true} and every
+# pattern looking for "k":true misses. Run 51612890395 read a false form-still-there from exactly this.
+flat() { printf '%s' "$1" | tr -d '\\'; }
 evaljs() { node scripts/cdp-eval.mjs "$PORT" "$1" 2>/dev/null; }
 
 # The classifier, in one place, so the row and the selftest exercise the same code.
@@ -156,8 +159,17 @@ if [ "$MODE" = "signup" ]; then
   U="zznethosts$(date -u +%H%M%S)"
   PW=$(python3 -c "import secrets;print(secrets.token_urlsafe(18))")
   row "# signup attempt: username $U -> ${U}@users.yaqeen.app (the password is generated in the run and never printed; the recovery code is never read)"
-  S1=$(evaljs "(()=>{const b=[...document.querySelectorAll('button,a,[role=button]')].find(x=>/^(حساب جديد|Create account)$/.test((x.textContent||'').trim()));if(!b)return 'no-signup-link';b.click();return 'opened'})()" | tr -d '"')
-  sleep 2
+  # The app opens on the prayer screen with no account, so there is no form until the account screen is opened.
+  NAV=$(evaljs "(()=>{if(!window.__yaqeenGo)return 'no-seam';window.__yaqeenGo({name:'account'});return 'went'})()" | tr -d '"')
+  row "# account screen: $NAV"
+  sleep 4
+  S1=none; TRIES=0
+  while [ "$TRIES" -lt 8 ]; do
+    TRIES=$((TRIES + 1))
+    S1=$(evaljs "(()=>{const b=[...document.querySelectorAll('button,a,[role=button]')].find(x=>/^(حساب جديد|Create account)$/.test((x.textContent||'').trim()));if(!b)return 'no-signup-link';b.click();return 'opened'})()" | tr -d '"')
+    [ "$S1" = "opened" ] && break
+    sleep 3
+  done
   S2=$(evaljs "(()=>{const set=(el,v)=>{const d=Object.getOwnPropertyDescriptor(el.constructor.prototype,'value').set;d.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}))};const u=document.querySelector('#yq-user'),p=document.querySelector('#yq-pw');if(!u||!p)return 'no-form';set(u,'$U');set(p,'$PW');const chips=[...document.querySelectorAll('.chips button')];if(chips[0])chips[0].click();const m=chips.find(c=>/مسلم/.test(c.textContent||''));if(m)m.click();return JSON.stringify({filled:true,chips:chips.length})})()" | tr -d '"')
   sleep 1
   S3=$(evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/^(إنشاء الحساب|Create account)$/.test((x.textContent||'').trim()));if(!b)return 'no-submit';b.click();return 'submitted'})()" | tr -d '"')
@@ -166,12 +178,15 @@ if [ "$MODE" = "signup" ]; then
   # the code screen may stand between signup and the app; acknowledge it without reading it
   S4=$(evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/^(متابعة|تم|حسناً|Continue|Done|OK)$/.test((x.textContent||'').trim()));if(!b)return 'no-ack-button';b.click();return 'acknowledged'})()" | tr -d '"')
   sleep 4
-  S5=$(evaljs "(()=>{const form=!!document.querySelector('#yq-user');const tok=Object.keys(localStorage).filter(k=>/auth-token/.test(k)).length;return JSON.stringify({formStillThere:form,tokenKeys:tok})})()" | tr -d '"')
+  S5=$(flat "$(evaljs "(()=>{const form=!!document.querySelector('#yq-user');const tok=Object.keys(localStorage).filter(k=>/auth-token/.test(k)).length;return JSON.stringify({formStillThere:form,tokenKeys:tok})})()")")
   row "# signup result: $S4 / $S5"
   case "$S5" in
     *'"formStillThere":false'*) row "# signup: the form is gone, so the app left the account screen" ;;
-    *) row "# signup: THE FORM IS STILL THERE - this may be a partial account, username $U, delete it" ;;
+    *) row "# signup: the form is still on screen, so this may be a partial account: username $U - delete it and prove the count" ;;
   esac
+  if [ "$S1" != "opened" ] || [ "$S2" = "no-form" ]; then
+    row "# signup: THE FORM WAS NEVER REACHED (link: $S1, form: $S2), so no account should exist; the count is the proof"
+  fi
   sleep 6
 else
 # The gate can take longer than one sleep to render on a cold start, and a single miss reads exactly like a
