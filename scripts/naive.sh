@@ -113,9 +113,52 @@ launch() {
 
 shot() { adb exec-out screencap -p > "$OUT/naive-$1-$2.png" 2>/dev/null; }
 
+# ==== selftest-extract begin: permission verdicts
+# The verdict is here, not in the page: the notification permission belongs to Android, the bridge cannot tap
+# a system dialog, so the answer is set with pm and the assertion is made against dumpsys plus what the app
+# claims. These live in functions, between markers, so scripts/pass-selftest.sh can extract the shipped text
+# and drive it with stubbed inputs. An assertion nobody has seen fail is not evidence, and a copy of an
+# assertion in a test proves only that the copy works.
+permission_line() {
+  adb shell dumpsys package "$PKG" 2>/dev/null | tr -d '\r' | grep -i "POST_NOTIFICATIONS" | head -2 | tr '\n' ' '
+}
+
+verdict_refused() { # verdict_refused <step json> <dumpsys line>
+  case "$2" in
+    *"granted=true"*)
+      rec "FAIL 4c the permission is granted, but this half of the step is the refusal"
+      HOLLOW=$((HOLLOW+1)) ;;
+    *)
+      rec "PERMISSION 4c confirmed refused by the device"
+      if grep -q '"claimsOn":true' "$1" 2>/dev/null; then
+        rec "FAIL 4c the permission is refused and the app still says notifications are on"
+        HOLLOW=$((HOLLOW+1))
+      else
+        rec "PASS 4c the permission is refused and the app does not claim it is on"
+      fi ;;
+  esac
+}
+
+verdict_granted() { # verdict_granted <step json> <dumpsys line>
+  case "$2" in
+    *"granted=true"*)
+      rec "PERMISSION 4e confirmed granted by the device"
+      if grep -q '"claimsOn":true' "$1" 2>/dev/null; then
+        rec "PASS 4e the permission is granted and the app says so"
+      else
+        rec "NOTE 4e the permission is granted and the app does not say so on this screen"
+      fi ;;
+    *)
+      rec "FAIL 4e pm grant did not take; the granted half was not measured"
+      HOLLOW=$((HOLLOW+1)) ;;
+  esac
+}
+# ==== selftest-extract end
+
 # assert_ok <n> <name> <what the step claims>: a step that reports its own verdict is only measured if
 # something reads that verdict. Before this, 5b and 5c wrote "ok" into their JSON and no line in the pass
 # ever looked at it, which is the same shape as a check that is never called.
+# ==== selftest-extract begin: assert_ok
 assert_ok() {
   f=$OUT/step-$1-$2.json
   if grep -q '"ok":true' "$f" 2>/dev/null; then
@@ -125,6 +168,7 @@ assert_ok() {
     HOLLOW=$((HOLLOW+1))
   fi
 }
+# ==== selftest-extract end
 
 dump() {
   for _i in 1 2 3; do
@@ -288,37 +332,14 @@ adb shell pm revoke "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
 perm_state before-the-refused-run
 run_step notify 4b
 run_step notify-after 4c
-# The verdict is here, not in the page: the system dialog belongs to Android, the bridge cannot tap it, so
-# the answer is set with pm and the assertion is made against dumpsys plus what the app claims.
-if adb shell dumpsys package "$PKG" 2>/dev/null | grep -q "POST_NOTIFICATIONS: granted=true"; then
-  rec "FAIL 4c the permission is granted, but this half of the step is the refusal"
-  HOLLOW=$((HOLLOW+1))
-else
-  rec "PERMISSION 4c confirmed refused by the device"
-  if grep -q '"claimsOn":true' "$OUT/step-4c-notify-after.json" 2>/dev/null; then
-    rec "FAIL 4c the permission is refused and the app still says notifications are on"
-    HOLLOW=$((HOLLOW+1))
-  else
-    rec "PASS 4c the permission is refused and the app does not claim it is on"
-  fi
-fi
+verdict_refused "$OUT/step-4c-notify-after.json" "$(permission_line)"
 
 say "step 4d: the notification permission, granted"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 perm_state before-the-granted-run
 run_step notify 4d
 run_step notify-after 4e
-if adb shell dumpsys package "$PKG" 2>/dev/null | grep -q "POST_NOTIFICATIONS: granted=true"; then
-  rec "PERMISSION 4e confirmed granted by the device"
-  if grep -q '"claimsOn":true' "$OUT/step-4e-notify-after.json" 2>/dev/null; then
-    rec "PASS 4e the permission is granted and the app says so"
-  else
-    rec "NOTE 4e the permission is granted and the app does not say so on this screen"
-  fi
-else
-  rec "FAIL 4e pm grant did not take; the granted half was not measured"
-  HOLLOW=$((HOLLOW+1))
-fi
+verdict_granted "$OUT/step-4e-notify-after.json" "$(permission_line)"
 
 # ---------------------------------------------------------------- step 5: sign up in a hurry
 say "step 5: sign up in a hurry"

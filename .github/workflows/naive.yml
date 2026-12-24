@@ -39,6 +39,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The pass has two authors now, and a good-faith rewrite on 24 Dec silently dropped six fixes that
+      # each cost a run to find; the next run died on the first of them in two minutes, on an app that was
+      # rendering Arabic perfectly. This runs before the emulator boots and fails loudly if any invariant
+      # is missing or any assertion has lost its ability to fail.
+      - name: Self-test the pass before it runs
+        run: sh scripts/pass-selftest.sh
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
