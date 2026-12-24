@@ -1,13 +1,13 @@
-app 1.1.11, index-CT5TOWNX.js
+app 1.1.12, index-mRIgpw2d.js
 
 Built from source, for the record:
   Source repository:  yaqeen-app-dev/yaqeen  (private)
   Branch:             build/next-after-1.1.8
-  Commit:             05d87a2 (base c89331b; the 0026 change stays unapplied)
-  Built:              2026-12-23 21:57-21:58 EET (Africa/Cairo)
+  Commit:             0003eca (human-look pass merged into ecc0c3a; base c89331b, 0026 stays unapplied)
+  Built:              2026-12-24 10:21-10:22 EET (Africa/Cairo)
   Package:            com.yaqeen.app, minSdk 23, targetSdk 36
-  sha256:             e1df842c4dbea286073775762340636ac1133858c8c61d518c818fed74617b9a
+  sha256:             48450812574011ce8f495fd497ca3217b09c44db126e9e1180665c446cd5eec7
   Size:               28497165 bytes
   Signer SHA-256:     31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93
   How it was built:   BUILD.md
-  Web bundle:         assets/public/assets/index-CT5TOWNX.js (vite --base=/)
+  Web bundle:         assets/public/assets/index-mRIgpw2d.js (vite --base=/)

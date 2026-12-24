@@ -1,3 +1,32 @@
+## 1.1.12 (versionCode 122) - 2026-12-24
+
+| | |
+| --- | --- |
+| Source | `yaqeen-app-dev/yaqeen` (private), branch `build/next-after-1.1.8` |
+| Commit | `0003eca`, the merge of the human-look pass (`ui/human-pass-1-tokens-signin`, 57a8ba2, nine commits) into the 1.1.12 line at `ecc0c3a` |
+| Built | 2026-12-24, 10:21-10:22 EET (Africa/Cairo) |
+| Result | `app-release.apk`, 28,497,165 bytes, sha256 `48450812574011ce8f495fd497ca3217b09c44db126e9e1180665c446cd5eec7` |
+| Package | `com.yaqeen.app`, versionName 1.1.12, versionCode 122, minSdk 23, targetSdk 36 |
+| Web bundle | `assets/public/assets/index-mRIgpw2d.js`, built with `vite --base=/` |
+| Signer | `CN=Yaqeen App, O=Yaqeen, L=Minya, C=EG`, SHA-256 `31:15:6B:63:...:FB:93` (the upload key) |
+
+Changed since 1.1.11: the human-look pass - the sign-in and token screens now match the rest of the
+app - merged on top of the whole 1.1.11 line, which is kept intact (the merge is 0003eca on ecc0c3a,
+716 commits of history, not a replace). The two merge conflicts were resolved by keeping the line and
+putting the look on top: Mushaf3D keeps the human-pass spread counter, the "whole surah fits on this
+spread" case and the corrected label, with the page-turn chevrons as icons inside that structure;
+QiblaScreen keeps both imports, so it has the new compass and the icon needle with its +45 bearing.
+
+Also in this build, in the client only: `is_app_admin` is asked only when there is a session (it was
+the one non-2xx call on a signed-out walk), and sign-in answers a 429 with its own Arabic line that
+promises no time the server does not keep.
+
+NOT in this build, and it is the other half of the recovery fix: the database migrations
+`0027_recovery_cooldown.sql` and `0028_recovery_timing_and_family_revoke.sql` are committed in the
+source tree but not applied to production. Until they are, a locked account still cannot say how long
+the lock lasts - the client can only speak once the server tells it. This build alone does not end
+that silence, and the record should not call it fixed.
+
 ## 1.1.11 (versionCode 121) - 2026-12-23
 
 | | |
