@@ -229,7 +229,12 @@ fresh_install || exit 1
 launch || exit 1
 LANGCHECK=$(node scripts/cdp-eval.mjs $PORT "(()=>{const t=(document.body.innerText||'');return JSON.stringify({arabic:/[\u0600-\u06FF]/.test(t),len:t.length,head:t.replace(/\s+/g,' ').slice(0,80)})})()" 2>/dev/null)
 rec "LOCALE check: $LANGCHECK"
-case "$LANGCHECK" in
+# The check reads a JSON value that has been stringified once more on its way back through the bridge,
+# so the quotes arrive escaped as \"arabic\":true and a pattern looking for "arabic":true never matches.
+# That is a false STOP on an app that is rendering Arabic perfectly (run 51572886711, whose own head text
+# was Arabic). Strip the escaping before matching, and keep the raw line for the record.
+LANGFLAT=$(printf '%s' "$LANGCHECK" | tr -d '\\')
+case "$LANGFLAT" in
   *'"arabic":true'*) rec "LOCALE ok: the app is rendering in Arabic" ;;
   *) rec "STOP the app is not in Arabic; every selector would miss and the run would measure nothing. $LANGCHECK"
      echo "app is not in Arabic" >&2; exit 1 ;;
