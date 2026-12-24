@@ -65,6 +65,28 @@ if [ "$booted" != "1" ]; then
 fi
 rec "BOOT ok after ${waited}s"
 
+# ---------------------------------------------------------------- phone language
+# The app opens in the phone's own language, and every selector in this pass is Arabic. The emulator's
+# `-prop persist.sys.locale=ar-EG` does not take on the CI images - run 51524691685 still opened in
+# English with the prop set, and scripts/set-phone-locale.sh records the same finding from run
+# 48066710406. Use the matrix's own helper rather than writing a second one: set it on the running
+# device, let the framework restart, then wait for the device again.
+say "phone language"
+if [ -f scripts/set-phone-locale.sh ]; then
+  sh scripts/set-phone-locale.sh 2>&1 | tee "$OUT/phone-locale.txt"
+else
+  rec "LOCALE scripts/set-phone-locale.sh is missing; the guest may stay in English and the pre-flight will say so"
+  : > "$OUT/phone-locale.txt"
+fi
+adb wait-for-device >/dev/null 2>&1 || true
+w=0
+while [ "$w" -lt 180 ]; do
+  b=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+  [ "$b" = "1" ] && break
+  sleep 5; w=$((w + 5))
+done
+rec "LOCALE $(tail -1 "$OUT/phone-locale.txt" 2>/dev/null)"
+
 # ---------------------------------------------------------------- helpers
 fresh_install() {
   # uninstall removes the app's data with it: this is what makes the next launch a genuine first launch
