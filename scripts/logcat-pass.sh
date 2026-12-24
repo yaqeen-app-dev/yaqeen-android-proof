@@ -250,7 +250,7 @@ if [ -f ./scripts/mergecheck-emu.sh ]; then
   sh scripts/mergecheck-emu.sh "$PORT" > "$OUT/mergecheck-console.txt" 2>&1
   MC=$?
   rec "MERGECHECK exit=$MC"
-  grep -E '^(1|1a|1b|1c|1d|2|2b) ' "$OUT/mergecheck.txt" 2>/dev/null | while read -r l; do rec "MERGECHECK $l"; done
+  grep -E '^(1|1a|1b|1c|1d|1e|2|2b) ' "$OUT/mergecheck.txt" 2>/dev/null | while read -r l; do rec "MERGECHECK $l"; done
   grep -E '^# ---- totals' "$OUT/mergecheck.txt" 2>/dev/null | while read -r l; do rec "$l"; done
 else
   rec "MERGECHECK no scripts/mergecheck-emu.sh in this checkout: D3 and D4 were not measured"

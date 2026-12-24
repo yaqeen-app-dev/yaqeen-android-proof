@@ -31,6 +31,40 @@ evaljs() { node scripts/cdp-eval.mjs "$PORT" "$1" 2>/dev/null; }
 # DID open and the answer said so in escaped quotes. Flatten before matching, always.
 flat() { printf '%s' "$1" | tr -d '\\'; }
 shot() { adb exec-out screencap -p > "$OUT/mergecheck-$1.png" 2>/dev/null; }
+# The counter, read as the label the app prints for it. One read serves rows 1, 1a, 1b, 1d and 1e, and it does
+# not depend on the label's word: it finds the leaf element whose whole text is a number pair.
+counter() {
+  evaljs "(()=>{const re=/([٠-٩0-9]+)\s*(?:من|of|\/)\s*([٠-٩0-9]+)/;const els=[...document.querySelectorAll('span,div')].filter(e=>e.children.length===0);const hit=els.map(e=>(e.textContent||'').replace(/\s+/g,' ').trim()).filter(t=>re.test(t)&&t.length<24);return hit.length?hit[0]:''})()" | tr -d '"' | tr -d '\n'
+}
+# The turn control as a coordinate target, found by the words it carries rather than by its class.
+turnbtn() {
+  evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/اقلب الصفحة|Turn page/.test(x.textContent||''));if(!b)return 'none';const r=b.getBoundingClientRect();return Math.round(r.left+r.width/2)+' '+Math.round(r.top+r.height/2)})()" | tr -d '"' | tr -d '\n'
+}
+fitsentence() {
+  evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');return /السورة كاملة في هاتين الصفحتين|whole surah fits/i.test(t)?'yes':'no'})()" | tr -d '"' | tr -d '\n'
+}
+setsurah() {
+  evaljs "(()=>{const s=document.querySelector('select[aria-label*=\"السورة\"]')||document.querySelector('select');if(!s)return 'no-select';s.value='$1';s.dispatchEvent(new Event('change',{bubbles:true}));return 'selected-$1'})()" | tr -d '"' | tr -d '\n'
+}
+# tr is byte-oriented and the Arabic-Indic digits are two bytes each, so the conversion is done where it is
+# character-aware. The selftest caught that on its first run: the digits row failed, the row was the bug.
+nums() { printf '%s' "$1" | python3 -c "
+import sys,re
+t=sys.stdin.read().translate(str.maketrans('٠١٢٣٤٥٦٧٨٩','0123456789'))
+n=re.findall(r'[0-9]+',t)
+print(n[0] if n else '-', n[1] if len(n)>1 else '-')"; }
+num1() { nums "$1" | cut -d' ' -f1; }
+num2() { nums "$1" | cut -d' ' -f2; }
+# The label's own verdict, in one place, so the row and the selftest exercise the same code: a numbers-only
+# label passes, the word this build prints today fails, and any other word is neither (a label nobody has
+# vouched for is not a pass).
+labelverdict() {
+  case "$1" in
+    *الفتحة*) echo FAIL ;;
+    *) if printf '%s' "$1" | grep -qE '^[٠-٩0-9]+ ?/ ?[٠-٩0-9]+$'; then echo PASS; else echo UNMEASURED; fi ;;
+  esac
+}
+
 
 # ---------------------------------------------------------------- selftest: the instrument, before it measures
 # Two bugs have already made this pass report a missing control that was on screen. Both were the instrument,
@@ -48,7 +82,7 @@ if [ "${1:-}" = "--selftest" ]; then
   cnt() { printf '%s' "$1" | python3 -c "
 import sys,re
 t=sys.stdin.read()
-m=re.search(r'الفتحة\s*([٠-٩0-9]+)\s*من\s*([٠-٩0-9]+)',t) or re.search(r'Spread\s*([0-9]+)\s*of\s*([0-9]+)',t,re.I)
+m=re.search(r'([٠-٩0-9]+)\s*(?:من|of|/)\s*([٠-٩0-9]+)',t)
 print('found' if m else 'missing')"; }
   [ "$(cnt 'الفتحة ٣ من ٧')" = found ] && echo "ok   the counter parses Arabic" || { echo "FAIL the counter does not parse Arabic"; bad=1; }
   [ "$(cnt 'Spread 1 of 7')" = found ] && echo "ok   the counter parses English (run 51600893402 ran in English)" || { echo "FAIL the counter does not parse English"; bad=1; }
@@ -58,6 +92,12 @@ print('found' if m else 'missing')"; }
   [ "$(mic 'Say the feature out loud')" = mic ] && echo "ok   the control labelled 'Say the feature out loud' is found as a microphone" || { echo "FAIL the microphone label this build uses is not recognised"; bad=1; }
   [ "$(mic 'Your question')" = other ] && echo "ok   a text field is not mistaken for a microphone" || { echo "FAIL a text field was read as a microphone"; bad=1; }
   [ "$(mic 'ميكروفون')" = mic ] && echo "ok   the Arabic microphone label is still recognised" || { echo "FAIL the Arabic microphone label was lost"; bad=1; }
+  # 4. the spread counter's digits, and the label row: the string this build prints today must fail 1e
+  [ "$(num1 'الفتحة ١ من ١٠٧')" = 1 ] && [ "$(num2 'الفتحة ١ من ١٠٧')" = 107 ] && echo "ok   the counter's Arabic-Indic digits parse to 1 and 107" || { echo "FAIL the counter's digits did not parse"; bad=1; }
+  [ "$(labelverdict 'الفتحة ١ من ١٠٧')" = FAIL ] && echo "ok   row 1e fails on the label the build prints today" || { echo "FAIL row 1e does not fail on الفتحة - it is not a check"; bad=1; }
+  [ "$(labelverdict '١ / ١٠٧')" = PASS ] && echo "ok   row 1e passes a numbers-only label" || { echo "FAIL row 1e does not pass a numbers-only label"; bad=1; }
+  [ "$(labelverdict 'الصفحة ١ من ١٠٧')" = UNMEASURED ] && echo "ok   row 1e neither passes nor fails a word it cannot vouch for" || { echo "FAIL row 1e vouched for a word nobody checked"; bad=1; }
+  [ "$(labelverdict '')" = UNMEASURED ] && echo "ok   an empty read is not a pass" || { echo "FAIL an empty read passed row 1e"; bad=1; }
   rm -rf "$T"
   [ "$bad" -eq 0 ] && echo "SELFTEST OK: the instrument reads the bridge, both locales, and the real microphone label"
   exit "$bad"
@@ -77,64 +117,79 @@ row "# mergecheck on the build under test, $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 row "# every line is a row with its verdict and the text it was read from"
 
 # ---------------------------------------------------------------- D3 rows: the 3D mushaf
+# The shape of this screen, read from src/screens/Mushaf3D.tsx at the commit under test (0003eca): the turn
+# button is rendered only when there is more than one spread, and on a one-spread surah the app says so in a
+# sentence instead. The counter counts SPREADS, not pages. Rows written before that was read called the absent
+# button a missing control and expected a disabled one; both were the instrument's assumption, not the app.
 row "# ---- D3 the 3D mushaf"
 evaljs "(()=>{window.__yaqeenGo&&window.__yaqeenGo({name:'mushaf3d'});return 'went'})()" >/dev/null 2>&1
 sleep 8
-S1=$(evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');const m=t.match(/الفتحة\s*([٠-٩0-9]+)\s*من\s*([٠-٩0-9]+)/)||t.match(/Spread\s*([0-9]+)\s*of\s*([0-9]+)/i);return JSON.stringify({found:!!m, raw:m?m[0]:'', body:t.slice(0,140)})})()")
+C0=$(counter)
 shot 1-before
-F1=$(flat "$S1")
-case "$F1" in
-  *'"found":true'*) verdict "1" PASS "a spread opens and its counter reads: $S1" ;;
-  *) verdict "1" UNMEASURED "no counter on screen after opening the mushaf: $S1" ;;
+if [ -n "$C0" ]; then
+  verdict "1" PASS "a spread opens and its counter reads: $C0"
+else
+  verdict "1" UNMEASURED "no counter on screen after opening the mushaf"
+fi
+
+# 1b and 1c: al-Kawthar is surah 108 and fits one spread. The counter must read one of one, the app must say
+# the whole surah fits, and it must not offer a turn there is nothing to turn.
+row "# 1b/1c surah select -> 108: $(setsurah 108)"
+sleep 4
+C1=$(counter)
+FIT=$(fitsentence)
+XY0=$(turnbtn)
+shot 1b-kawthar
+N1=$(num1 "$C1"); N2=$(num2 "$C1")
+if [ "$N1" = "1" ] && [ "$N2" = "1" ]; then
+  verdict "1b" PASS "a short surah fits one spread: $C1"
+else
+  verdict "1b" FAIL "al-Kawthar should be one spread; the counter reads: ${C1:-nothing}"
+fi
+if [ "$FIT" = "yes" ] && [ "$XY0" = "none" ]; then
+  verdict "1c" PASS "one spread: the app says the whole surah fits and offers no turn control"
+elif [ "$XY0" != "none" ]; then
+  verdict "1c" FAIL "one spread, and a turn control is offered at $XY0"
+else
+  verdict "1c" UNMEASURED "no turn control and no whole-surah sentence either"
+fi
+
+# 1d and 1e: back to al-Baqarah, the longest surah, before anything is turned.
+row "# 1d/1e surah select -> 2: $(setsurah 2)"
+sleep 4
+C2=$(counter)
+shot 1d-long
+D1=$(num1 "$C2"); D2=$(num2 "$C2")
+if [ "$D1" = "1" ] && [ "${D2:-0}" -gt 1 ]; then
+  verdict "1d" PASS "a long surah reads its counter from spread one: $C2"
+else
+  verdict "1d" FAIL "the long surah's counter should start at 1 of many: ${C2:-nothing}"
+fi
+case "$(labelverdict "$C2")" in
+  FAIL) verdict "1e" FAIL "the Arabic label says الفتحة, which is neither a spread nor a page: $C2" ;;
+  PASS) verdict "1e" PASS "the label carries numbers only, so it needs no noun in either language: $C2" ;;
+  *)    verdict "1e" UNMEASURED "the label uses a word this row cannot vouch for: ${C2:-nothing}" ;;
 esac
 
-# 1a: move one spread. A coordinate tap is allowed and must be recorded as one.
-XY=$(evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/اقلب الصفحة|Turn page/.test(x.textContent||''));if(!b)return 'none';const r=b.getBoundingClientRect();return Math.round(r.left+r.width/2)+' '+Math.round(r.top+r.height/2)})()" | tr -d '"')
+# 1a: the turn itself, on a surah with 107 spreads. This is the row the feature lives or dies on.
+XY=$(turnbtn)
 if [ "$XY" != "none" ] && [ -n "$XY" ]; then
   row "# 1a the move is a COORDINATE TAP at $XY on the turn button, with a screenshot either side"
   adb shell input tap $XY >/dev/null 2>&1
   sleep 3
-  S2=$(evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');const m=t.match(/الفتحة\s*([٠-٩0-9]+)\s*من\s*([٠-٩0-9]+)/)||t.match(/Spread\s*([0-9]+)\s*of\s*([0-9]+)/i);return JSON.stringify({raw:m?m[0]:'', body:t.slice(0,140)})})()")
+  C3=$(counter)
   shot 1a-after
-  if [ "$S2" != "$S1" ]; then verdict "1a" PASS "the counter changed after the tap: $S2" ; else verdict "1a" FAIL "the counter did not change after a coordinate tap at $XY: $S2" ; fi
+  T2=$(num1 "$C2"); T3=$(num1 "$C3")
+  if [ -n "$T3" ] && [ "$T3" = "$((T2+1))" ]; then
+    verdict "1a" PASS "the counter moved from $C2 to $C3 after the tap at $XY"
+  elif [ "$C3" = "$C2" ]; then
+    verdict "1a" FAIL "the counter did not change after a coordinate tap at $XY: $C3"
+  else
+    verdict "1a" UNMEASURED "the counter changed, but not by one spread: $C2 -> ${C3:-nothing}"
+  fi
 else
-  verdict "1a" UNMEASURED "no turn button in the DOM, so no spread could be moved"
+  verdict "1a" UNMEASURED "no turn button on al-Baqarah, where there are 107 spreads to turn"
 fi
-
-# 1b: the whole-surah-fits case. Al-Kawthar is surah 108. The surah list in this build is a <select>, so the
-# select is driven first; the smallest visible element carrying the label is recorded either way, with its
-# rectangle, so the row has a coordinate target if the select ever stops being one.
-TARGET=$(evaljs "(()=>{const vis=e=>{const r=e.getBoundingClientRect();const s=getComputedStyle(e);return r.width>4&&r.height>4&&s.display!=='none'&&s.visibility!=='hidden'};const c=[...document.querySelectorAll('*')].filter(vis).filter(e=>/الكوثر/.test((e.innerText||'').replace(/\s+/g,' ').trim())).sort((a,b)=>(a.innerText||'').length-(b.innerText||'').length)[0];if(!c)return 'none';const r=c.getBoundingClientRect();return JSON.stringify({text:(c.innerText||'').replace(/\s+/g,' ').trim().slice(0,40),x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),w:Math.round(r.width),h:Math.round(r.height)})})()")
-row "# 1b surah label target (smallest element carrying it, with its rectangle): $TARGET"
-evaljs "(()=>{const s=document.querySelector('select[aria-label*=\"السورة\"]')||document.querySelector('select');if(!s)return 'no-select';s.value='108';s.dispatchEvent(new Event('change',{bubbles:true}));return 'selected-108'})()" > "$OUT/mergecheck-1b-select.txt" 2>&1
-sleep 4
-S3=$(evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');const m=t.match(/الفتحة\s*([٠-٩0-9]+)\s*من\s*([٠-٩0-9]+)/)||t.match(/Spread\s*([0-9]+)\s*of\s*([0-9]+)/i);const has=/الكوثر|Kawthar|Al-Kawthar/i.test(t);return JSON.stringify({raw:m?m[0]:'', kawtharOnScreen:has, body:t.slice(0,160)})})()")
-shot 1b-kawthar
-F3=$(flat "$S3")
-case "$F3" in
-  *'من ١'*|*'من 1'*|*'of 1'*) verdict "1b" PASS "a short surah fits one spread: $S3" ;;
-  *) if echo "$F3" | grep -q '"kawtharOnScreen":true'; then verdict "1b" FAIL "الكوثر is on screen but the spread count is not 1: $S3"; else verdict "1b" UNMEASURED "could not select الكوثر: $(head -c 120 "$OUT/mergecheck-1b-select.txt")"; fi ;;
-esac
-
-# 1c: with one spread there is nothing to turn, and the turn control must say so.
-S4=$(evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/اقلب الصفحة|Turn page/.test(x.textContent||''));return JSON.stringify({present:!!b, disabled:b?!!b.disabled:null})})()")
-F4=$(flat "$S4")
-case "$F4" in
-  *'"disabled":true'*) verdict "1c" PASS "the turn control is disabled when there is one spread: $S4" ;;
-  *'"present":false'*) verdict "1c" UNMEASURED "no turn control rendered at all: $S4" ;;
-  *) verdict "1c" FAIL "the turn control is enabled on a single-spread surah: $S4" ;;
-esac
-
-# 1d: back to a long surah, and the counter must be readable again from spread one.
-evaljs "(()=>{const s=document.querySelector('select[aria-label*=\"السورة\"]')||document.querySelector('select');if(!s)return 'no-select';s.value='2';s.dispatchEvent(new Event('change',{bubbles:true}));return 'selected-2'})()" >/dev/null 2>&1
-sleep 4
-S5=$(evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');const m=t.match(/الفتحة\s*([٠-٩0-9]+)\s*من\s*([٠-٩0-9]+)/)||t.match(/Spread\s*([0-9]+)\s*of\s*([0-9]+)/i);return JSON.stringify({raw:m?m[0]:''})})()")
-shot 1d-long
-F5=$(flat "$S5")
-case "$F5" in
-  *'الفتحة'*|*'Spread'*) verdict "1d" PASS "a long surah reads its counter again: $S5" ;;
-  *) verdict "1d" UNMEASURED "no counter after switching back to a long surah: $S5" ;;
-esac
 
 # ---------------------------------------------------------------- D4 rows: the assistant's microphone
 row "# ---- D4 the assistant sheet"
