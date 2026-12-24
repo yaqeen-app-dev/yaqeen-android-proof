@@ -39,8 +39,9 @@ shot() { timeout 40 adb exec-out screencap -p > "$OUT/$1" 2>/dev/null; }
 SALAH="1:takbir:0:22 2:qiyam:22:100 3:ruku:100:162 4:rise:162:210 5:sujud:210:292 6:julus:292:338 7:sujud2:318:292 8:tashahhud:338:398 9:salam:398:450"
 WUDU="1:niyyah:0:10 2:hands:10:46 3:mouth-nose:46:94 4:face:94:128 5:arms:128:168 6:head:168:228 7:feet:228:322"
 
+LANG_CODE="${LOTTIE_LANG:-en}"
 setmode() {
-  node scripts/cdp-eval.mjs "$PORT" "(() => { window.__lottieMode = { seq: '$1', index: $2, mode: '$3', expectMove: $4, expect: { from: $5, to: $6 } }; return { ok: true }; })()" > "$OUT/lottie-setup.txt" 2>&1
+  node scripts/cdp-eval.mjs "$PORT" "(() => { window.__lottieMode = { seq: '$1', index: $2, mode: '$3', expectMove: $4, lang: '$LANG_CODE', expect: { from: $5, to: $6 } }; return { ok: true }; })()" > "$OUT/lottie-setup.txt" 2>&1
 }
 
 run_step() {
@@ -58,7 +59,7 @@ run_step() {
   setmode "$seq" $((n - 1)) rest "$expectmove" "$from" "$to"
   res=$(node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-lottie-guide.js 2>&1)
   echo "$res" > "$OUT/lottie-$seq-$n-$id.json"
-  shot "lottie-$seq-$n-$id.png"
+  shot "lottie-$LANG_CODE-$seq-$n-$id.png"
 
   # 2. the drawing's own markup, so the picture on the device can be rendered off-device and
   #    compared with the reference render of the same hold frame.
@@ -69,7 +70,7 @@ run_step() {
   setmode "$seq" $((n - 1)) verify "$expectmove" "$from" "$to"
   ver=$(node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-lottie-guide.js 2>&1)
   echo "$ver" > "$OUT/lottie-$seq-$n-$id.verify.json"
-  shot "lottie-$seq-$n-$id-after.png"
+  shot "lottie-$LANG_CODE-$seq-$n-$id-after.png"
 
   mv=$(printf '%s' "$res" | grep -o '"moved":true' | head -1); moved=no; [ -n "$mv" ] && moved=yes
   fr=$(printf '%s' "$res" | grep -o '"from":[0-9]*,"to":[0-9]*' | head -1)

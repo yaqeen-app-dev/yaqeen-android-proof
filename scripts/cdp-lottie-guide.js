@@ -60,6 +60,15 @@
     return out;
   }
 
+  // The guide exists in both languages and the Arabic copy is longer, so the language is an input to
+  // the check rather than an accident of the phone. The tour seam writes the same setting the user
+  // changes on the settings screen.
+  if (mode.lang && window.__yaqeenTest) {
+    window.__yaqeenTest.update({ lang: mode.lang });
+    await wait(600);
+  }
+  out.lang = mode.lang || null;
+
   // rest (and timing, which is rest plus a replay with the frame intervals sampled)
   go({ name: 'home' });
   await wait(400);

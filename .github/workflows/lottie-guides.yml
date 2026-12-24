@@ -18,6 +18,10 @@ on:
         description: 'Expected sha256 of the APK; the run stops on a mismatch'
         default: ''
         required: false
+      lang:
+        description: 'Guide language to render: en or ar'
+        default: 'en'
+        required: false
 
 jobs:
   lottie:
@@ -83,7 +87,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
           disable-animations: false
           script: |
-            sh scripts/lottie-ondevice.sh app-under-test.apk artifacts
+            LOTTIE_LANG="${{ inputs.lang || 'en' }}" sh scripts/lottie-ondevice.sh app-under-test.apk artifacts
 
       - name: Keep the evidence
         if: always()
