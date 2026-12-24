@@ -69,7 +69,10 @@ jobs:
           # without these props the app opens in English, every Arabic selector misses, and the
           # pass comes back green having measured the welcome screen ten times (run 51522547379).
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
-          script: sh scripts/naive.sh naive-under-test.apk
+          # The status of the pass is printed as a number, on the same line as the pipeline, because
+          # a status captured on its own line comes back empty and an empty status exits 0.
+          script: |
+            ( set -o pipefail; sh scripts/naive.sh naive-under-test.apk 2>&1 | tee artifacts/naive-console.txt ); echo "naive exit status: $?" | tee artifacts/naive-status.txt
 
       - name: Upload the evidence
         if: always()

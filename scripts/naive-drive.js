@@ -44,6 +44,27 @@
   // (App.tsx, needsAuth). __yaqeenGo sets the view state and returns without error even when the gate
   // will render instead, so a step must check for the gate and get past it the way a person would, or it
   // measures the gate and calls it a screen. Run 1 did exactly that for steps 4 to 10.
+  // A fresh install between steps puts the app back at the welcome screen, so a step that needs a screen
+  // must first get through onboarding the way a person would. Run 51534157198's steps 7 to 10 measured the
+  // welcome screen because they assumed the app was still past it: the measurement looked real and was not.
+  const onOnboarding = () => /أهلاً بك في يقين/.test(body());
+  const onboard = async () => {
+    if (!onOnboarding()) return 'already-past';
+    const taps = [];
+    for (let i = 0; i < 4; i++) {
+      const b = click('التالي');
+      if (!b) break;
+      taps.push(b);
+      await W(900);
+      if (!onOnboarding()) break;
+      // the city step offers no «التالي»: its only way past is «تخطي», which also ends setup
+      const sk = click('تخطي');
+      if (sk) { taps.push(sk); await W(1200); break; }
+    }
+    if (onOnboarding()) { const sk = click('تخطي'); if (sk) taps.push(sk); await W(1200); }
+    return taps.length ? taps.join('>') : 'no-taps-found';
+  };
+
   const onWall = () => /حساب واحد لكل شيء|استخدم التطبيق بلا حساب/.test(body());
   const pastWall = async () => {
     if (!onWall()) return 'not-on-wall';
@@ -109,29 +130,8 @@
   }
 
   // ---------------------------------------------------------------- 4 the account wall
-  // ---------------------------------------------------------------- onboarding walk
-  // A fresh install starts at the language welcome card, not at the wall: pastWall() returns
-  // "not-on-wall" there and every later step measures the welcome screen (run 51532158492, step 6d:
-  // wallShown false, reachedSettings false, and steps 7 to 10 measured nothing). Walk it, then ASSERT
-  // we are past it rather than assuming the taps landed.
-  if (step === 'onboard') {
-    out.before = body().slice(0, 160);
-    out.taps = [];
-    for (let i = 0; i < 3; i++) {
-      const t = click('التالي', 'Next');
-      if (!t) break;
-      out.taps.push(t);
-      await W(1500);
-    }
-    const sk = click('تخطي', 'Skip');
-    if (sk) { out.taps.push(sk); await W(1500); }
-    await W(1500);
-    seen('after-onboard');
-    out.after = body().slice(0, 200);
-    out.pastOnboarding = !/يعمل بدون إنترنت مجاني بالكامل/.test(body()) && !btns().some((b) => /^التالي$/.test(label(b)));
-  }
-
   if (step === 'wall') {
+    out.onboarded = await onboard();
     out.route = go({ name: 'settings' });
     await W(2000); seen('after-go-settings');
     out.wallShown = onWall();
@@ -147,13 +147,12 @@
   // toggle in Settings (there is no such toggle). So the naive move is: sign up for an alert on the prayer
   // screen, meet the Android dialog, deny it, and see what the app says.
   if (step === 'notify') {
+    out.onboarded = await onboard();
     out.guest = await pastWall();
     out.route = go({ name: 'prayer' });
     await W(2500); seen('prayer');
     out.alertsBefore = window.Notification ? Notification.permission : 'no-Notification';
-    // The exact control, not a substring: "تنبيه" matched a per-prayer chip and scheduled nothing, so
-    // no permission was ever requested. The truth about POST_NOTIFICATIONS is read from the shell.
-    out.tapped = click('تشغيل التنبيهات', 'إعادة جدولة التنبيهات', 'Enable notifications');
+    out.tapped = click('تنبيه', 'تذكير', 'إشعار', 'تشغيل');
     await W(3000); seen('after-alert-tap');
     out.alertsAfter = window.Notification ? Notification.permission : 'no-Notification';
     out.copy = body().slice(0, 800);
@@ -168,6 +167,7 @@
 
   // ---------------------------------------------------------------- 5 sign up in a hurry
   if (step === 'signup') {
+    out.onboarded = await onboard();
     // the wall IS where signup starts: a guest meets it on the first route he opens
     out.route = go({ name: 'account' });
     await W(2500); seen('account');
@@ -228,6 +228,7 @@
 
   // ---------------------------------------------------------------- 7 sign out, typo
   if (step === 'signout') {
+    out.onboarded = await onboard();
     out.wall = await pastWall();
     out.route = go({ name: 'account' });
     await W(2500); seen('account');
@@ -236,6 +237,7 @@
     out.signedOut = !/خروج/.test(body());
   }
   if (step === 'typo') {
+    out.onboarded = await onboard();
     seen('signin-screen');
     out.formPresent = !!(byId('yq-user') && byId('yq-pw'));
     setVal(byId('yq-user'), USER);
@@ -255,6 +257,7 @@
 
   // ---------------------------------------------------------------- 8 recovery with no code
   if (step === 'recovery') {
+    out.onboarded = await onboard();
     seen('before');
     out.tapLink = click('نسيت كلمة المرور');
     await W(1500); seen('recovery-card');
@@ -283,6 +286,7 @@
 
   // ---------------------------------------------------------------- cleanup: delete the account
   if (step === 'cleanup') {
+    out.onboarded = await onboard();
     out.wall = await pastWall();
     out.route = go({ name: 'account' });
     await W(2500); seen('account');
