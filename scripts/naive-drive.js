@@ -117,12 +117,12 @@
   if (step === 'signup') {
     out.route = go({ name: 'account' });
     await W(2500); seen('account');
-    out.registerTab = click('إنشاء حساب', 'حساب جديد', 'تسجيل حساب');
+    out.registerTab = click('إنشاء حساب', 'حساب جديد', 'تسجيل حساب');  // the ghost switch on the sign-in card
     await W(1500); seen('register-form');
     setVal(byId('yq-user'), USER);
     setVal(byId('yq-pw'), PASS);
     await W(300);
-    out.submitIncomplete = click('إنشاء حساب', 'إنشاء', 'تسجيل', 'متابعة');
+    out.submitIncomplete = click('إنشاء الحساب', 'إنشاء', 'متابعة');
     await W(2500); seen('after-incomplete-submit');
     out.incompleteMessage = (body().match(/أكمل[^.]{0,140}/) || [''])[0];
     // now fill the profile the way a person eventually would
@@ -133,7 +133,7 @@
     const muslim = find('مسلم جديد', 'new Muslim', 'مسلم');
     if (muslim) { muslim.el.click(); await W(400); }
     seen('register-filled');
-    out.submitFull = click('إنشاء حساب', 'إنشاء', 'تسجيل', 'متابعة');
+    out.submitFull = click('إنشاء الحساب', 'إنشاء', 'متابعة');
     await W(5000); seen('after-submit');
     out.codeModal = /كود الاسترجاع/.test(body());
     out.codeShown = (body().match(/\b\d{6}\b/) || [''])[0];
@@ -211,7 +211,7 @@
     const pw = [...document.querySelectorAll('input')].filter((i) => i.type === 'password' || i.id === 'yq-pw');
     if (pw.length) setVal(pw[pw.length - 1], 'NaivePass54321');
     await W(300);
-    out.submit = click('استعد', 'استعادة', 'تغيير', 'حفظ') || (primary() ? 'primary' : null);
+    out.submit = click('استعادة', 'استعد', 'غيّر كلمة المرور', 'تغيير', 'حفظ') || (primary() ? 'primary' : null);
     if (out.submit === 'primary') primary().click();
     await W(5000); seen('after-wrong-code');
     out.reply = body().slice(0, 500);
