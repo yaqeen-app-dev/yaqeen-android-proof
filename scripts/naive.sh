@@ -95,7 +95,13 @@ launch() {
     S=$(sock_now) && [ -n "$S" ] && adb forward tcp:$PORT localabstract:"$S" >/dev/null 2>&1 && return 0
     i=$((i + 1))
   done
-  rec "LAUNCH no devtools socket after 24s"
+  # A launch failure used to leave nothing behind to explain it: the pass exits before any logcat is
+  # written, so the artifact was three files and the reason was nowhere. Dump what would explain it first.
+  adb shell pidof "$PKG" > artifacts/launch-pid.txt 2>&1 || true
+  adb shell dumpsys window 2>/dev/null | grep -iE 'mCurrentFocus|mFocusedApp' > artifacts/launch-focus.txt 2>&1 || true
+  adb shell cat /proc/net/unix 2>/dev/null | grep -i devtools > artifacts/launch-sockets.txt 2>&1 || true
+  adb logcat -d > artifacts/launch-logcat.txt 2>&1 || true
+  rec "LAUNCH no devtools socket after 24s (pid=$(cat artifacts/launch-pid.txt 2>/dev/null | tr -d '\r'), sockets=$(wc -l < artifacts/launch-sockets.txt 2>/dev/null), logcat=artifacts/launch-logcat.txt)"
   return 1
 }
 
