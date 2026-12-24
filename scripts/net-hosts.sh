@@ -222,11 +222,15 @@ if [ "$MODE" = "signup" ]; then
   # the code screen may stand between signup and the app; acknowledge it without reading it
   S4=$(evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/^(متابعة|تم|حسناً|Continue|Done|OK)$/.test((x.textContent||'').trim()));if(!b)return 'no-ack-button';b.click();return 'acknowledged'})()" | tr -d '"')
   sleep 4
-  S5=$(flat "$(evaljs "(()=>{const form=!!document.querySelector('#yq-user');const tok=Object.keys(localStorage).filter(k=>/auth-token/.test(k)).length;return JSON.stringify({formStillThere:form,tokenKeys:tok})})()")")
+  # The form's presence is not the signal: the account panel stays mounted behind the recovery-code screen, so
+  # run 51618127729 called a created account "still on the form". The signals are the code screen and the
+  # session token.
+  S5=$(flat "$(evaljs "(()=>{const t=(document.body.innerText||'');const code=/كود الاسترجاع|recovery code/i.test(t);const confirmField=[...document.querySelectorAll('input')].some(i=>/الرقم مرة أخرى|the code again/i.test((i.getAttribute('placeholder')||'')+(i.getAttribute('aria-label')||'')));const tok=Object.keys(localStorage).filter(k=>/auth-token/.test(k)).length;return JSON.stringify({codeScreen:code,confirmField:confirmField,tokenKeys:tok})})()")")
   row "# signup result: $S4 / $S5"
   case "$S5" in
-    *'"formStillThere":false'*) row "# signup: the form is gone, so the app left the account screen" ;;
-    *) row "# signup: the form is still on screen, so this may be a partial account: username $U - delete it and prove the count" ;;
+    *'"codeScreen":true'*) row "# signup: THE ACCOUNT WAS CREATED - the recovery-code screen is up for $U; delete it by email and prove the count in the same turn" ;;
+    *'"tokenKeys":0'*) row "# signup: no session token and no code screen, so no account should exist for $U; the count is the proof" ;;
+    *) row "# signup: a session token exists for $U, so an account was created even without the code screen; delete it and prove the count" ;;
   esac
   if [ "$S1" != "opened" ] || [ "$S2" = "no-form" ]; then
     row "# signup: THE FORM WAS NEVER REACHED (link: $S1, form: $S2), so no account should exist; the count is the proof"
