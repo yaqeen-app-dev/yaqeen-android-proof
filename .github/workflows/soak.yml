@@ -1,0 +1,99 @@
+name: soak
+
+# Memory pressure and a long session cannot be measured from a browser: the app has to be held open
+# on a real Android guest for hours. This job does that on a build nobody is using, so the first
+# hours-long session happens here rather than on a phone.
+#
+# What it records, every interval: dumpsys meminfo for the package (Pss total, Java heap), whether
+# the process is still alive, the activity it is showing, and the count of low-memory / ANR lines in
+# logcat since the previous sample. Each sample is printed as one line so a 2-hour run is readable in
+# the job log, and every full dump is uploaded as an artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: 'How long to hold the app open (hours, 0.25 = 15 minutes)'
+        default: '2'
+        required: false
+      apk:
+        description: 'APK path in this repo'
+        default: 'app-release.apk'
+        required: false
+      api:
+        description: 'Android API level for the guest'
+        default: '34'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+
+      - name: Hold the app open and sample memory
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api }}
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            set -u
+            mkdir -p artifacts
+            PKG=com.yaqeen.app
+            MINUTES=$(python3 -c "print(int(float('${{ inputs.hours }}')*60))")
+            INTERVAL=10
+            echo "== install"
+            timeout 240 adb install "${{ inputs.apk }}" 2>&1 | tee artifacts/install.txt
+            adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null || true
+            adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+            for _i in $(seq 1 30); do adb shell pidof $PKG | grep -q . && break; sleep 2; done
+            adb logcat -c
+            echo "sample,elapsed_min,alive,pss_kb,java_heap_kb,screen,lmgk_since,anr_since" | tee artifacts/soak-samples.csv
+            n=0
+            while [ "$n" -lt "$MINUTES" ]; do
+              sleep $((INTERVAL * 60))
+              n=$((n + INTERVAL))
+              f="artifacts/meminfo-$n.txt"
+              adb shell dumpsys meminfo $PKG > "$f" 2>&1 || true
+              pss=$(awk '/TOTAL/{print $2; exit}' "$f" | tr -d ' ')
+              heap=$(awk '/TOTAL/{print $6; exit}' "$f" | tr -d ' ')
+              alive=$(adb shell pidof $PKG 2>/dev/null | tr -d '\r' | head -c 40)
+              [ -n "$alive" ] && alive=yes || alive=no
+              screen=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 -o "$PKG/[A-Za-z0-9_.]*" | head -1)
+              lmgk=$(adb logcat -d 2>/dev/null | grep -c -i "lowmemorykiller\|onTrimMemory" || true)
+              anr=$(adb logcat -d 2>/dev/null | grep -c -i "ANR in $PKG" || true)
+              echo "$n,$n,$alive,${pss:-?},${heap:-?},${screen:-?},$lmgk,$anr" | tee -a artifacts/soak-samples.csv
+              echo "  meminfo: $(grep -m1 'TOTAL' "$f" || echo 'no TOTAL line')"
+            done
+            adb logcat -d > artifacts/logcat.txt 2>&1 || true
+            echo "== logcat tail"
+            tail -200 artifacts/logcat.txt
+            echo "== crash buffer"
+            adb logcat -b crash -d 2>&1 | tail -100 || true
+
+      - name: Print the sample table
+        if: always()
+        run: |
+          if [ -f artifacts/soak-samples.csv ]; then cat artifacts/soak-samples.csv; else echo "no samples were taken"; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soak-artifacts
+          path: artifacts/
+          if-no-files-found: warn
