@@ -8,6 +8,7 @@
 #   auto   use whatever state the app is in (a signed-in session gives the account set)
 #   guest  clear the app's data first, so the sweep enters through the app's own no-account path
 set -u
+. "$(dirname "$0")/adb-bounded.sh"
 
 PORT="${1:-9223}"
 OUT="${2:-artifacts}"

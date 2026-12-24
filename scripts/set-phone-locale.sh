@@ -8,6 +8,7 @@
 # Best effort by design: if adb root is refused on this image, the harness still sets the language inside
 # the page, and app_opens_in_the_phones_language reports the truth rather than being papered over.
 set -u
+. "$(dirname "$0")/adb-bounded.sh"
 adb root >/dev/null 2>&1 || true
 sleep 3
 adb shell setprop persist.sys.locale ar-EG >/dev/null 2>&1 || true

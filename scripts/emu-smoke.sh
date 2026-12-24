@@ -3,6 +3,7 @@
 # Every adb call has its own timeout: a bare adb command can block forever when the device goes
 # offline, and a hung run used to eat the whole job with nothing in the log to show for it.
 set -u
+. "$(dirname "$0")/adb-bounded.sh"
 mkdir -p artifacts
 say() { echo "[smoke $(date -u +%H:%M:%S)] $*"; }
 ADB="timeout 60 adb"

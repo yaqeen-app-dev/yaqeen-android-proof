@@ -12,6 +12,7 @@
 # It records facts, not verdicts. Whether a screen is a dead end or just unclear is judged when the
 # artifacts are read, by the agent writing the pass - a shell script cannot read Arabic copy.
 set -u
+. "$(dirname "$0")/adb-bounded.sh"
 
 APK="${1:?usage: naive.sh <apk> [expected sha256]}"
 EXPECT="${2:-48450812574011ce8f495fd497ca3217b09c44db126e9e1180665c446cd5eec7}"
