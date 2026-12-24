@@ -174,8 +174,20 @@ if [ "$MODE" = "signup" ]; then
   esac
   sleep 6
 else
-SKIP=$(evaljs "(()=>{const b=[...document.querySelectorAll('button,a,[role=button]')].find(x=>/^(تخطي|Skip|استخدم التطبيق بلا حساب|Use without an account)$/.test((x.textContent||'').trim()));if(!b)return 'none';b.click();return 'tapped '+((b.textContent||'').trim().slice(0,24))})()" | tr -d '"')
-row "# guest entry: $SKIP"
+# The gate can take longer than one sleep to render on a cold start, and a single miss reads exactly like a
+# screen without the button: run 51609172964 recorded "guest entry: none" with a bridge that answered 1+1.
+SKIP=none; TRIES=0
+while [ "$TRIES" -lt 8 ]; do
+  TRIES=$((TRIES + 1))
+  SKIP=$(evaljs "(()=>{const b=[...document.querySelectorAll('button,a,[role=button]')].find(x=>/^(تخطي|Skip|استخدم التطبيق بلا حساب|Use the app without an account)$/.test((x.textContent||'').trim()));if(!b)return 'none';b.click();return 'tapped '+((b.textContent||'').trim().slice(0,24))})()" | tr -d '"')
+  case "$SKIP" in tapped*) break ;; esac
+  sleep 3
+done
+row "# guest entry: $SKIP (after $TRIES tries)"
+if [ "$SKIP" = "none" ]; then
+  BODY=$(evaljs "(()=>((document.body.innerText||'').replace(/\s+/g,' ').trim().slice(0,160)))()" | tr -d '"')
+  row "# what was on screen instead: ${BODY:-nothing readable}"
+fi
 sleep 6
 fi
 adb exec-out screencap -p > "$OUT/net-hosts-screen.png" 2>/dev/null

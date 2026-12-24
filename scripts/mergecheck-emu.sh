@@ -45,8 +45,15 @@ counter() {
 turnbtn() {
   evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/اقلب الصفحة|Turn page/.test(x.textContent||''));if(!b)return 'none';const r=b.getBoundingClientRect();return Math.round(r.left+r.width/2)+' '+Math.round(r.top+r.height/2)})()" | tr -d '"' | tr -d '\n'
 }
-viewport() { evaljs "(()=>String(window.innerWidth||0))()" | tr -d '"' | tr -d '\n'; }
-devicesize() { adb shell wm size 2>/dev/null | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | head -1 | tr -d '\r'; }
+viewport() { evaljs "(()=>String(window.innerWidth||0)+' '+String(window.innerHeight||0))()" | tr -d '"' | tr -d '\n'; }
+# The override, when there is one, is the display; the physical line is not. Run 51608094146 and 51609172964 both
+# tapped 868,1866 because this returned the physical 1080 while the screen was 728 wide.
+devicesize() {
+  adb shell wm size 2>/dev/null | tr -d '\r' | awk '
+    /Override size:/ { split($3, a, "x"); ow=a[1]; oh=a[2] }
+    /Physical size:/ { split($3, a, "x"); pw=a[1]; ph=a[2] }
+    END { if (ow) print ow, oh; else print pw, ph }'
+}
 fitsentence() {
   evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');return /السورة كاملة في هاتين الصفحتين|whole surah fits/i.test(t)?'yes':'no'})()" | tr -d '"' | tr -d '\n'
 }
@@ -188,18 +195,22 @@ esac
 XY=$(turnbtn)
 if [ "$XY" != "none" ] && [ -n "$XY" ]; then
   CSSX=$(echo "$XY" | cut -d' ' -f1); CSSY=$(echo "$XY" | cut -d' ' -f2)
-  DEVW=$(devicesize | cut -d' ' -f1); VW=$(viewport)
+  DS=$(devicesize); DEVW=$(echo "$DS" | cut -d' ' -f1); DEVH=$(echo "$DS" | cut -d' ' -f2)
+  VP=$(viewport); VW=$(echo "$VP" | cut -d' ' -f1); VH=$(echo "$VP" | cut -d' ' -f2)
+  # The WebView does not start at the top of the display: the status bar sits above it. Its offset is what is
+  # left of the display height once the viewport has been scaled, so the tap is offset + css*scale.
   TAP=$(python3 -c "
-import sys
 try:
-    x,y,w,v = $CSSX,$CSSY,int('$DEVW'),int('$VW')
-    s = w/v
-    print(int(round(x*s)), int(round(y*s)), round(s,3))
+    x,y = $CSSX, $CSSY
+    w,h,vw,vh = int('$DEVW'), int('$DEVH'), int('$VW'), int('$VH')
+    s = w/vw
+    top = h - vh*s
+    print(int(round(x*s)), int(round(top + y*s)), round(s,3), int(round(top)))
 except Exception:
-    print('', '', '')
+    print('', '', '', '')
 " 2>/dev/null)
-  TX=$(echo "$TAP" | cut -d' ' -f1); TY=$(echo "$TAP" | cut -d' ' -f2); TS=$(echo "$TAP" | cut -d' ' -f3)
-  row "# 1a the move is a COORDINATE TAP at $TX,$TY on the turn button: css $CSSX,$CSSY x scale $TS (device width $DEVW / viewport $VW), with a screenshot either side"
+  TX=$(echo "$TAP" | cut -d' ' -f1); TY=$(echo "$TAP" | cut -d' ' -f2); TS=$(echo "$TAP" | cut -d' ' -f3); TT=$(echo "$TAP" | cut -d' ' -f4)
+  row "# 1a the move is a COORDINATE TAP at $TX,$TY on the turn button: css $CSSX,$CSSY x scale $TS, plus $TT of status-bar offset (display ${DEVW}x${DEVH}, viewport ${VW}x${VH}), with a screenshot either side"
   adb shell input tap "$TX" "$TY" >/dev/null 2>&1
   sleep 3
   C3=$(counter)
