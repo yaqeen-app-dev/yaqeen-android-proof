@@ -66,6 +66,10 @@ jobs:
 
       - name: Run the naive pass
         uses: reactivecircus/android-emulator-runner@v2
+        # One account per run: two runs sharing a name would sign up as each other and each run's exit trap
+        # would delete the account the other was using, landing a mysterious red on whichever finished second.
+        env:
+          NAIVE_USER: zz_naive_${{ github.run_id }}
         with:
           api-level: ${{ inputs.api }}
           target: default

@@ -18,7 +18,10 @@ EXPECT="${2:-48450812574011ce8f495fd497ca3217b09c44db126e9e1180665c446cd5eec7}"
 PKG=com.yaqeen.app
 OUT=artifacts
 PORT=9223
-USER_NAME=zz_naive_111
+# The account name is per run. Two concurrent runs sharing zz_naive_111 would sign up as each other, and
+# each run's exit trap would delete the account the other was using - a mysterious red in whichever
+# run finished second. zz_naive_<run_id> is the same shape the sweep's pattern already matches.
+USER_NAME="${NAIVE_USER:-zz_naive_111}"
 USER_PASS=NaivePass12345
 # The account is deleted on any exit, including failure and SIGTERM, from its credentials rather than
 # through the app: the run that leaves an account behind is the one whose app never signed in.
