@@ -123,7 +123,7 @@
       still = 0;
       settled = now;
     }
-    if (still >= 12) break;
+    if (still >= 25) break;
     await wait(100);
   }
   out.settleMs = Date.now() - settleStart;
