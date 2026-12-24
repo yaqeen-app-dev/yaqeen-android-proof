@@ -14,7 +14,10 @@ adb() {
     wait-for-device|wait-for-*)           _b="${ADB_WAIT_BOUND:-900}" ;;
     *)                                    _b="${ADB_BOUND:-60}" ;;
   esac
-  timeout "$_b" command adb "$@"
+  if [ -z "${_ADB_BIN:-}" ]; then
+    _ADB_BIN=$(command -v adb) || { echo "::error::adb is not on PATH"; return 127; }
+  fi
+  timeout "$_b" "$_ADB_BIN" "$@"
   _rc=$?
   if [ "$_rc" -eq 124 ]; then
     echo "::error::BOUND HIT: adb $* exceeded ${_b}s (bounded out, not an app result)"
