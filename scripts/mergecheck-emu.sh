@@ -32,6 +32,37 @@ evaljs() { node scripts/cdp-eval.mjs "$PORT" "$1" 2>/dev/null; }
 flat() { printf '%s' "$1" | tr -d '\\'; }
 shot() { adb exec-out screencap -p > "$OUT/mergecheck-$1.png" 2>/dev/null; }
 
+# ---------------------------------------------------------------- selftest: the instrument, before it measures
+# Two bugs have already made this pass report a missing control that was on screen. Both were the instrument,
+# not the app: the bridge escaping its own JSON, and a screen-text reader written in one language while the
+# app rendered in the other. A check that cannot match looks exactly like a check that found nothing, so the
+# instrument is tested against the exact strings the failing runs recorded, before any row is written.
+if [ "${1:-}" = "--selftest" ]; then
+  T=$(mktemp -d); bad=0
+  # 1. the bridge escapes its answer once more: {"sheet":true} must still be readable as "sheet":true
+  RAW='{"sheet":true,"count":2}'
+  ESCAPED=$(printf '%s' "$RAW" | sed 's/"/\\"/g')
+  F=$(printf '%s' "$ESCAPED" | tr -d '\\')
+  case "$F" in *'"sheet":true'*) echo "ok   the bridge's escaped answer is readable after flat(): $F" ;; *) echo "FAIL flat() did not unescape the bridge's answer: $F"; bad=1 ;; esac
+  # 2. the counter, in both locales, from the strings the app actually renders
+  cnt() { printf '%s' "$1" | python3 -c "
+import sys,re
+t=sys.stdin.read()
+m=re.search(r'الفتحة\s*([٠-٩0-9]+)\s*من\s*([٠-٩0-9]+)',t) or re.search(r'Spread\s*([0-9]+)\s*of\s*([0-9]+)',t,re.I)
+print('found' if m else 'missing')"; }
+  [ "$(cnt 'الفتحة ٣ من ٧')" = found ] && echo "ok   the counter parses Arabic" || { echo "FAIL the counter does not parse Arabic"; bad=1; }
+  [ "$(cnt 'Spread 1 of 7')" = found ] && echo "ok   the counter parses English (run 51600893402 ran in English)" || { echo "FAIL the counter does not parse English"; bad=1; }
+  [ "$(cnt '3D Mushaf An open book')" = missing ] && echo "ok   the counter finds nothing on a screen without one" || { echo "FAIL the counter invented a counter"; bad=1; }
+  # 3. the microphone, by what this build actually calls it
+  mic() { printf '%s' "$1" | grep -qiE 'ميكروفون|mic|record|تسجيل|صوت|out loud|voice|speak|listen' && echo mic || echo other; }
+  [ "$(mic 'Say the feature out loud')" = mic ] && echo "ok   the control labelled 'Say the feature out loud' is found as a microphone" || { echo "FAIL the microphone label this build uses is not recognised"; bad=1; }
+  [ "$(mic 'Your question')" = other ] && echo "ok   a text field is not mistaken for a microphone" || { echo "FAIL a text field was read as a microphone"; bad=1; }
+  [ "$(mic 'ميكروفون')" = mic ] && echo "ok   the Arabic microphone label is still recognised" || { echo "FAIL the Arabic microphone label was lost"; bad=1; }
+  rm -rf "$T"
+  [ "$bad" -eq 0 ] && echo "SELFTEST OK: the instrument reads the bridge, both locales, and the real microphone label"
+  exit "$bad"
+fi
+
 PASS=0; FAIL=0; UNM=0
 verdict() { # verdict <row> <PASS|FAIL|UNMEASURED> <text>
   case "$2" in

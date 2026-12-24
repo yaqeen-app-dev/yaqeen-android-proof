@@ -235,6 +235,18 @@ rec "LOGCAT full=$(wc -l < "$OUT/logcat-full.txt" 2>/dev/null) lines, crash=$(gr
 # 51598087933 while the pass went green. A check that cannot run because of a file mode is the same shape as
 # a check nobody called, and the log said "not measured" only because it was written to say so.
 if [ -f ./scripts/mergecheck-emu.sh ]; then
+  # The instrument is tested before it measures: the escaped-bridge and one-language readers have each already
+  # produced a row that said "missing" about something on screen. A failing selftest stops the rows from being
+  # written at all, because a wrong row is worse than no row.
+  sh scripts/mergecheck-emu.sh --selftest > "$OUT/mergecheck-selftest.txt" 2>&1
+  ST=$?
+  rec "MERGECHECK selftest exit=$ST"
+  grep -E '^(ok|FAIL|SELFTEST)' "$OUT/mergecheck-selftest.txt" 2>/dev/null | while read -r l; do rec "MERGECHECK $l"; done
+  if [ "$ST" -ne 0 ]; then
+    rec "STOP the mergecheck instrument failed its own selftest; no D3 or D4 row was written"
+    echo "mergecheck instrument failed its selftest" >&2
+    exit 1
+  fi
   sh scripts/mergecheck-emu.sh "$PORT" > "$OUT/mergecheck-console.txt" 2>&1
   MC=$?
   rec "MERGECHECK exit=$MC"
