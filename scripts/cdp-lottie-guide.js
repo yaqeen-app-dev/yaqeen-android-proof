@@ -40,7 +40,15 @@
 
   go({ name: 'howto', seq });
   await wait(1400);
-  // The guide opens on the sequence's first step; step forward to the one under test.
+  // Re-entering the same route does not reset the guide: it is where the last check left it, often
+  // on the last step with التالي disabled. Walk back to the first step with the app's own button,
+  // then forward to the one under test, so the position never depends on what ran before.
+  for (let k = 0; k < 14; k += 1) {
+    const b = prev();
+    if (!b || b.disabled) break;
+    b.click();
+    await wait(200);
+  }
   for (let k = 0; k < index; k += 1) {
     const b = next();
     if (!b) return { ...out, ok: false, why: `no التالي button at step ${k + 1}` };

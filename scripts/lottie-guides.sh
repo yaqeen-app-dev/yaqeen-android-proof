@@ -48,6 +48,15 @@ run_step() {
   ensure_cdp || say "no devtools socket for $seq step $n"
   node scripts/cdp-eval.mjs "$PORT" "(() => { window.__lottieMode = { seq: '$seq', index: $((n - 1)), mode: '$mode', expect: { from: $from, to: $to } }; return { ok: true }; })()" > "$OUT/lottie-setup.txt" 2>&1
   res=$(node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-lottie-guide.js 2>&1)
+  # One retry when the check came back as anything but a verdict: the socket can go between the
+  # forward and the evaluation, and a retry is cheaper than a false FAIL.
+  case "$res" in
+    *'"ok"'*) : ;;
+    *) say "no verdict for $seq step $n; retrying once"
+       ensure_cdp || true
+       node scripts/cdp-eval.mjs "$PORT" "(() => { window.__lottieMode = { seq: '$seq', index: $((n - 1)), mode: '$mode', expect: { from: $from, to: $to } }; return { ok: true }; })()" > /dev/null 2>&1
+       res=$(node scripts/cdp-eval.mjs "$PORT" @scripts/cdp-lottie-guide.js 2>&1) ;;
+  esac
   echo "$res" > "$OUT/lottie-$seq-$n-$id.json"
   shot "lottie-$seq-$n-$id.png"
   ok=$(printf '%s' "$res" | grep -o '"ok":true' | head -1)
