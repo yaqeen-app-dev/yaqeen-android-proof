@@ -135,6 +135,11 @@
   out.moved = early.every((h) => h !== out.restHash);
   out.wantMove = mode.expectMove !== false;
   out.framesOk = mode.expect ? out.from === mode.expect.from && out.to === mode.expect.to : null;
-  out.ok = !!out.dom.svg && (out.dom.painted > 0) && (!out.wantMove || out.moved) && (out.framesOk === null || out.framesOk === true);
+  // A drawing that exists but occupies no box is the empty stage: on the old build seven stages
+  // reported sixteen painted paths and a box of 0x0, and the rows called them passes because the box
+  // was reported and never asserted. It is asserted now.
+  const boxOk = !!out.dom.bbox && out.dom.bbox[2] > 20 && out.dom.bbox[3] > 40;
+  out.boxOk = boxOk;
+  out.ok = !!out.dom.svg && out.dom.painted > 0 && boxOk && (!out.wantMove || out.moved) && (out.framesOk === null || out.framesOk === true);
   return out;
 })()
