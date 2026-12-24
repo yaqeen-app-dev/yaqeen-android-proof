@@ -180,7 +180,7 @@ while [ "$N" -lt 8 ]; do
   N=$((N + 1))
   BODY=$(node scripts/cdp-eval.mjs $PORT "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');return t.slice(0,160)})()" 2>/dev/null | head -c 400)
   rec "SCREEN $N :: $BODY"
-  node scripts/cdp-eval.mjs $PORT "(()=>{const want=['التالي','متابعة','تخطي','استخدم التطبيق بلا حساب','حسناً','تم','إغلاق','القرآن','الأذكار','المزيد','القبلة'];const b=[...document.querySelectorAll('button,a,[role=button]')];for(const w of want){const el=b.find(x=>((x.textContent||'').trim())===w);if(el){el.click();return 'tapped '+w}}const any=b.find(x=>x.offsetParent&&(x.textContent||'').trim());if(any){any.click();return 'tapped fallback '+((any.textContent||'').trim().slice(0,20))}return 'nothing to tap'})()" > "$OUT/walk-$N.txt" 2>&1
+  node scripts/cdp-eval.mjs $PORT "(()=>{const want=['التالي','متابعة','تخطي','استخدم التطبيق بلا حساب','حسناً','تم','إغلاق','القرآن','الأذكار','المزيد','القبلة'];const b=[...document.querySelectorAll('button,a,[role=button]')];for(const w of want){const el=b.find(x=>((x.textContent||'').trim())===w);if(el){el.click();return 'tapped '+w}}const any=b.find(x=>x.offsetParent&&(x.textContent||'').trim()&&!/^(Back|رجوع|السابق)$/.test((x.textContent||'').trim()));if(any){any.click();return 'tapped fallback '+((any.textContent||'').trim().slice(0,20))}return 'nothing to tap'})()" > "$OUT/walk-$N.txt" 2>&1
   rec "STEP $N :: $(head -c 120 "$OUT/walk-$N.txt")"
   adb exec-out screencap -p > "$OUT/screen-$N.png" 2>/dev/null
   sleep 2
@@ -195,7 +195,10 @@ adb shell dumpsys activity processes 2>/dev/null | grep -iE "com.yaqeen.app" | h
 rec "LOGCAT full=$(wc -l < "$OUT/logcat-full.txt" 2>/dev/null) lines, crash=$(grep -c . "$OUT/logcat-crash.txt" 2>/dev/null || true) lines, app pid=${PID:-none}"
 
 # ---------------------------------------------------------------- D3 and D4: the device rows
-if [ -x ./scripts/mergecheck-emu.sh ]; then
+# Existence, not the executable bit: the file was committed 644, so an -x test skipped D3 and D4 in run
+# 51598087933 while the pass went green. A check that cannot run because of a file mode is the same shape as
+# a check nobody called, and the log said "not measured" only because it was written to say so.
+if [ -f ./scripts/mergecheck-emu.sh ]; then
   sh scripts/mergecheck-emu.sh "$PORT" > "$OUT/mergecheck-console.txt" 2>&1
   MC=$?
   rec "MERGECHECK exit=$MC"
