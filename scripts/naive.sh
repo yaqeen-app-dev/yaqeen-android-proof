@@ -180,7 +180,8 @@ try:
     d=json.loads(sys.stdin.read())
 except Exception:
     print(''); raise SystemExit
-print((d.get('body') or (d.get('screens') or [{}])[0].get('body') or '')[:120])" 2>/dev/null)
+sc=d.get('screens') or []
+print((d.get('body') or (sc[-1].get('body') if sc else '') or '')[:120])" 2>/dev/null)
   mounted=$(echo "$res" | python3 -c "import sys,json
 try:
     d=json.loads(sys.stdin.read())
@@ -188,7 +189,10 @@ except Exception:
     print('unknown'); raise SystemExit
 print('no' if d.get('mounted') is False else 'yes')" 2>/dev/null)
   if [ "$mounted" = "no" ]; then rec "HOLLOW $n $name: the app never mounted in that WebView"; HOLLOW=$((HOLLOW+1)); fi
-  if [ -n "$body" ] && [ "$body" = "$LAST_BODY" ]; then rec "HOLLOW $n $name: same screen as the step before it"; HOLLOW=$((HOLLOW+1)); fi
+  # Compare the step's EXIT screen with the previous step's exit. Comparing the entry screen marked a step
+  # hollow for starting where the last one finished, which is the one thing a step is entitled to do: the
+  # naive run on 1.1.12 flagged 3 method and 7b typo that way while both had changed the screen.
+  if [ -n "$body" ] && [ "$body" = "$LAST_BODY" ]; then rec "HOLLOW $n $name: the screen after the step is the screen after the one before it"; HOLLOW=$((HOLLOW+1)); fi
   LAST_BODY="$body"
   echo "$res" > "$OUT/step-$n-$name.json"
   shot "$n" "$name"

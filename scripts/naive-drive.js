@@ -200,7 +200,7 @@
     await W(5000); seen('after-submit');
     out.codeModal = /كود الاسترجاع/.test(body());
     out.codeShown = (body().match(/\b\d{6}\b/) || [''])[0];
-    out.signedIn = /حسابي|خروج/.test(body());
+    out.signedIn = (() => { try { const a = JSON.parse(localStorage.getItem('yaqeen.auth') || '{}'); return !!(a && (a.access_token || a.token)); } catch { return false; } })();
   }
 
   // ---------------------------------------------------------------- 5b try to leave the code modal
@@ -231,7 +231,7 @@
     out.text = body().slice(0, 600);
     out.onOnboard = /أهلاً بك في يقين|اختر اللغة|حدد موقعك|طريقة حساب/.test(body());
     out.stepGuess = (body().match(/(أهلاً بك في يقين|اختر اللغة|حدد موقعك|طريقة حساب المواقيت)/) || [''])[0];
-    out.signedIn = /حسابي|خروج/.test(body());
+    out.signedIn = (() => { try { const a = JSON.parse(localStorage.getItem('yaqeen.auth') || '{}'); return !!(a && (a.access_token || a.token)); } catch { return false; } })();
   }
 
   // ---------------------------------------------------------------- 7 sign out, typo
@@ -260,7 +260,7 @@
     out.submitGood = click('دخول', 'تسجيل الدخول', 'متابعة') || (primary() ? 'primary' : null);
     if (out.submitGood === 'primary') primary().click();
     await W(5000); seen('after-good');
-    out.signedIn = /خروج|حسابي/.test(body());
+    out.signedIn = (() => { try { const a = JSON.parse(localStorage.getItem('yaqeen.auth') || '{}'); return !!(a && (a.access_token || a.token)); } catch { return false; } })();
   }
 
   // ---------------------------------------------------------------- 8 recovery with no code
