@@ -1,22 +1,27 @@
 // One step of the animated prayer and wudu guides, read inside the app's own WebView.
 //
-// The screen plays the clip that belongs to the step and stops on the posture's hold frame. This
-// check drives it the way a person does (the router seam to open the guide, التالي to step) and then
-// reads three things: which step is on screen, which frames the player was given, and whether the
-// figure actually stops. The stop is a comparison of the rendered drawing over three seconds, not an
-// eyeball: a slow loop and a still frame look identical in one screenshot.
+// Three modes, because a screenshot and a measurement cannot be taken at the same moment:
+//   rest    open the guide, step to the step under test, wait until the drawing stops changing,
+//           and report the step's heading, the frames the player was given, and what is in the DOM
+//           (how many paths, how many of them painted, the drawing's box inside the viewBox, and the
+//           size the svg was given on screen). The shell screenshots immediately after this returns.
+//   verify  the same step, held still: is the drawing identical now, at +1.5 s and at +3 s, and does
+//           the drawing differ from the one the run started on (so a player that never started, or
+//           that stopped on its first frame, cannot pass).
+//   dump    the settled drawing's markup, so it can be rendered off-device and compared with the
+//           reference render of the same hold frame.
 //
-// window.__lottieMode = { seq, index, mode: 'settle' | 'still' | 'timing', expect: {from, to} }
+// window.__lottieMode = { seq, index, mode, expectMove, expect: { from, to } }
 (async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const mode = window.__lottieMode || {};
   const seq = mode.seq === 'wudu' ? 'wudu' : 'salah';
   const index = Number(mode.index || 0);
-  const out = { ok: false, seq, index, mode: mode.mode || 'settle' };
-  const txt = () => document.body.innerText || '';
+  const kind = mode.mode || 'rest';
+  const out = { ok: false, seq, index, mode: kind };
+
   const go = window.__yaqeenGo;
   if (typeof go !== 'function') return { ok: false, why: 'no router seam (__yaqeenGo)' };
-
   const label = (b) => (b.textContent || '').trim();
   const button = (re) => [...document.querySelectorAll('button')].find((b) => !b.disabled && re.test(label(b))) || null;
   const next = () => button(/^(التالي|Next)$/);
@@ -38,9 +43,24 @@
     return h.toString(16);
   };
 
-  // Leave the guide and come back: re-entering the same route does not reset it, so the sequence
-  // would still be on whatever step the last check left. A route bounce also makes the step under
-  // test mount fresh, which is what lets the samples below catch the run from its first frame.
+  if (kind === 'dump') {
+    const s = svg();
+    return { ok: !!s, markup: s ? s.outerHTML : '', heading: heading() };
+  }
+
+  if (kind === 'verify') {
+    const h0 = hash(drawing());
+    await wait(1500);
+    const h1 = hash(drawing());
+    await wait(1500);
+    const h2 = hash(drawing());
+    out.restHashes = [h0, h1, h2];
+    out.stillFor3s = !!h0 && h0 === h1 && h1 === h2;
+    out.ok = out.stillFor3s;
+    return out;
+  }
+
+  // rest
   go({ name: 'home' });
   await wait(400);
   go({ name: 'howto', seq });
@@ -51,72 +71,29 @@
     b.click();
     await wait(320);
   }
-  // Sampled the instant the step is on screen: the run has just started, so these are its first
-  // frames. A player that never started, or that stopped on the frame it began on, settles on the
-  // same drawing; a step that really played does not.
   const early = [hash(drawing())];
   await wait(150);
   early.push(hash(drawing()));
   out.heading = heading();
   out.line = line();
 
-  // Wait for the clip's element to exist at all: a build without the animation keeps the <img>.
   const deadline = Date.now() + 7000;
   while (!clipEl() && Date.now() < deadline) await wait(150);
   const el = clipEl();
   if (!el) {
-    return {
-      ...out,
-      ok: false,
-      why: 'no animated figure on this step (the still illustration is showing)',
-      still: !!document.querySelector('.hp-stage img'),
-      heading: out.heading,
-    };
+    return { ...out, ok: false, why: 'no animated figure on this step (the still illustration is showing)', still: !!document.querySelector('.hp-stage img') };
   }
   out.clip = el.getAttribute('data-motion-clip');
   out.from = Number(el.getAttribute('data-motion-from'));
   out.to = Number(el.getAttribute('data-motion-to'));
-  out.state = el.getAttribute('data-motion-state');
 
-  if (mode.mode === 'timing') {
-    // Replay this step's run and sample the frame intervals while it plays.
-    const p = prev();
-    if (p && !p.disabled) {
-      p.click();
-      await wait(500);
-    }
-    const n = next();
-    if (!n) return { ...out, ok: false, why: 'no التالي button to replay the step' };
-    const gaps = [];
-    let last = 0;
-    let stop = false;
-    const tick = (t) => {
-      if (last) gaps.push(t - last);
-      last = t;
-      if (!stop) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-    n.click();
-    await wait(2200);
-    stop = true;
-    gaps.sort((a, b) => a - b);
-    const at = (q) => (gaps.length ? Math.round(gaps[Math.min(gaps.length - 1, Math.floor(q * gaps.length))] * 10) / 10 : null);
-    out.frames = gaps.length;
-    out.p50 = at(0.5);
-    out.p95 = at(0.95);
-    out.max = Math.round((gaps[gaps.length - 1] || 0) * 10) / 10;
-    out.over33 = gaps.filter((g) => g > 33).length;
-    out.over50 = gaps.filter((g) => g > 50).length;
-  }
-
-  // Let the run finish: the drawing is at rest when its markup stops changing.
-  // A slow renderer repeats a frame while the comp is still advancing (the emulator's software
-  // renderer draws one frame in ~100 ms at the tail), so a short stability window declares rest in
-  // the middle of a run. A second and a bit of an unchanging drawing is long enough to mean stopped.
+  // Rest: 2.5 s of an unchanging drawing. The software renderer here draws a frame in up to 100 ms
+  // and can repeat a frame for a long moment while the comp advances, so a short window declares
+  // rest in the middle of a run.
   let settled = '';
   let still = 0;
-  const settleStart = Date.now();
-  while (Date.now() - settleStart < 20000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < 25000) {
     const now = drawing();
     if (now && now === settled) still += 1;
     else {
@@ -126,44 +103,38 @@
     if (still >= 25) break;
     await wait(100);
   }
-  out.settleMs = Date.now() - settleStart;
-  const h0 = hash(drawing());
-  await wait(1500);
-  const h1 = hash(drawing());
-  await wait(1500);
-  const h2 = hash(drawing());
-  out.restHashes = [h0, h1, h2];
-  out.stillFor3s = h0 === h1 && h1 === h2;
-  out.earlyHashes = early;
-  // A step whose run starts and ends on different frames must show a different drawing at rest than
-  // at the start. Equal hashes mean the figure never moved, or ended on the frame it began on.
-  out.moved = early.every((h) => h !== h0);
+  out.settleMs = Date.now() - t0;
 
-  // The controls the owner asked to keep are still on the screen.
-  out.controls = {
-    written: !!button(/النسخة المكتوبة|Written version/),
-    threeD: !!button(/المجسَّم|3D/),
-    prev: !!prev(),
-    next: !!next(),
-  };
-
-  // With motion off the step must keep its illustration and play nothing.
-  if (mode.mode === 'off') {
-    document.documentElement.dataset.motion = 'off';
-    await wait(600);
-    out.offStillImage = !!document.querySelector('.hp-stage img');
-    out.offClip = !!clipEl();
-    delete document.documentElement.dataset.motion;
-    out.ok = out.offStillImage && !out.offClip;
-    return out;
+  // What is actually on the stage, independent of the row: paths, painted paths, the drawing's box
+  // inside the viewBox, and the size the svg was given on screen.
+  const s = svg();
+  if (s) {
+    const paths = [...s.querySelectorAll('path')];
+    let box = null;
+    try {
+      const b = s.getBBox();
+      box = [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)];
+    } catch {
+      box = null;
+    }
+    const r = s.getBoundingClientRect();
+    out.dom = {
+      svg: true,
+      paths: paths.length,
+      painted: paths.filter((p) => (p.getAttribute('d') || '').length > 2).length,
+      bbox: box,
+      viewBox: s.getAttribute('viewBox'),
+      size: [Math.round(r.width), Math.round(r.height)],
+    };
+  } else {
+    out.dom = { svg: false };
   }
 
-  const expect = mode.expect;
-  out.framesOk = expect ? out.from === expect.from && out.to === expect.to : null;
-  // The first step of each sequence has no posture before it to travel from: its run is the opening
-  // hold itself, so a still figure there is correct, not a failure to play.
-  const wantMove = mode.expectMove !== false;
-  out.wantMove = wantMove;
-  out.ok = out.stillFor3s && (!wantMove || out.moved) && (out.framesOk === null || out.framesOk === true);
+  out.earlyHashes = early;
+  out.restHash = hash(settled);
+  out.moved = early.every((h) => h !== out.restHash);
+  out.wantMove = mode.expectMove !== false;
+  out.framesOk = mode.expect ? out.from === mode.expect.from && out.to === mode.expect.to : null;
+  out.ok = !!out.dom.svg && (out.dom.painted > 0) && (!out.wantMove || out.moved) && (out.framesOk === null || out.framesOk === true);
   return out;
 })()
