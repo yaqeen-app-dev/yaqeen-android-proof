@@ -7,8 +7,16 @@ on:
   workflow_dispatch:
     inputs:
       apk:
-        description: 'APK under test'
+        description: 'APK file name in the proof repository'
         default: 'app-release.apk'
+        required: false
+      apk_ref:
+        description: 'Branch or commit the APK lives on (default: main)'
+        default: 'main'
+        required: false
+      apk_sha256:
+        description: 'Expected sha256 of the APK; the run stops on a mismatch'
+        default: ''
         required: false
 
 jobs:
@@ -18,14 +26,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Show what will be installed
+      # The artefact is an input, not a coincidence of which ref was dispatched: the workflow lives on
+      # main and the build lives on its own branch, so the APK is fetched from the branch named here
+      # and its hash is checked before anything is installed. A run that proves the wrong binary is
+      # worse than no run.
+      - name: Fetch the artefact and prove it is the artefact
         run: |
-          APK="${{ inputs.apk }}"
-          [ -n "$APK" ] || APK=app-release.apk
-          ls -l "$APK"
-          sha256sum "$APK"
+          APK="${{ inputs.apk || 'app-release.apk' }}"
+          REF="${{ inputs.apk_ref || 'main' }}"
+          WANT="${{ inputs.apk_sha256 }}"
+          URL="https://raw.githubusercontent.com/yaqeen-app-dev/yaqeen-android-proof/$REF/$APK"
+          echo "fetching $URL"
+          curl -sSL -o app-under-test.apk "$URL"
+          GOT=$(sha256sum app-under-test.apk | cut -d' ' -f1)
+          ls -l app-under-test.apk
+          echo "sha256 $GOT" | tee apk-sha256.txt
+          if [ -n "$WANT" ] && [ "$GOT" != "$WANT" ]; then
+            echo "STOP NOT THIS BUILD: wanted $WANT, got $GOT"
+            exit 1
+          fi
           BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ 2>/dev/null | sort -V | tail -1)
-          "${BT}aapt" dump badging "$APK" | grep -E "^package|sdkVersion|targetSdkVersion" || true
+          echo "--- apksigner ---" | tee apk-signer.txt
+          "${BT}apksigner" verify --print-certs app-under-test.apk 2>&1 | tee -a apk-signer.txt
+          "${BT}aapt" dump badging app-under-test.apk | grep -E "^package|sdkVersion|targetSdkVersion" | tee -a apk-signer.txt
 
       - name: Provision a throwaway account for this run
         run: |
@@ -60,12 +83,15 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
           disable-animations: false
           script: |
-            sh scripts/lottie-ondevice.sh "${{ inputs.apk || 'app-release.apk' }}" artifacts
+            sh scripts/lottie-ondevice.sh app-under-test.apk artifacts
 
       - name: Keep the evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lottie-guides
-          path: artifacts/
+          path: |
+            artifacts/
+            apk-sha256.txt
+            apk-signer.txt
           if-no-files-found: error
