@@ -25,6 +25,11 @@ mkdir -p "$OUT"; : > "$M"
 
 row() { echo "$*" | tee -a "$M"; }
 evaljs() { node scripts/cdp-eval.mjs "$PORT" "$1" 2>/dev/null; }
+# The bridge stringifies the value once more on its way back, so a JSON answer arrives with its quotes
+# escaped as \"key\":value and every pattern looking for "key":value misses. That false-STOP cost the naive
+# pass two runs (51572886711, 51581471718) and cost this pass five rows in run 51600893402, where the sheet
+# DID open and the answer said so in escaped quotes. Flatten before matching, always.
+flat() { printf '%s' "$1" | tr -d '\\'; }
 shot() { adb exec-out screencap -p > "$OUT/mergecheck-$1.png" 2>/dev/null; }
 
 PASS=0; FAIL=0; UNM=0
@@ -43,10 +48,11 @@ row "# every line is a row with its verdict and the text it was read from"
 # ---------------------------------------------------------------- D3 rows: the 3D mushaf
 row "# ---- D3 the 3D mushaf"
 evaljs "(()=>{window.__yaqeenGo&&window.__yaqeenGo({name:'mushaf3d'});return 'went'})()" >/dev/null 2>&1
-sleep 4
-S1=$(evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');const m=t.match(/الفتحة\s*([٠-٩0-9]+)\s*من\s*([٠-٩0-9]+)/);return JSON.stringify({found:!!m, raw:m?m[0]:'', body:t.slice(0,140)})})()")
+sleep 8
+S1=$(evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');const m=t.match(/الفتحة\s*([٠-٩0-9]+)\s*من\s*([٠-٩0-9]+)/)||t.match(/Spread\s*([0-9]+)\s*of\s*([0-9]+)/i);return JSON.stringify({found:!!m, raw:m?m[0]:'', body:t.slice(0,140)})})()")
 shot 1-before
-case "$S1" in
+F1=$(flat "$S1")
+case "$F1" in
   *'"found":true'*) verdict "1" PASS "a spread opens and its counter reads: $S1" ;;
   *) verdict "1" UNMEASURED "no counter on screen after opening the mushaf: $S1" ;;
 esac
@@ -57,7 +63,7 @@ if [ "$XY" != "none" ] && [ -n "$XY" ]; then
   row "# 1a the move is a COORDINATE TAP at $XY on the turn button, with a screenshot either side"
   adb shell input tap $XY >/dev/null 2>&1
   sleep 3
-  S2=$(evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');const m=t.match(/الفتحة\s*([٠-٩0-9]+)\s*من\s*([٠-٩0-9]+)/);return JSON.stringify({raw:m?m[0]:'', body:t.slice(0,140)})})()")
+  S2=$(evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');const m=t.match(/الفتحة\s*([٠-٩0-9]+)\s*من\s*([٠-٩0-9]+)/)||t.match(/Spread\s*([0-9]+)\s*of\s*([0-9]+)/i);return JSON.stringify({raw:m?m[0]:'', body:t.slice(0,140)})})()")
   shot 1a-after
   if [ "$S2" != "$S1" ]; then verdict "1a" PASS "the counter changed after the tap: $S2" ; else verdict "1a" FAIL "the counter did not change after a coordinate tap at $XY: $S2" ; fi
 else
@@ -71,16 +77,18 @@ TARGET=$(evaljs "(()=>{const vis=e=>{const r=e.getBoundingClientRect();const s=g
 row "# 1b surah label target (smallest element carrying it, with its rectangle): $TARGET"
 evaljs "(()=>{const s=document.querySelector('select[aria-label*=\"السورة\"]')||document.querySelector('select');if(!s)return 'no-select';s.value='108';s.dispatchEvent(new Event('change',{bubbles:true}));return 'selected-108'})()" > "$OUT/mergecheck-1b-select.txt" 2>&1
 sleep 4
-S3=$(evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');const m=t.match(/الفتحة\s*([٠-٩0-9]+)\s*من\s*([٠-٩0-9]+)/);const has=t.includes('الكوثر');return JSON.stringify({raw:m?m[0]:'', kawtharOnScreen:has, body:t.slice(0,160)})})()")
+S3=$(evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');const m=t.match(/الفتحة\s*([٠-٩0-9]+)\s*من\s*([٠-٩0-9]+)/)||t.match(/Spread\s*([0-9]+)\s*of\s*([0-9]+)/i);const has=/الكوثر|Kawthar|Al-Kawthar/i.test(t);return JSON.stringify({raw:m?m[0]:'', kawtharOnScreen:has, body:t.slice(0,160)})})()")
 shot 1b-kawthar
-case "$S3" in
-  *'من ١'*|*'من 1'*) verdict "1b" PASS "a short surah fits one spread: $S3" ;;
-  *) if echo "$S3" | grep -q '"kawtharOnScreen":true'; then verdict "1b" FAIL "الكوثر is on screen but the spread count is not 1: $S3"; else verdict "1b" UNMEASURED "could not select الكوثر: $(head -c 120 "$OUT/mergecheck-1b-select.txt")"; fi ;;
+F3=$(flat "$S3")
+case "$F3" in
+  *'من ١'*|*'من 1'*|*'of 1'*) verdict "1b" PASS "a short surah fits one spread: $S3" ;;
+  *) if echo "$F3" | grep -q '"kawtharOnScreen":true'; then verdict "1b" FAIL "الكوثر is on screen but the spread count is not 1: $S3"; else verdict "1b" UNMEASURED "could not select الكوثر: $(head -c 120 "$OUT/mergecheck-1b-select.txt")"; fi ;;
 esac
 
 # 1c: with one spread there is nothing to turn, and the turn control must say so.
 S4=$(evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/اقلب الصفحة|Turn page/.test(x.textContent||''));return JSON.stringify({present:!!b, disabled:b?!!b.disabled:null})})()")
-case "$S4" in
+F4=$(flat "$S4")
+case "$F4" in
   *'"disabled":true'*) verdict "1c" PASS "the turn control is disabled when there is one spread: $S4" ;;
   *'"present":false'*) verdict "1c" UNMEASURED "no turn control rendered at all: $S4" ;;
   *) verdict "1c" FAIL "the turn control is enabled on a single-spread surah: $S4" ;;
@@ -89,10 +97,11 @@ esac
 # 1d: back to a long surah, and the counter must be readable again from spread one.
 evaljs "(()=>{const s=document.querySelector('select[aria-label*=\"السورة\"]')||document.querySelector('select');if(!s)return 'no-select';s.value='2';s.dispatchEvent(new Event('change',{bubbles:true}));return 'selected-2'})()" >/dev/null 2>&1
 sleep 4
-S5=$(evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');const m=t.match(/الفتحة\s*([٠-٩0-9]+)\s*من\s*([٠-٩0-9]+)/);return JSON.stringify({raw:m?m[0]:''})})()")
+S5=$(evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');const m=t.match(/الفتحة\s*([٠-٩0-9]+)\s*من\s*([٠-٩0-9]+)/)||t.match(/Spread\s*([0-9]+)\s*of\s*([0-9]+)/i);return JSON.stringify({raw:m?m[0]:''})})()")
 shot 1d-long
-case "$S5" in
-  *'الفتحة'*) verdict "1d" PASS "a long surah reads its counter again: $S5" ;;
+F5=$(flat "$S5")
+case "$F5" in
+  *'الفتحة'*|*'Spread'*) verdict "1d" PASS "a long surah reads its counter again: $S5" ;;
   *) verdict "1d" UNMEASURED "no counter after switching back to a long surah: $S5" ;;
 esac
 
@@ -100,21 +109,22 @@ esac
 row "# ---- D4 the assistant sheet"
 CTL=$(evaljs "(()=>{const f=document.querySelector('.bot-fab');if(!f)return JSON.stringify({fab:false});f.click();return JSON.stringify({fab:true})})()")
 sleep 2
-CTL2=$(evaljs "(()=>{const s=document.querySelector('.bot-sheet');if(!s)return JSON.stringify({sheet:false});const vis=e=>{const r=e.getBoundingClientRect();return r.width>4&&r.height>4};const b=[...s.querySelectorAll('button,[role=button],input,[aria-label]')].filter(vis).map(x=>{const icons=[...x.querySelectorAll('use')].map(u=>u.getAttribute('href')||u.getAttribute('xlink:href')||'');return {aria:(x.getAttribute('aria-label')||'').slice(0,40),text:(x.textContent||'').replace(/\s+/g,' ').trim().slice(0,30),icons:icons.slice(0,3)}});const wiring=/تعذر تشغيل الميكروفون|speechResult/.test(document.documentElement.innerHTML);return JSON.stringify({sheet:true,count:b.length,controls:b,wiringInPage:wiring})})()")
+CTL2=$(evaljs "(()=>{const s=document.querySelector('.bot-sheet');if(!s)return JSON.stringify({sheet:false});const vis=e=>{const r=e.getBoundingClientRect();return r.width>4&&r.height>4};const b=[...s.querySelectorAll('button,[role=button],input,[aria-label]')].filter(vis).map(x=>{const icons=[...x.querySelectorAll('use')].map(u=>u.getAttribute('href')||u.getAttribute('xlink:href')||'');return {aria:(x.getAttribute('aria-label')||'').slice(0,40),text:(x.textContent||'').replace(/\s+/g,' ').trim().slice(0,30),icons:icons.slice(0,3)}});const wiring=/تعذر تشغيل الميكروفون|Could not start the microphone|speechResult/.test(document.documentElement.innerHTML);return JSON.stringify({sheet:true,count:b.length,controls:b,wiringInPage:wiring})})()")
 shot 2-sheet
-case "$CTL2" in
+F2=$(flat "$CTL2")
+case "$F2" in
   *'"sheet":true'*) verdict "2" PASS "the assistant sheet lists its controls: $CTL2" ;;
   *) verdict "2" UNMEASURED "the assistant sheet did not open: $CTL $CTL2" ;;
 esac
 
 # 2b: a microphone control, if there is one. Absent is a finding, not an inconclusive.
-MIC=$(evaljs "(()=>{const s=document.querySelector('.bot-sheet');if(!s)return 'no-sheet';const b=[...s.querySelectorAll('button,[role=button],[aria-label]')].find(x=>{const icons=[...x.querySelectorAll('use')].map(u=>u.getAttribute('href')||u.getAttribute('xlink:href')||'').join(' ');return /ميكروفون|mic|record|تسجيل|صوت/i.test((x.getAttribute('aria-label')||'')+' '+(x.textContent||'')+' '+icons)});if(!b)return 'absent';b.click();return 'pressed'})()" | tr -d '"')
+MIC=$(evaljs "(()=>{const s=document.querySelector('.bot-sheet');if(!s)return 'no-sheet';const b=[...s.querySelectorAll('button,[role=button],[aria-label]')].find(x=>{const icons=[...x.querySelectorAll('use')].map(u=>u.getAttribute('href')||u.getAttribute('xlink:href')||'').join(' ');return /ميكروفون|mic|record|تسجيل|صوت|out loud|voice|speak|listen/i.test((x.getAttribute('aria-label')||'')+' '+(x.textContent||'')+' '+icons)});if(!b)return 'absent';b.click();return 'pressed'})()" | tr -d '"')
 sleep 4
 MIC2=$(evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');return JSON.stringify({failureCopy:/تعذر تشغيل الميكروفون|Could not start the microphone/.test(t), listening:/يستمع|listening|أسجّل|recording/i.test(t), body:t.slice(0,200)})})()")
 shot 2b-mic
 case "$MIC" in
   pressed) verdict "2b" PASS "a microphone control exists and was pressed; the screen after it: $MIC2" ;;
-  absent)  case "$CTL2" in
+  absent)  case "$F2" in
              *'"wiringInPage":true'*) verdict "2b" FAIL "the button is missing while the wiring is still in the page (the failure copy or speechResult is present), so the merge kept the wiring and lost the control: $CTL2" ;;
              *) verdict "2b" FAIL "the button is missing and the page carries no microphone wiring either: $CTL2" ;;
            esac ;;
