@@ -107,6 +107,29 @@ PP=$(adb shell pm path "$PKG" 2>/dev/null | tr -d '\r')
 [ -n "$PP" ] || { rec "INSTALL the package is not known to the framework after a successful install"; exit 1; }
 rec "INSTALL ok ($PP)"
 
+# ---------------------------------------------------------------- locale, on the running device
+# The emulator boot props are not enough: the naive pass measured the welcome screen ten times in English on
+# the same fault (51522547379), and the fix that worked was setting the locale on the running device. The
+# gate side's D2 rows name Arabic screens, so a walk in English is measuring different text than the row
+# describes. If it is still English after this, that is a finding about this workflow's environment and the
+# pass stops rather than measuring something else.
+if [ -f scripts/set-phone-locale.sh ]; then
+  say "setting the phone locale to ar-EG"
+  sh scripts/set-phone-locale.sh ar-EG >/dev/null 2>&1 || true
+  rec "LOCALE set-phone-locale.sh ar-EG ran (exit $?)"
+  i=0; OK=0
+  while [ "$i" -lt 60 ]; do
+    B=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+    P2=$(adb shell pm path android 2>/dev/null | tr -d '\r')
+    if [ "$B" = "1" ] && [ -n "$P2" ]; then OK=$((OK + 1)); else OK=0; fi
+    [ "$OK" -ge 3 ] && break
+    sleep 5; i=$((i + 1))
+  done
+  rec "READY after locale: boot_completed=$B pm=$([ -n "$P2" ] && echo ok || echo no) stable=$OK waited=$((i * 5))s"
+else
+  rec "LOCALE no scripts/set-phone-locale.sh in this checkout: the device keeps whatever locale it booted with"
+fi
+
 # ---------------------------------------------------------------- clear, then launch
 # Cleared BEFORE the launch, so what is captured is this session and not the boot chatter of the image.
 adb logcat -c >/dev/null 2>&1 || true
@@ -132,6 +155,19 @@ if [ -z "$SOCK" ]; then
   exit 1
 fi
 rec "LAUNCH ok: devtools socket on port $PORT"
+
+# The Arabic assertion, before anything is measured. The bridge stringifies the value once more, so the
+# quotes arrive escaped and the pattern has to strip that first - the same false STOP that cost two runs on
+# the naive pass (51572886711, 51581471718).
+LANGCHECK=$(node scripts/cdp-eval.mjs $PORT "(()=>{const t=(document.body.innerText||'');return JSON.stringify({arabic:/[\u0600-\u06FF]/.test(t),len:t.length,head:t.replace(/\s+/g,' ').slice(0,80)})})()" 2>/dev/null)
+rec "LOCALE check: $LANGCHECK"
+LANGFLAT=$(printf '%s' "$LANGCHECK" | tr -d '\\')
+case "$LANGFLAT" in
+  *'"arabic":true'*) rec "LOCALE ok: the app is rendering in Arabic" ;;
+  *) rec "FINDING the app is not in Arabic after set-phone-locale.sh: the eight-screen rows would measure different text than the gate side's rows name. head: $LANGCHECK"
+     echo "app is not in Arabic" >&2
+     exit 1 ;;
+esac
 
 # ---------------------------------------------------------------- D2: eight screens with the radio off
 # The browser half aborted Supabase at the proxy. That is a simulation; on a device the WebView's own stack,
