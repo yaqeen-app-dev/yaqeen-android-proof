@@ -93,11 +93,29 @@ if ! kill -0 "$PROXY_PID" 2>/dev/null; then
 fi
 row "# proxy pid $PROXY_PID on the host, port $PROXY_PORT"
 
-# 2. cold start with no account
+# 2. cold start with no account. The app is a new process, so its devtools socket is new too: the forward is
+# re-established or the sentinel below has no way to reach the page, which is what made run 51607188587's
+# sentinel read "none" and left the whole row UNMEASURED.
+forward_devtools() {
+  i=0
+  while [ "$i" -lt 15 ]; do
+    P=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
+    if [ -n "$P" ]; then
+      SOCK=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
+      if [ -n "$SOCK" ]; then
+        adb forward --remove tcp:$PORT >/dev/null 2>&1
+        adb forward tcp:$PORT localabstract:"$SOCK" >/dev/null 2>&1 && return 0
+      fi
+    fi
+    sleep 2; i=$((i+1))
+  done
+  return 1
+}
 adb shell pm clear "$PKG" >/dev/null 2>&1
 sleep 2
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 12
+if forward_devtools; then row "# devtools socket re-forwarded to tcp:$PORT after the cold start"; else row "# the devtools socket could not be re-forwarded; the sentinel below will say so"; fi
 SKIP=$(evaljs "(()=>{const b=[...document.querySelectorAll('button,a,[role=button]')].find(x=>/^(تخطي|Skip|استخدم التطبيق بلا حساب|Use without an account)$/.test((x.textContent||'').trim()));if(!b)return 'none';b.click();return 'tapped '+((b.textContent||'').trim().slice(0,24))})()" | tr -d '"')
 row "# guest entry: $SKIP"
 sleep 6
@@ -131,7 +149,14 @@ elif [ "${SEEN_LOCAL:-0}" -gt 0 ]; then
 else
   row "N0 UNMEASURED the capture never saw a request it was told to make, so an empty list below is not evidence"
 fi
-row "# sentinel results from the page: ${SENT:-none}" 
+row "# sentinel results from the page: ${SENT:-none}"
+if [ -z "$NEW" ]; then
+  # the page may be unreachable; a device-side request still proves the proxy is in the path
+  adb shell am start -a android.intent.action.VIEW -d "http://sentinel-net-hosts.invalid/" >/dev/null 2>&1
+  sleep 5
+  NEW=$(tail -n +"$((BEFORE + 1))" "$PROXY_LOG" 2>/dev/null | grep -E '^(CONNECT|[A-Z]+) ' | head -5)
+  [ -n "$NEW" ] && row "# N0 the page was unreachable, but a device-side request proved the proxy is in the path: $(echo $NEW | cut -c1-160)"
+fi
 
 # 5. the full list, either way, then the verdict
 row "# ---- every host the proxy recorded, with its classification"

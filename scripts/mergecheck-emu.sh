@@ -37,8 +37,11 @@ counter() {
   evaljs "(()=>{const re=/([٠-٩0-9]+)\s*(?:من|of|\/)\s*([٠-٩0-9]+)/;const els=[...document.querySelectorAll('span,div')].filter(e=>e.children.length===0);const hit=els.map(e=>(e.textContent||'').replace(/\s+/g,' ').trim()).filter(t=>re.test(t)&&t.length<24);return hit.length?hit[0]:''})()" | tr -d '"' | tr -d '\n'
 }
 # The turn control as a coordinate target, found by the words it carries rather than by its class.
+# The rectangle is in CSS pixels and adb taps in device pixels. Run 51607188587 tapped the unscaled point and
+# opened the surah picker instead of the turn button; the screenshot after the tap shows the picker. The scale
+# is read from the page rather than assumed, and it is printed with the row.
 turnbtn() {
-  evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/اقلب الصفحة|Turn page/.test(x.textContent||''));if(!b)return 'none';const r=b.getBoundingClientRect();return Math.round(r.left+r.width/2)+' '+Math.round(r.top+r.height/2)})()" | tr -d '"' | tr -d '\n'
+  evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/اقلب الصفحة|Turn page/.test(x.textContent||''));if(!b)return 'none';const r=b.getBoundingClientRect();const d=window.devicePixelRatio||1;return Math.round((r.left+r.width/2)*d)+' '+Math.round((r.top+r.height/2)*d)+' scale='+d})()" | tr -d '"' | tr -d '\n'
 }
 fitsentence() {
   evaljs "(()=>{const t=(document.body.innerText||'').replace(/\s+/g,' ');return /السورة كاملة في هاتين الصفحتين|whole surah fits/i.test(t)?'yes':'no'})()" | tr -d '"' | tr -d '\n'
@@ -180,8 +183,8 @@ esac
 # 1a: the turn itself, on a surah with 107 spreads. This is the row the feature lives or dies on.
 XY=$(turnbtn)
 if [ "$XY" != "none" ] && [ -n "$XY" ]; then
-  row "# 1a the move is a COORDINATE TAP at $XY on the turn button, with a screenshot either side"
-  adb shell input tap $XY >/dev/null 2>&1
+  row "# 1a the move is a COORDINATE TAP at $XY on the turn button (device pixels; the page's scale is in that line), with a screenshot either side"
+  adb shell input tap $(echo "$XY" | sed 's/ scale=.*//') >/dev/null 2>&1
   sleep 3
   C3=$(counter)
   shot 1a-after
