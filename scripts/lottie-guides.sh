@@ -33,7 +33,12 @@ ensure_cdp() {
   return 0
 }
 row() { echo "$*" >> "$ROWS"; }
-shot() { timeout 40 adb exec-out screencap -p > "$OUT/$1" 2>/dev/null; }
+shot() {
+  # Dismiss any system dialog before the capture: a dialog over the stage turns a good drawing into a
+  # blank-looking screenshot, and a screenshot is the only evidence a person can check by eye.
+  timeout 20 adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+  timeout 40 adb exec-out screencap -p > "$OUT/$1" 2>/dev/null
+}
 
 # seq:step:from:to  (one per guide step, in the app's order)
 SALAH="1:takbir:0:22 2:qiyam:22:100 3:ruku:100:162 4:rise:162:210 5:sujud:210:292 6:julus:292:338 7:sujud2:318:292 8:tashahhud:338:398 9:salam:398:450"

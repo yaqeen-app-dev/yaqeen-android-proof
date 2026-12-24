@@ -18,6 +18,12 @@ say "installing $APK"
 timeout 300 adb install -r "$APK" > "$OUT/install.txt" 2>&1 || { say "install failed"; cat "$OUT/install.txt"; exit 1; }
 
 adb_ shell pm grant com.yaqeen.app android.permission.POST_NOTIFICATIONS > /dev/null 2>&1 || true
+# The emulator is slow enough that the launcher itself ANRs under this run's load, and a system dialog
+# sits over the stage for the rest of the session: every screenshot is then a dimmed screen behind
+# "Pixel Launcher isn't responding", which is what happened to the first fixed-build run. The DOM was
+# still readable, so the boxes were right and the pictures were useless.
+adb_ shell settings put global hide_error_dialogs 1 > /dev/null 2>&1 || true
+adb_ shell settings put secure anr_show_background 0 > /dev/null 2>&1 || true
 adb_ logcat -c > /dev/null 2>&1 || true
 
 say "launching"
