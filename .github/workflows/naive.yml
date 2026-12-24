@@ -1,0 +1,76 @@
+name: naive
+
+# The naive-user pass: a genuine first install of the release APK on an Android guest, driven through
+# the wrong moves a person who has never seen the app makes. The script it runs is written down, before
+# running, in passes/naive-script-1.1.11.md.
+#
+# The APK under test is pulled from the commit named in the input, not from the tip of main, and its
+# sha256 is checked before it is installed: a naive pass on a build nobody named measures nothing.
+#
+# The whole body is one line calling scripts/naive.sh. The emulator runner executes each line of
+# `script:` as its own `sh -c`, so any logic written here would lose its variables between lines
+# (run 51512395972 died exactly that way).
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_commit:
+        description: 'Commit whose app-release.apk is the build under test'
+        default: '1b326bd'
+        required: false
+      apk_sha:
+        description: 'Expected sha256 of that APK (the run refuses to install anything else)'
+        default: 'e1df842c4dbea286073775762340636ac1133858c8c61d518c818fed74617b9a'
+        required: false
+      api:
+        description: 'Android API level for the guest'
+        default: '34'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  naive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Pull the APK for the commit under test and check it is the build
+        run: |
+          git show "${{ inputs.apk_commit }}:app-release.apk" > naive-under-test.apk
+          ls -l naive-under-test.apk
+          sha256sum naive-under-test.apk
+          echo "${{ inputs.apk_sha }}  naive-under-test.apk" | sha256sum -c -
+
+      - name: Run the naive pass
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api }}
+          target: default
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: sh scripts/naive.sh naive-under-test.apk
+
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: naive-pass
+          path: artifacts/
+          if-no-files-found: warn
