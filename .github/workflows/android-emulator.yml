@@ -121,9 +121,26 @@ jobs:
 
       # The emulator-runner step swallows the flow's exit code, so a run with failing checks
       # still showed a green job. This gate reads the flow's own result file and fails the job.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-api${{ matrix.api }}-artifacts
+          path: artifacts/
+          retention-days: 14
+
+      - name: Delete the throwaway account
+        if: always()
+        run: |
+          # A cleanup that hangs is how test accounts end up left on production.
+          timeout 120 node scripts/ci-account.mjs delete --in "$RUNNER_TEMP/ci-account.json" || echo "::warning::throwaway delete did not finish in 120s"
+
+  # The app opens in the phone's own language. The two jobs above run on a phone set to Arabic; this one
+  # leaves the phone in its default English and proves the other direction on the same APK, so the
+  # behaviour is checked both ways instead of assumed from the Arabic side.
       - name: Fail the job when any flow check failed
         if: always()
         run: |
+          source scripts/adb-bounded.sh
           f=artifacts/flow.txt
           if [ ! -f "$f" ]; then echo "no flow.txt: the flow never wrote a result"; exit 1; fi
           cat "$f"
@@ -151,20 +168,6 @@ jobs:
           grep '^FAIL' "$f" | while IFS= read -r line; do echo "::error::$line"; done
           if [ "$n" != "0" ]; then echo "$n hub entries failed"; exit 1; fi
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: emulator-api${{ matrix.api }}-artifacts
-          path: artifacts/
-          retention-days: 14
-
-      - name: Delete the throwaway account
-        if: always()
-        run: node scripts/ci-account.mjs delete --in "$RUNNER_TEMP/ci-account.json" || true
-
-  # The app opens in the phone's own language. The two jobs above run on a phone set to Arabic; this one
-  # leaves the phone in its default English and proves the other direction on the same APK, so the
-  # behaviour is checked both ways instead of assumed from the Arabic side.
   language:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -415,6 +418,7 @@ jobs:
       - name: Fail the job when any hub entry failed
         if: always()
         run: |
+          source scripts/adb-bounded.sh
           if [ -f artifacts/relaunch.txt ]; then echo "::warning::$(cat artifacts/relaunch.txt)"; fi
           if ! grep -q '"Browser"' artifacts/cdp.txt 2>/dev/null; then
             adb logcat -d -t 40 2>&1 | while IFS= read -r l; do echo "::error::logcat: $l"; done || true
@@ -449,4 +453,6 @@ jobs:
 
       - name: Delete the throwaway account
         if: always()
-        run: node scripts/ci-account.mjs delete --in "$RUNNER_TEMP/ci-account.json" || true
+        run: |
+          # A cleanup that hangs is how test accounts end up left on production.
+          timeout 120 node scripts/ci-account.mjs delete --in "$RUNNER_TEMP/ci-account.json" || echo "::warning::throwaway delete did not finish in 120s"
