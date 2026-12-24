@@ -267,7 +267,11 @@ if [ -f ./scripts/net-hosts.sh ]; then
   if [ "$NS" -ne 0 ]; then
     rec "STOP the net-hosts instrument failed its own selftest; no host list was written"
   else
-    sh scripts/net-hosts.sh "$PORT" > "$OUT/net-hosts-console.txt" 2>&1
+    if [ "${NETHOSTS_SIGNUP:-0}" = "1" ]; then
+      sh scripts/net-hosts.sh --signup "$PORT" > "$OUT/net-hosts-console.txt" 2>&1
+    else
+      sh scripts/net-hosts.sh "$PORT" > "$OUT/net-hosts-console.txt" 2>&1
+    fi
     grep -E '^(N0|N1) |^# ' "$OUT/net-hosts.txt" 2>/dev/null | while read -r l; do rec "NETHOSTS $l"; done
     adb logcat -b crash -d > "$OUT/logcat-crash-after-net.txt" 2>&1 || true
     rec "NETHOSTS crash buffer after the guest cold start: $(grep -c . "$OUT/logcat-crash-after-net.txt" 2>/dev/null || echo 0) lines"

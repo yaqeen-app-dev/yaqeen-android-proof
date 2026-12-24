@@ -25,6 +25,10 @@ on:
         description: 'Android API level for the guest'
         default: '34'
         required: false
+      net_signup:
+        description: 'Create one throwaway account through the app signup and capture the signed-in start (1 = yes)'
+        default: '0'
+        required: false
 
 permissions:
   contents: read
@@ -73,7 +77,7 @@ jobs:
           # tried to keep (51581471718).
           script: |
             mkdir -p artifacts
-            ( set -o pipefail; sh scripts/logcat-pass.sh under-test.apk "${{ inputs.apk_sha }}" 2>&1 | tee artifacts/logcat-console.txt ); echo "logcat exit status: $?" | tee artifacts/logcat-status.txt
+            ( set -o pipefail; NETHOSTS_SIGNUP="${{ inputs.net_signup }}" sh scripts/logcat-pass.sh under-test.apk "${{ inputs.apk_sha }}" 2>&1 | tee artifacts/logcat-console.txt ); echo "logcat exit status: $?" | tee artifacts/logcat-status.txt
 
       - name: Fail the job when the pass did not exit 0
         if: always()
