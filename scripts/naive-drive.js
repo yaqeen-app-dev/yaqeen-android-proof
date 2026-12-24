@@ -109,6 +109,28 @@
   }
 
   // ---------------------------------------------------------------- 4 the account wall
+  // ---------------------------------------------------------------- onboarding walk
+  // A fresh install starts at the language welcome card, not at the wall: pastWall() returns
+  // "not-on-wall" there and every later step measures the welcome screen (run 51532158492, step 6d:
+  // wallShown false, reachedSettings false, and steps 7 to 10 measured nothing). Walk it, then ASSERT
+  // we are past it rather than assuming the taps landed.
+  if (step === 'onboard') {
+    out.before = body().slice(0, 160);
+    out.taps = [];
+    for (let i = 0; i < 3; i++) {
+      const t = click('التالي', 'Next');
+      if (!t) break;
+      out.taps.push(t);
+      await W(1500);
+    }
+    const sk = click('تخطي', 'Skip');
+    if (sk) { out.taps.push(sk); await W(1500); }
+    await W(1500);
+    seen('after-onboard');
+    out.after = body().slice(0, 200);
+    out.pastOnboarding = !/يعمل بدون إنترنت مجاني بالكامل/.test(body()) && !btns().some((b) => /^التالي$/.test(label(b)));
+  }
+
   if (step === 'wall') {
     out.route = go({ name: 'settings' });
     await W(2000); seen('after-go-settings');
@@ -129,7 +151,9 @@
     out.route = go({ name: 'prayer' });
     await W(2500); seen('prayer');
     out.alertsBefore = window.Notification ? Notification.permission : 'no-Notification';
-    out.tapped = click('تنبيه', 'تذكير', 'إشعار', 'تشغيل');
+    // The exact control, not a substring: "تنبيه" matched a per-prayer chip and scheduled nothing, so
+    // no permission was ever requested. The truth about POST_NOTIFICATIONS is read from the shell.
+    out.tapped = click('تشغيل التنبيهات', 'إعادة جدولة التنبيهات', 'Enable notifications');
     await W(3000); seen('after-alert-tap');
     out.alertsAfter = window.Notification ? Notification.permission : 'no-Notification';
     out.copy = body().slice(0, 800);

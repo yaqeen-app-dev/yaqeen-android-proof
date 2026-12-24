@@ -185,6 +185,7 @@ run_step() {
   # green that way, having measured the welcome screen ten times. Each step names the evidence it has
   # to produce; if none of it is there, the step did not run, and it fails with what was missing.
   case "$name" in
+    onboard) need="pastOnboarding taps" ;;
     wall) need="guestExit" ;;
     blind) need="welcomeShown tapNext1 tapNext2 tapSkipOnCity" ;;
     cityskip) need="offersSkip offersNext tapSkip" ;;
@@ -273,8 +274,14 @@ grep -q 'wall-with-no-guest-exit' "$OUT/step-3b-wall.json" 2>/dev/null && { rec 
 # ---------------------------------------------------------------- step 4: deny notifications
 say "step 4: deny the notification permission"
 run_step notify 4
+# The WebView has no Notification API, so the page cannot say whether Android granted the permission:
+# ask the device. A dialog nobody can see is not a dialog that did not appear.
+perm=$(adb shell dumpsys package "$PKG" 2>/dev/null | grep -m1 -i 'POST_NOTIFICATIONS' | tr -d '\r')
+rec "PERMISSION after the enable tap: ${perm:-no POST_NOTIFICATIONS line in dumpsys package}"
 deny_dialog
 run_step notify-after 4b
+perm2=$(adb shell dumpsys package "$PKG" 2>/dev/null | grep -m1 -i 'POST_NOTIFICATIONS' | tr -d '\r')
+rec "PERMISSION after the deny: ${perm2:-no POST_NOTIFICATIONS line in dumpsys package}"
 
 # ---------------------------------------------------------------- step 5: sign up in a hurry
 say "step 5: sign up in a hurry"
@@ -304,8 +311,10 @@ launch || true
 run_step where 6c
 # Step 6 reinstalls, which drops the app back at onboarding and back to the account wall: take the
 # guest path again before step 7, or every step after this one measures the wrong screen.
-run_step wall 6d
-grep -q 'wall-with-no-guest-exit' "$OUT/step-6d-wall.json" 2>/dev/null && { rec "STEP 6d the account wall offered no guest exit"; FAILED=$((FAILED + 1)); }
+run_step onboard 6d
+grep -qE '"pastOnboarding": ?false' "$OUT/step-6d-onboard.json" 2>/dev/null && { rec "STEP 6d onboarding was not completed: the app is still on the welcome card"; FAILED=$((FAILED + 1)); }
+run_step wall 6e
+grep -q 'wall-with-no-guest-exit' "$OUT/step-6e-wall.json" 2>/dev/null && { rec "STEP 6d the account wall offered no guest exit"; FAILED=$((FAILED + 1)); }
 
 # ---------------------------------------------------------------- step 7: sign out, then a typo
 say "step 7: sign out and mistype the password"
