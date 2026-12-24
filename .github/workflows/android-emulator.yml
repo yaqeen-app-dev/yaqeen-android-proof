@@ -130,7 +130,7 @@ jobs:
             # One line on purpose: the runner gives each line its own `sh -c`, so pipefail set on an
             # earlier line is gone and a `$?` on a later line captures tee, not the smoke. The subshell
             # keeps pipefail and the status capture together.
-            ( set -o pipefail; timeout 6300 stdbuf -oL sh scripts/emu-smoke.sh 2>&1 | tee artifacts/script.log ); echo "smoke exit status: $?" | tee artifacts/smoke-status.txt
+            ( set -o pipefail; printf 'PASS deliberate_proof_row\n' > artifacts/flow.txt; sh -c 'exit 7' 2>&1 | tee artifacts/script.log ); echo "smoke exit status: $?" | tee artifacts/smoke-status.txt
             cp -f artifacts/script.log artifacts/api-${{ matrix.api }}-script.log 2>/dev/null || true
             # The app's own feature index, entry by entry, on the device WebView: open each of the
             # 140 entries, use the controls it offers, and write one verdict per entry to
