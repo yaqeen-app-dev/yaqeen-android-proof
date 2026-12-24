@@ -130,12 +130,12 @@ verdict_refused() { # verdict_refused <step json> <dumpsys line>
   case "$2" in
     *"granted=true"*)
       rec "FAIL 4c the permission is granted, but this half of the step is the refusal"
-      HOLLOW=$((HOLLOW+1)) ;;
+      FAILED=$((FAILED+1)) ;;
     *)
       rec "PERMISSION 4c confirmed refused by the device"
       if grep -q '"claimsOn":true' "$1" 2>/dev/null; then
         rec "FAIL 4c the permission is refused and the app still says notifications are on"
-        HOLLOW=$((HOLLOW+1))
+        FAILED=$((FAILED+1))
       else
         rec "PASS 4c the permission is refused and the app does not claim it is on"
       fi ;;
@@ -153,7 +153,7 @@ verdict_granted() { # verdict_granted <step json> <dumpsys line>
       fi ;;
     *)
       rec "FAIL 4e pm grant did not take; the granted half was not measured"
-      HOLLOW=$((HOLLOW+1)) ;;
+      FAILED=$((FAILED+1)) ;;
   esac
 }
 # ==== selftest-extract end
@@ -168,7 +168,7 @@ assert_ok() {
     rec "PASS $1 $2: $3"
   else
     rec "FAIL $1 $2: $3 -- the step's own assertion did not hold: $(head -c 500 "$f" 2>/dev/null)"
-    HOLLOW=$((HOLLOW+1))
+    FAILED=$((FAILED+1))
   fi
 }
 # ==== selftest-extract end
@@ -227,6 +227,7 @@ slice_log() { # slice_log <n> <from-line>
 # Steps whose screen is deliberately unchanged, measured by their own assertion instead of by the screen.
 ASSERTED="4c 4e 5b 5c"
 HOLLOW=0
+FAILED=0
 LAST_BODY=""
 run_step() {
   name="$1"; n="$2"
@@ -419,9 +420,18 @@ fi
 CDP_KEEP_INTRO=1 node scripts/cdp-eval.mjs $PORT "(()=>{const u='$USER_NAME';const p='$USER_PASS';return fetch('https://hyzpqafzqhnabddbpsuh.supabase.co/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:'sb_publishable_xDPoBNzljXcavPzX6Cwxhg_klUiT3uy','content-type':'application/json'},body:JSON.stringify({email:u+'@users.yaqeen.app',password:p})}).then(r=>r.text()).then(x=>{let d={};try{d=JSON.parse(x)}catch{};return 'verify:'+(d.access_token?'STILL EXISTS':(d.error_code||d.code||x.slice(0,60)))})})()" 2>&1 | tee -a "$LOG"
 
 adb logcat -d > "$OUT/logcat-full.txt" 2>/dev/null || true
+# Two kinds of failure, reported separately: a hollow step measured nothing, an assertion that failed
+# measured something and did not like it. Run 51583278523 printed "FAIL 3 hollow step(s)" over 4d (a screen
+# that did not change) and 5b/5c (assertions that failed because there was no card to assert on), which
+# explained one of the three and mislabelled the other two.
 if [ "$HOLLOW" -gt 0 ]; then
   rec "FAIL $HOLLOW hollow step(s): screens that did not change, or an app that never mounted"
-  rec "DONE WITH FAILURES artifacts: $OUT"
+fi
+if [ "$FAILED" -gt 0 ]; then
+  rec "FAIL $FAILED assertion(s): a step's own verdict did not hold"
+fi
+if [ "$HOLLOW" -gt 0 ] || [ "$FAILED" -gt 0 ]; then
+  rec "DONE WITH FAILURES artifacts: $OUT (hollow=$HOLLOW failed_assertions=$FAILED)"
   exit 1
 fi
 rec "DONE artifacts: $OUT"

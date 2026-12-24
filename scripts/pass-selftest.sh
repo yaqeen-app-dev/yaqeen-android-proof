@@ -33,6 +33,10 @@ scripts/naive.sh~present~INSTALL the package is not known to the framework~the p
 scripts/naive.sh~present~launch-focus.txt~the launch diagnostics written when no devtools socket appears (51570832737)
 scripts/naive.sh~present~./passpreflight.sh "$APK" "$EXPECT" naive~the preflight is actually called from the pass
 scripts/naive.sh~present~trap 'sh scripts/ci-delete-account.sh~the account is deleted on any exit, including failure and SIGTERM
+scripts/naive.sh~present~FAILED=$((FAILED+1))~an assertion failure is counted as a failure, not as a hollow step
+scripts/naive.sh~present~FAIL $FAILED assertion(s)~the final line reports hollow steps and failed assertions separately
+scripts/ci-account.mjs~present~const username = 'zz-ci-'~the account generator mints the reserved prefix
+scripts/ci-account.mjs~absent~is_test: true~no is_test write the guard forbids anyway (403 in 51583278523)
 scripts/naive.sh~present~ASSERTED="4c 4e 5b 5c"~the steps measured by their own assertion are declared
 scripts/naive.sh~present~assert_ok 5b~5b's own verdict is read by the shell
 scripts/naive.sh~present~assert_ok 5c~5c's own verdict is read by the shell
@@ -91,6 +95,7 @@ extract() { # extract <root> <marker> <out>
 run_negatives() { # run_negatives <root>
   T=$(mktemp -d)
   HOLLOW=0
+  FAILED=0
   OUT=$T
   rec() { echo "     pass said: $*"; }
   if ! extract "$1" 'permission verdicts' "$T/verdicts.sh"; then rm -rf "$T"; return; fi
@@ -105,32 +110,32 @@ run_negatives() { # run_negatives <root>
   # 4c, refused: the app claiming notifications are on while the device says they are not must FAIL
   echo '{"claimsOn":true}' > "$T/claims.json"
   echo '{"claimsOn":false}' > "$T/noclaims.json"
-  HOLLOW=0; verdict_refused "$T/claims.json" 'POST_NOTIFICATIONS: granted=false' > "$T/o1" 2>&1
-  grep -q 'FAIL 4c' "$T/o1" && [ "$HOLLOW" -eq 1 ] && ok "4c fails when the app claims notifications on with the permission refused" || bad "4c did not fail on a false claim (hollow=$HOLLOW)"
-  HOLLOW=0; verdict_refused "$T/noclaims.json" 'POST_NOTIFICATIONS: granted=false' > "$T/o2" 2>&1
-  grep -q 'PASS 4c' "$T/o2" && [ "$HOLLOW" -eq 0 ] && ok "4c passes when the app does not claim it" || bad "4c did not pass on the honest case"
-  HOLLOW=0; verdict_refused "$T/noclaims.json" 'POST_NOTIFICATIONS: granted=true' > "$T/o3" 2>&1
-  grep -q 'FAIL 4c' "$T/o3" && [ "$HOLLOW" -eq 1 ] && ok "4c fails when the permission reads granted in the refusal half" || bad "4c did not fail when the permission was granted (hollow=$HOLLOW)"
+  HOLLOW=0; FAILED=0; verdict_refused "$T/claims.json" 'POST_NOTIFICATIONS: granted=false' > "$T/o1" 2>&1
+  grep -q 'FAIL 4c' "$T/o1" && [ "$FAILED" -eq 1 ] && ok "4c fails when the app claims notifications on with the permission refused" || bad "4c did not fail on a false claim (hollow=$HOLLOW)"
+  HOLLOW=0; FAILED=0; verdict_refused "$T/noclaims.json" 'POST_NOTIFICATIONS: granted=false' > "$T/o2" 2>&1
+  grep -q 'PASS 4c' "$T/o2" && [ "$FAILED" -eq 0 ] && [ "$HOLLOW" -eq 0 ] && ok "4c passes when the app does not claim it" || bad "4c did not pass on the honest case"
+  HOLLOW=0; FAILED=0; verdict_refused "$T/noclaims.json" 'POST_NOTIFICATIONS: granted=true' > "$T/o3" 2>&1
+  grep -q 'FAIL 4c' "$T/o3" && [ "$FAILED" -eq 1 ] && ok "4c fails when the permission reads granted in the refusal half" || bad "4c did not fail when the permission was granted (hollow=$HOLLOW)"
 
   # 4e, granted: a pm grant that did not take must FAIL
-  HOLLOW=0; verdict_granted "$T/claims.json" 'POST_NOTIFICATIONS: granted=false' > "$T/o4" 2>&1
-  grep -q 'FAIL 4e' "$T/o4" && [ "$HOLLOW" -eq 1 ] && ok "4e fails when pm grant did not take" || bad "4e did not fail when the grant did not take (hollow=$HOLLOW)"
-  HOLLOW=0; verdict_granted "$T/claims.json" 'POST_NOTIFICATIONS: granted=true' > "$T/o5" 2>&1
-  grep -q 'PASS 4e' "$T/o5" && [ "$HOLLOW" -eq 0 ] && ok "4e passes when the device granted it and the app says so" || bad "4e did not pass on the honest case"
-  HOLLOW=0; verdict_granted "$T/noclaims.json" 'POST_NOTIFICATIONS: granted=true' > "$T/o6" 2>&1
-  grep -q 'NOTE 4e' "$T/o6" && [ "$HOLLOW" -eq 0 ] && ok "4e records a NOTE, not a pass, when the app does not say so on that screen" || bad "4e did not record the note case"
+  HOLLOW=0; FAILED=0; verdict_granted "$T/claims.json" 'POST_NOTIFICATIONS: granted=false' > "$T/o4" 2>&1
+  grep -q 'FAIL 4e' "$T/o4" && [ "$FAILED" -eq 1 ] && ok "4e fails when pm grant did not take" || bad "4e did not fail when the grant did not take (hollow=$HOLLOW)"
+  HOLLOW=0; FAILED=0; verdict_granted "$T/claims.json" 'POST_NOTIFICATIONS: granted=true' > "$T/o5" 2>&1
+  grep -q 'PASS 4e' "$T/o5" && [ "$FAILED" -eq 0 ] && [ "$HOLLOW" -eq 0 ] && ok "4e passes when the device granted it and the app says so" || bad "4e did not pass on the honest case"
+  HOLLOW=0; FAILED=0; verdict_granted "$T/noclaims.json" 'POST_NOTIFICATIONS: granted=true' > "$T/o6" 2>&1
+  grep -q 'NOTE 4e' "$T/o6" && [ "$FAILED" -eq 0 ] && [ "$HOLLOW" -eq 0 ] && ok "4e records a NOTE, not a pass, when the app does not say so on that screen" || bad "4e did not record the note case"
 
   # 5b: the card absent, or the confirm field missing, must FAIL
   echo '{"ok":false,"cardPresent":false}' > "$T/step-5b-codedismiss.json"
   echo '{"ok":true,"cardPresent":true}' > "$T/step-5c-codedismiss-after-back.json"
-  HOLLOW=0; assert_ok 5b codedismiss "the card holds" > "$T/o7" 2>&1
-  grep -q 'FAIL 5b' "$T/o7" && [ "$HOLLOW" -eq 1 ] && ok "5b fails when the card is not there" || bad "5b did not fail with the card absent (hollow=$HOLLOW)"
+  HOLLOW=0; FAILED=0; assert_ok 5b codedismiss "the card holds" > "$T/o7" 2>&1
+  grep -q 'FAIL 5b' "$T/o7" && [ "$FAILED" -eq 1 ] && ok "5b fails when the card is not there" || bad "5b did not fail with the card absent (hollow=$HOLLOW)"
   # 5c: the confirm field gone after the back key must FAIL
-  HOLLOW=0; assert_ok 5c codedismiss-after-back "the card holds after back" > "$T/o8" 2>&1
-  grep -q 'PASS 5c' "$T/o8" && [ "$HOLLOW" -eq 0 ] && ok "5c passes when the card and its field are still up" || bad "5c did not pass on the honest case"
+  HOLLOW=0; FAILED=0; assert_ok 5c codedismiss-after-back "the card holds after back" > "$T/o8" 2>&1
+  grep -q 'PASS 5c' "$T/o8" && [ "$FAILED" -eq 0 ] && [ "$HOLLOW" -eq 0 ] && ok "5c passes when the card and its field are still up" || bad "5c did not pass on the honest case"
   echo '{"ok":false,"cardPresentAfterBack":true,"confirmFieldAfterBack":false}' > "$T/step-5c-codedismiss-after-back.json"
-  HOLLOW=0; assert_ok 5c codedismiss-after-back "the card holds after back" > "$T/o9" 2>&1
-  grep -q 'FAIL 5c' "$T/o9" && [ "$HOLLOW" -eq 1 ] && ok "5c fails when the confirm field is gone after the back key" || bad "5c did not fail with the field gone (hollow=$HOLLOW)"
+  HOLLOW=0; FAILED=0; assert_ok 5c codedismiss-after-back "the card holds after back" > "$T/o9" 2>&1
+  grep -q 'FAIL 5c' "$T/o9" && [ "$FAILED" -eq 1 ] && ok "5c fails when the confirm field is gone after the back key" || bad "5c did not fail with the field gone (hollow=$HOLLOW)"
 
   rm -rf "$T"
 }

@@ -21,7 +21,11 @@ const json = (r) => r.text().then((t) => { try { return JSON.parse(t); } catch {
 
 async function create() {
   const out = argOf('--out', '/tmp/ci-account.json');
-  const username = 'ci' + Date.now().toString(36) + Math.floor(Math.random() * 900 + 100);
+  // The reserved prefix, so every account this mints is covered by the sweep's pattern from the moment it
+  // exists. The old generator minted 'ci' + a base36 timestamp, which the sweep did not cover at all:
+  // eleven such accounts were sitting in production on 24 Dec. The generator is the durable fix; the
+  // pattern list only catches up.
+  const username = 'zz-ci-' + Date.now().toString(36) + Math.floor(Math.random() * 900 + 100);
   const password = 'Ci' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + '!9';
   const r = await fetch(`${URLBASE}/auth/v1/signup`, {
     method: 'POST',
@@ -33,24 +37,10 @@ async function create() {
     console.error('signup failed', r.status, JSON.stringify(body).slice(0, 300));
     process.exit(1);
   }
-  // Mark it is_test on the server so a database-side count cannot swallow it. The account sets the flag
-  // on its own profile row, which RLS allows and which needs no service key; the app never reads is_test.
-  // The mark is best-effort and must say so when it fails: since 0029 the profile guard pins is_test for
-  // every caller that is not service_role, so a client can no longer set it and this will fail on every
-  // account from now on. A silent failure here is how twelve unmarked accounts were left in production.
-  try {
-    const mr = await fetch(`${URLBASE}/rest/v1/profiles?id=eq.${body.user.id}`, {
-      method: 'PATCH',
-      headers: { apikey: KEY, authorization: `Bearer ${body.access_token}`, 'content-type': 'application/json', Prefer: 'return=representation' },
-      body: JSON.stringify({ is_test: true }),
-    });
-    if (!mr.ok) {
-      console.error(`MARK FAILED: ${username} was created but is_test was not set (http ${mr.status}): ${(await mr.text()).slice(0, 160)}`);
-      console.error('MARK FAILED: the account name is the only marker this account will have; do not rely on is_test.');
-    }
-  } catch (e) {
-    console.error(`MARK FAILED: ${username} was created but the is_test request threw: ${e}`);
-  }
+  // No is_test write any more. Since 0029 the profile guard pins is_test for every caller that is not
+  // service_role, and since 0030 the authenticated role has no grant to write the column either, so the
+  // attempt was a guaranteed 403 in every log (run 51583278523: 42501). The account's NAME is the marker:
+  // it carries the reserved prefix the sweep matches.
   fs.writeFileSync(out, JSON.stringify({ username, password, email: `${username}@${DOMAIN}`, user_id: body.user?.id }), { mode: 0o600 });
   console.log(username);
 }
