@@ -207,7 +207,11 @@
     await W(5000); seen('after-submit');
     out.codeModal = /كود الاسترجاع/.test(body());
     out.codeShown = (body().match(/\b\d{6}\b/) || [''])[0];
-    out.signedIn = /حسابي|خروج/.test(body());
+    // The session is the stored token, not the screen. A screen is not a session: "رجوع حسابي" is a
+    // back-to-account button and it satisfies /حسابي/ without anyone being signed in, which is how two
+    // of us concluded "signing out re-onboards" from a label. Record the screen reading separately.
+    out.signedIn = (() => { try { const a = JSON.parse(localStorage.getItem('yaqeen.auth') || '{}'); return !!(a && (a.access_token || a.token)); } catch { return false; } })();
+    out.signedInScreen = /حسابي|خروج/;
   }
 
   // ---------------------------------------------------------------- 5b try to leave the code modal
@@ -244,7 +248,11 @@
     out.text = body().slice(0, 600);
     out.onOnboard = /أهلاً بك في يقين|اختر اللغة|حدد موقعك|طريقة حساب/.test(body());
     out.stepGuess = (body().match(/(أهلاً بك في يقين|اختر اللغة|حدد موقعك|طريقة حساب المواقيت)/) || [''])[0];
-    out.signedIn = /حسابي|خروج/.test(body());
+    // The session is the stored token, not the screen. A screen is not a session: "رجوع حسابي" is a
+    // back-to-account button and it satisfies /حسابي/ without anyone being signed in, which is how two
+    // of us concluded "signing out re-onboards" from a label. Record the screen reading separately.
+    out.signedIn = (() => { try { const a = JSON.parse(localStorage.getItem('yaqeen.auth') || '{}'); return !!(a && (a.access_token || a.token)); } catch { return false; } })();
+    out.signedInScreen = /حسابي|خروج/;
   }
 
   // ---------------------------------------------------------------- 7 sign out, typo
@@ -273,7 +281,11 @@
     out.submitGood = click('دخول', 'تسجيل الدخول', 'متابعة') || (primary() ? 'primary' : null);
     if (out.submitGood === 'primary') primary().click();
     await W(5000); seen('after-good');
-    out.signedIn = /خروج|حسابي/.test(body());
+    // The session is the stored token, not the screen. A screen is not a session: "رجوع حسابي" is a
+    // back-to-account button and it satisfies /حسابي/ without anyone being signed in, which is how two
+    // of us concluded "signing out re-onboards" from a label. Record the screen reading separately.
+    out.signedIn = (() => { try { const a = JSON.parse(localStorage.getItem('yaqeen.auth') || '{}'); return !!(a && (a.access_token || a.token)); } catch { return false; } })();
+    out.signedInScreen = /خروج|حسابي/;
   }
 
   // ---------------------------------------------------------------- 8 recovery with no code

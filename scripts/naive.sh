@@ -77,7 +77,13 @@ fresh_install() {
   # A first install has not been asked for notifications yet: leave POST_NOTIFICATIONS unset so the app
   # has to ask, which is exactly the moment step 4 is about.
   adb shell pm revoke "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
-  rec "INSTALL fresh: uninstalled, installed, notification permission not granted"
+  # An install that says Success and a package the framework cannot find are two different things: run
+  # 51571458533 installed into the framework restart that follows the locale change, install said Success,
+  # and am start then reported "Activity class ... does not exist" because the package-manager state it had
+  # written was gone. Check the package the launch is about to name, before the launch can fail obscurely.
+  PP=$(adb shell pm path "$PKG" 2>/dev/null | tr -d '\r')
+  if [ -z "$PP" ]; then rec "INSTALL the package is not known to the framework after a successful install"; return 1; fi
+  rec "INSTALL fresh: uninstalled, installed, notification permission not granted ($PP)"
   return 0
 }
 
@@ -88,18 +94,37 @@ sock_now() {
 }
 
 launch() {
-  adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
+  # Keep the answer: a launch that fails silently is indistinguishable from a socket that never appears,
+  # and run 51570832737 left three artifact files and no reason in any of them.
+  adb shell am start -n "$PKG/.MainActivity" > "$OUT/launch-am.txt" 2>&1 || true
   i=0
   while [ "$i" -lt 12 ]; do
     sleep 2
     S=$(sock_now) && [ -n "$S" ] && adb forward tcp:$PORT localabstract:"$S" >/dev/null 2>&1 && return 0
     i=$((i + 1))
   done
-  rec "LAUNCH no devtools socket after 24s"
+  adb shell pidof "$PKG" > "$OUT/launch-pid.txt" 2>&1 || true
+  adb shell dumpsys window 2>/dev/null | grep -iE 'mCurrentFocus|mFocusedApp' > "$OUT/launch-focus.txt" 2>&1 || true
+  adb shell cat /proc/net/unix 2>/dev/null | grep -i devtools > "$OUT/launch-sockets.txt" 2>&1 || true
+  adb logcat -d > "$OUT/launch-logcat.txt" 2>&1 || true
+  rec "LAUNCH no devtools socket after 24s (pid=$(cat "$OUT/launch-pid.txt" 2>/dev/null | tr -d '\r'), sockets=$(wc -l < "$OUT/launch-sockets.txt" 2>/dev/null), logcat=$OUT/launch-logcat.txt)"
   return 1
 }
 
 shot() { adb exec-out screencap -p > "$OUT/naive-$1-$2.png" 2>/dev/null; }
+
+# assert_ok <n> <name> <what the step claims>: a step that reports its own verdict is only measured if
+# something reads that verdict. Before this, 5b and 5c wrote "ok" into their JSON and no line in the pass
+# ever looked at it, which is the same shape as a check that is never called.
+assert_ok() {
+  f=$OUT/step-$1-$2.json
+  if grep -q '"ok":true' "$f" 2>/dev/null; then
+    rec "PASS $1 $2: $3"
+  else
+    rec "FAIL $1 $2: $3 -- the step's own assertion did not hold: $(head -c 500 "$f" 2>/dev/null)"
+    HOLLOW=$((HOLLOW+1))
+  fi
+}
 
 dump() {
   for _i in 1 2 3; do
@@ -152,6 +177,8 @@ slice_log() { # slice_log <n> <from-line>
 }
 
 # run_step <name> <n> [user] [pass]
+# Steps whose screen is deliberately unchanged, measured by their own assertion instead of by the screen.
+ASSERTED="4c 4e 5b 5c"
 HOLLOW=0
 LAST_BODY=""
 run_step() {
@@ -169,7 +196,8 @@ try:
     d=json.loads(sys.stdin.read())
 except Exception:
     print(''); raise SystemExit
-print((d.get('body') or (d.get('screens') or [{}])[0].get('body') or '')[:120])" 2>/dev/null)
+sc=d.get('screens') or []
+print((d.get('body') or (sc[-1].get('body') if sc else '') or '')[:120])" 2>/dev/null)
   mounted=$(echo "$res" | python3 -c "import sys,json
 try:
     d=json.loads(sys.stdin.read())
@@ -177,7 +205,17 @@ except Exception:
     print('unknown'); raise SystemExit
 print('no' if d.get('mounted') is False else 'yes')" 2>/dev/null)
   if [ "$mounted" = "no" ]; then rec "HOLLOW $n $name: the app never mounted in that WebView"; HOLLOW=$((HOLLOW+1)); fi
-  if [ -n "$body" ] && [ "$body" = "$LAST_BODY" ]; then rec "HOLLOW $n $name: same screen as the step before it"; HOLLOW=$((HOLLOW+1)); fi
+  # Compare the step's EXIT screen with the previous step's EXIT. Comparing the entry screens marked a step
+  # hollow for starting where the last one finished, which is the one thing a step is entitled to do: replayed
+  # over run 51579821898's own artifacts, the entry comparison flags 3 method and 7b typo as hollow and the
+  # exit comparison does not, and both of those steps had changed the screen.
+  # A step listed in ASSERTED is measured by its own assertion instead (4c/4e by the permission check below,
+  # 5b/5c by their own ok): the screen is meant not to change there, so counting it here would fail the pass
+  # for the app doing the right thing. The line is still recorded, so the exemption is visible in the log.
+  case " $ASSERTED " in
+    *" $n "*) rec "STATIC $n $name: the screen is meant not to change; this step's own assertion is the measurement" ;;
+    *) if [ -n "$body" ] && [ "$body" = "$LAST_BODY" ]; then rec "HOLLOW $n $name: the screen after the step is the screen after the one before it"; HOLLOW=$((HOLLOW+1)); fi ;;
+  esac
   LAST_BODY="$body"
   echo "$res" > "$OUT/step-$n-$name.json"
   shot "$n" "$name"
@@ -195,12 +233,30 @@ if [ -f scripts/set-phone-locale.sh ]; then
   say "setting the phone locale to ar-EG"
   sh scripts/set-phone-locale.sh ar-EG >/dev/null 2>&1 || true
   rec "LOCALE set-phone-locale.sh ar-EG ran (exit $?)"
+  # That script restarts the framework, and the restart does not begin until the script returns, so a single
+  # "is it up?" check answers for the system that is about to go down. Require the framework to answer three
+  # times in a row before anything is installed (runs 51570832737, 51571458533).
+  i=0; OK=0
+  while [ "$i" -lt 60 ]; do
+    B=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+    P=$(adb shell pm path android 2>/dev/null | tr -d '\r')
+    if [ "$B" = "1" ] && [ -n "$P" ]; then OK=$((OK + 1)); else OK=0; fi
+    [ "$OK" -ge 3 ] && break
+    sleep 5; i=$((i + 1))
+  done
+  rec "READY after locale: boot_completed=$B pm=$([ -n "$P" ] && echo ok || echo no) stable=$OK waited=$((i * 5))s"
 fi
 fresh_install || exit 1
 launch || exit 1
 LANGCHECK=$(node scripts/cdp-eval.mjs $PORT "(()=>{const t=(document.body.innerText||'');return JSON.stringify({arabic:/[\u0600-\u06FF]/.test(t),len:t.length,head:t.replace(/\s+/g,' ').slice(0,80)})})()" 2>/dev/null)
 rec "LOCALE check: $LANGCHECK"
-case "$LANGCHECK" in
+# The value has been stringified once more on its way back through the bridge, so its quotes arrive escaped
+# as \"arabic\":true and a pattern looking for "arabic":true never matches. That is a false STOP on an app
+# rendering Arabic perfectly: run 51572886711, and again on 24 Dec at 14:08 (run 51581471718), where the
+# recorded line said arabic:true with Arabic head text and the pass still refused to start. Strip the
+# escaping before matching, and keep the raw line for the record.
+LANGFLAT=$(printf '%s' "$LANGCHECK" | tr -d '\\')
+case "$LANGFLAT" in
   *'"arabic":true'*) rec "LOCALE ok: the app is rendering in Arabic" ;;
   *) rec "STOP the app is not in Arabic; every selector would miss and the run would measure nothing. $LANGCHECK"
      echo "app is not in Arabic" >&2; exit 1 ;;
@@ -269,9 +325,11 @@ say "step 5: sign up in a hurry"
 run_step signup 5
 # try to leave the recovery-code modal without typing the code back
 run_step codedismiss 5b
+assert_ok 5b codedismiss "the recovery-code card is still up, its confirm field is there, and a tap outside did not close it"
 adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1
 sleep 2
 run_step codedismiss-after-back 5c
+assert_ok 5c codedismiss-after-back "the card and its confirm field are still up after the back key"
 
 # ---------------------------------------------------------------- step 6: background mid-setup
 say "step 6: background the app mid-setup"

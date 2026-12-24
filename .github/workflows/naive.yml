@@ -74,6 +74,10 @@ jobs:
           script: |
             # The pass sets the phone to Arabic itself and stops if the app is not rendering Arabic;
             # it is not set here as well, so the locale is not written and the framework restarted twice.
+            # The pass makes artifacts/ itself, but only once it starts, and this tee opens the file first:
+            # every run so far lost its console to "artifacts/naive-console.txt: No such file or directory"
+            # (run 51581471718's artifact was three files). Make the directory before the tee, not after.
+            mkdir -p artifacts
             ( set -o pipefail; sh scripts/naive.sh naive-under-test.apk 2>&1 | tee artifacts/naive-console.txt ); echo "naive exit status: $?" | tee artifacts/naive-status.txt
 
       # The pass writes its own exit status; without this gate a run that stopped at the preflight still
