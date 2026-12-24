@@ -89,6 +89,29 @@ jobs:
           script: |
             LOTTIE_LANG="${{ inputs.lang || 'en' }}" sh scripts/lottie-ondevice.sh app-under-test.apk artifacts
 
+      # This workflow provisions an account and, until 24 Dec, never deleted it: every run leaked one into
+      # production, and the count of uncovered accounts rose from twelve deleted to twenty-one present while
+      # two runs were in flight. The naive pass never had this problem because it has an exit trap; this is
+      # the same idea as a step, because a workflow step is what this file has.
+      #
+      # The two failure modes are different worlds and the log says which one happened:
+      #   no credential file -> the provision step never ran -> there is nothing to delete -> pass, and say so;
+      #   file present but the delete failed -> an account is in production -> the job goes red.
+      - name: Delete the throwaway account
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/ci-account.json"
+          if [ ! -f "$f" ]; then
+            echo "CLEANUP no credential file at $f: the provision step never ran, so no account was created and there is nothing to delete."
+            exit 0
+          fi
+          if node scripts/ci-account.mjs delete --in "$f"; then
+            echo "CLEANUP the throwaway account is deleted and the deletion was verified by a refused sign-in."
+          else
+            echo "::error::CLEANUP the account was provisioned but the delete failed or its verification failed. It is still in production; the sweep will not cover it if the name predates the zz-ci- prefix."
+            exit 1
+          fi
+
       - name: Keep the evidence
         if: always()
         uses: actions/upload-artifact@v4
