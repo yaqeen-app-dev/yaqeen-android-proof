@@ -164,32 +164,29 @@ if [ "$MODE" = "signup" ]; then
   row "# account screen: $NAV"
   sleep 6
 
-  # Which mechanism asks Google for autofill help? The app's own attributes, or the device's autofill service?
-  # The same form is rendered twice, once with the service on and once with it off, and the hosts each time are
-  # compared. This decides the fix instead of guessing at one.
-  AUTOSVC=$(adb shell settings get secure autofill_service 2>/dev/null | tr -d '\r')
-  row "# the device's autofill service: ${AUTOSVC:-empty}"
+  # Which mechanism asks Google for autofill help? The device has no autofill service configured (measured in
+  # run 51615490062), so the A/B on that setting proved nothing. What is left is the WebView's own autofill,
+  # and the question becomes what triggers it: the form being on screen, or a credential field being used. The
+  # same form is left alone for six seconds, then the password field is focused and typed into without
+  # submitting, and the hosts from each phase are compared.
   M1=$(wc -l < "$PROXY_LOG" 2>/dev/null || echo 0)
   sleep 6
-  AFON=$(tail -n +"$((M1 + 1))" "$PROXY_LOG" 2>/dev/null | sed -n 's/^CONNECT \([^:]*\):.*/\1/p;s/^[A-Z]* \([^:]*\):[0-9]*.*/\1/p' | grep -v '^$' | sort -u)
-  adb shell settings put secure autofill_service null >/dev/null 2>&1
-  evaljs "(()=>{location.reload();return 'reloading'})()" >/dev/null 2>&1
-  sleep 10
-  forward_devtools >/dev/null 2>&1
-  NAV2=$(evaljs "(()=>{if(!window.__yaqeenGo)return 'no-seam';window.__yaqeenGo({name:'account'});return 'went'})()" | tr -d '"')
-  sleep 8
-  M2=$(wc -l < "$PROXY_LOG" 2>/dev/null || echo 0)
+  AFQUIET=$(tail -n +"$((M1 + 1))" "$PROXY_LOG" 2>/dev/null | sed -n 's/^CONNECT \([^:]*\):.*/\1/p;s/^[A-Z]* \([^:]*\):[0-9]*.*/\1/p' | grep -v '^$' | sort -u)
+  FOCUS=$(evaljs "(()=>{const p=document.querySelector('#yq-pw');if(!p)return 'no-field';p.focus();const d=Object.getOwnPropertyDescriptor(p.constructor.prototype,'value').set;d.call(p,'x');p.dispatchEvent(new Event('input',{bubbles:true}));return 'typed'})()" | tr -d '"')
   sleep 6
-  AFOFF=$(tail -n +"$((M2 + 1))" "$PROXY_LOG" 2>/dev/null | sed -n 's/^CONNECT \([^:]*\):.*/\1/p;s/^[A-Z]* \([^:]*\):[0-9]*.*/\1/p' | grep -v '^$' | sort -u)
-  [ -n "$AUTOSVC" ] && adb shell settings put secure autofill_service "$AUTOSVC" >/dev/null 2>&1
-  row "# autofill experiment, service ON  ($NAV):  $(echo ${AFON:-none} | tr '\n' ' ')"
-  row "# autofill experiment, service OFF ($NAV2): $(echo ${AFOFF:-none} | tr '\n' ' ')"
-  case "$AFON" in
-    *content-autofill*) case "$AFOFF" in
-        *content-autofill*) row "# autofill: the host appears with the service off too, so the app's own fields are what asks for it" ;;
-        *) row "# autofill: the host is gone with the device service off, so the device's autofill service is the trigger, not the app's markup" ;;
+  AFTYPE=$(tail -n +"$((M1 + 1))" "$PROXY_LOG" 2>/dev/null | sed -n 's/^CONNECT \([^:]*\):.*/\1/p;s/^[A-Z]* \([^:]*\):[0-9]*.*/\1/p' | grep -v '^$' | sort -u)
+  row "# autofill probe, form on screen untouched for 6s: $(echo ${AFQUIET:-none} | tr '\n' ' ')"
+  row "# autofill probe, after focusing and typing in the password field ($FOCUS): $(echo ${AFTYPE:-none} | tr '\n' ' ')"
+  case "$AFTYPE" in
+    *content-autofill*)
+      case "$AFQUIET" in
+        *content-autofill*) row "# autofill: the host is there with the form merely on screen, so the fields' presence is the trigger" ;;
+        *) row "# autofill: the host appears only once a credential field is used, so field interaction is the trigger" ;;
       esac ;;
-    *) row "# autofill: the host did not appear in this window at all" ;;
+    *) case "$AFQUIET" in
+         *content-autofill*) row "# autofill: the host appeared with the form untouched and not after typing - the timing is unstable and the next run should hold each phase longer" ;;
+         *) row "# autofill: the host did not appear in either phase this run; the classification below still names it if it fired elsewhere" ;;
+       esac ;;
   esac
   S1=none; TRIES=0
   while [ "$TRIES" -lt 8 ]; do
@@ -198,15 +195,27 @@ if [ "$MODE" = "signup" ]; then
     [ "$S1" = "opened" ] && break
     sleep 3
   done
-  S2=$(flat "$(evaljs "(()=>{const set=(el,v)=>{const d=Object.getOwnPropertyDescriptor(el.constructor.prototype,'value').set;d.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}))};const u=document.querySelector('#yq-user'),p=document.querySelector('#yq-pw');if(!u||!p)return 'no-form';set(u,'$U');set(p,'$PW');const chips=[...document.querySelectorAll('.chips button')];if(chips[0])chips[0].click();const m=chips.find(c=>/مسلم/.test(c.textContent||''));if(m)m.click();const g=chips.find(c=>/ذكر|أنثى|male|female/i.test(c.textContent||''));if(g&&!chips[0])g.click();return JSON.stringify({filled:true,chips:chips.length,user:u.value.length,pw:p.value.length})})()")")
+  S2=$(flat "$(evaljs "(()=>{const set=(el,v)=>{const d=Object.getOwnPropertyDescriptor(el.constructor.prototype,'value').set;d.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}))};const u=document.querySelector('#yq-user'),p=document.querySelector('#yq-pw'),f=document.querySelector('#yq-family');if(!u||!p)return 'no-form';set(u,'$U');set(p,'$PW');if(f)set(f,'Test');const chips=[...document.querySelectorAll('.chips button')];const pick=(re)=>{const c=chips.find(x=>re.test((x.textContent||'').trim()));if(c)c.click();return c?((c.textContent||'').trim()):null};const g=pick(/^(ذكر|Male)$/);const m=pick(/^(مسلم \/ مسلمة|Muslim)$/);return JSON.stringify({filled:true,chips:chips.length,family:!!f,gender:g,muslim:m,active:[...document.querySelectorAll('.chips button.active')].map(x=>(x.textContent||'').trim())})})()")")
   sleep 1
   S3=$(flat "$(evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/^(إنشاء الحساب|Create account)$/.test((x.textContent||'').trim()));if(!b)return 'no-submit';b.click();return 'submitted'})()")")
   row "# signup steps: $S1 / $S2 / $S3"
   sleep 6
-  # If the app refuses, it says why in its own words on the toast; that sentence is the finding, not my guess.
-  TOAST=$(evaljs "(()=>{const t=document.querySelector('.toast');return t?(t.textContent||'').trim().slice(0,120):''})()" | tr -d '"')
-  [ -n "$TOAST" ] && row "# the app said, after the submit: $TOAST"
-  sleep 6
+  # If the app refuses, it says why in its own words: the panel renders it in .auth-err with role=alert, and the
+  # app also raises a toast. Both are read, polled from the moment of the click, because a six-second wait once
+  # missed both and left the refusal unexplained.
+  ERRTXT=""; TOAST=""
+  k=0
+  while [ "$k" -lt 10 ]; do
+    k=$((k + 1))
+    ERRTXT=$(evaljs "(()=>{const e=document.querySelector('.auth-err');return e?(e.textContent||'').trim().slice(0,140):''})()" | tr -d '"')
+    TOAST=$(evaljs "(()=>{const t=document.querySelector('.toast');return t?(t.textContent||'').trim().slice(0,140):''})()" | tr -d '"')
+    { [ -n "$ERRTXT" ] || [ -n "$TOAST" ]; } && break
+    sleep 2
+  done
+  [ -n "$ERRTXT" ] && row "# the app's own refusal: $ERRTXT"
+  [ -n "$TOAST" ] && row "# the app's toast: $TOAST"
+  [ -z "$ERRTXT" ] && [ -z "$TOAST" ] && row "# the app said nothing after the submit: no .auth-err and no .toast in 20 seconds"
+  sleep 4
   # the code screen may stand between signup and the app; acknowledge it without reading it
   S4=$(evaljs "(()=>{const b=[...document.querySelectorAll('button')].find(x=>/^(متابعة|تم|حسناً|Continue|Done|OK)$/.test((x.textContent||'').trim()));if(!b)return 'no-ack-button';b.click();return 'acknowledged'})()" | tr -d '"')
   sleep 4
