@@ -86,6 +86,14 @@ while [ "$w" -lt 180 ]; do
   sleep 5; w=$((w + 5))
 done
 rec "LOCALE $(tail -1 "$OUT/phone-locale.txt" 2>/dev/null)"
+# The framework restart takes the package manager down with it. Run 51525680829 installed into a system
+# that was still coming back and then never got a WebView devtools socket: the launch gave up after 24s.
+pm=0
+for _i in $(seq 1 24); do
+  if adb shell pm path android 2>/dev/null | tr -d '\r' | grep -q .; then pm=1; break; fi
+  sleep 5
+done
+[ "$pm" = "1" ] || rec "LOCALE the package manager did not answer after 120s; continuing anyway"
 
 # ---------------------------------------------------------------- helpers
 fresh_install() {
@@ -107,14 +115,17 @@ sock_now() {
 }
 
 launch() {
-  adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
+  # A cold guest that has just had its framework restarted can take most of a minute to give the app a
+  # WebView devtools socket, and one `am start` fired into a system that is not ready does nothing. Try
+  # again while waiting, and say what the pid was when giving up.
   i=0
-  while [ "$i" -lt 12 ]; do
+  while [ "$i" -lt 30 ]; do
+    [ $((i % 3)) -eq 0 ] && adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
     sleep 2
     S=$(sock_now) && [ -n "$S" ] && adb forward tcp:$PORT localabstract:"$S" >/dev/null 2>&1 && return 0
     i=$((i + 1))
   done
-  rec "LAUNCH no devtools socket after 24s"
+  rec "LAUNCH no devtools socket after 60s (pid: $(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r'))"
   return 1
 }
 
