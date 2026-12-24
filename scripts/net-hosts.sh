@@ -184,10 +184,10 @@ while [ "$TRIES" -lt 8 ]; do
   sleep 3
 done
 row "# guest entry: $SKIP (after $TRIES tries)"
-if [ "$SKIP" = "none" ]; then
-  BODY=$(evaljs "(()=>((document.body.innerText||'').replace(/\s+/g,' ').trim().slice(0,160)))()" | tr -d '"')
-  row "# what was on screen instead: ${BODY:-nothing readable}"
-fi
+# The screen is recorded every time, not only on a miss: run 51610325795 showed there is no gate to skip at
+# all - the app opens on the prayer screen with no account - and that is the screen the hosts below belong to.
+BODY=$(evaljs "(()=>((document.body.innerText||'').replace(/\s+/g,' ').trim().slice(0,160)))()" | tr -d '"')
+row "# the screen the capture covers: ${BODY:-nothing readable}"
 sleep 6
 fi
 adb exec-out screencap -p > "$OUT/net-hosts-screen.png" 2>/dev/null

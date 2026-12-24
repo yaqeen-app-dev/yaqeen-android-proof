@@ -210,8 +210,15 @@ except Exception:
     print('', '', '', '')
 " 2>/dev/null)
   TX=$(echo "$TAP" | cut -d' ' -f1); TY=$(echo "$TAP" | cut -d' ' -f2); TS=$(echo "$TAP" | cut -d' ' -f3); TT=$(echo "$TAP" | cut -d' ' -f4)
-  row "# 1a the move is a COORDINATE TAP at $TX,$TY on the turn button: css $CSSX,$CSSY x scale $TS, plus $TT of status-bar offset (display ${DEVW}x${DEVH}, viewport ${VW}x${VH}), with a screenshot either side"
-  adb shell input tap "$TX" "$TY" >/dev/null 2>&1
+  # The tap goes through the protocol, in the same CSS pixels the rectangle is in. The device-pixel route is
+  # kept only as a fallback, with its arithmetic printed, because every conversion attempt so far has been wrong
+  # in a new way and the protocol needs no conversion at all.
+  CDPTAP=$(node scripts/cdp-tap.mjs "$PORT" "$CSSX" "$CSSY" 2>&1 | tail -1)
+  case "$CDPTAP" in
+    *'"tapped":true'*) row "# 1a the move is a TAP through the devtools protocol at css $CSSX,$CSSY: $CDPTAP (device pixels would have been $TX,$TY = css x $TS plus $TT of status-bar offset on a ${DEVW}x${DEVH} display with a ${VW}x${VH} viewport), with a screenshot either side" ;;
+    *) row "# 1a the protocol tap failed (${CDPTAP:-nothing}); falling back to adb at $TX,$TY (css $CSSX,$CSSY x $TS plus $TT) and recording that the route changed"
+       adb shell input tap "$TX" "$TY" >/dev/null 2>&1 ;;
+  esac
   sleep 3
   C3=$(counter)
   shot 1a-after
