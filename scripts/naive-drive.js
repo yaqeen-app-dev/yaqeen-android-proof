@@ -159,18 +159,25 @@
     out.guest = await pastWall();
     out.route = go({ name: 'prayer' });
     await W(2500); seen('prayer');
-    out.alertsBefore = window.Notification ? Notification.permission : 'no-Notification';
+    // No window.Notification in an Android WebView, so the permission is never read from the page: the
+    // shell reads it from dumpsys before and after. The page is only asked whether a control was there.
     out.tapped = click('تنبيه', 'تذكير', 'إشعار', 'تشغيل');
     await W(3000); seen('after-alert-tap');
-    out.alertsAfter = window.Notification ? Notification.permission : 'no-Notification';
+    out.alertControls = btns().map(label).filter((t) => /تنبيه|تذكير|إشعار/.test(t)).slice(0, 8);
     out.copy = body().slice(0, 800);
   }
   if (step === 'notify-after') {
-    seen('prayer-after-deny');
-    out.permissionNow = window.Notification ? Notification.permission : 'no-Notification';
+    // The system dialog belongs to Android: the bridge cannot tap it, so a step that expects to is expecting
+    // the wrong thing. The permission is set with pm grant/pm revoke by the shell, and this step asserts what
+    // the app says once the answer is known. The shell reads the real state from dumpsys and decides.
+    seen('settings-after-deny');
     out.text = body().slice(0, 900);
     out.blamesBrowser = /المتصفح رفض التنبيهات|Browser blocked/.test(body());
     out.offersSystemSettings = /إعدادات النظام|إعدادات الجهاز|settings/.test(body());
+    out.claimsOn = /التنبيهات مفعّلة|Notifications on/.test(body());
+    out.alertControlPresent = !!(find('تشغيل التنبيهات', 'تنبيهات الصلاة', 'التنبيهات'));
+    // The verdict belongs to the shell: only it can read the permission state from dumpsys. This step
+    // reports what the app says, and the shell checks it against what the permission actually is.
   }
 
   // ---------------------------------------------------------------- 5 sign up in a hurry
@@ -200,29 +207,35 @@
     await W(5000); seen('after-submit');
     out.codeModal = /كود الاسترجاع/.test(body());
     out.codeShown = (body().match(/\b\d{6}\b/) || [''])[0];
-    out.signedIn = (() => { try { const a = JSON.parse(localStorage.getItem('yaqeen.auth') || '{}'); return !!(a && (a.access_token || a.token)); } catch { return false; } })();
+    out.signedIn = /حسابي|خروج/.test(body());
   }
 
   // ---------------------------------------------------------------- 5b try to leave the code modal
   if (step === 'codedismiss') {
+    // The recovery-code card is a deliberate gate: its own copy says «اكتب الرقم مرة أخرى للتأكيد أنك حفظته.
+    // لن تستطيع رؤيته بعد الآن». A tap outside it leaving it in place is the app being right, so this step
+    // asserts the gate holds and the confirm field is there, rather than expecting the card to close.
     seen('code-modal-before');
-    out.modalPresent = /كود الاسترجاع/.test(body());
-    // a stray tap outside the card
     const card = document.querySelector('[role="dialog"] .card');
+    const confirmField = [...document.querySelectorAll('input')].find((i) => /الرقم مرة أخرى|أعد كتابة كود الاسترجاع/.test((i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '')));
+    out.cardPresent = /كود الاسترجاع/.test(body());
+    out.confirmFieldPresent = !!confirmField;
+    out.saveButtonDisabled = (() => { const b = find('حفظته'); return b ? b.el.disabled : null; })();
     if (card) {
       const r = card.getBoundingClientRect();
-      const ev = (x, y) => document.elementFromPoint(x, y);
-      const target = ev(Math.max(2, r.left - 10), Math.max(2, r.top - 10));
+      const target = document.elementFromPoint(Math.max(2, r.left - 10), Math.max(2, r.top - 10));
       if (target) target.click();
     }
     await W(1200); seen('after-outside-tap');
-    out.modalAfterTap = /كود الاسترجاع/.test(body());
-    out.saveButtonDisabled = (() => { const b = find('حفظته'); return b ? b.el.disabled : null; })();
+    out.stillPresentAfterTap = /كود الاسترجاع/.test(body());
+    out.ok = out.cardPresent === true && out.confirmFieldPresent === true && out.stillPresentAfterTap === true;
   }
   if (step === 'codedismiss-after-back') {
     seen('after-back');
-    out.modalAfterBack = /كود الاسترجاع/.test(body());
-    out.stillSignedIn = /حسابي|خروج/.test(body());
+    const confirmField = [...document.querySelectorAll('input')].find((i) => /الرقم مرة أخرى|أعد كتابة كود الاسترجاع/.test((i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '')));
+    out.cardPresentAfterBack = /كود الاسترجاع/.test(body());
+    out.confirmFieldAfterBack = !!confirmField;
+    out.ok = out.cardPresentAfterBack === true && out.confirmFieldAfterBack === true;
   }
 
   // ---------------------------------------------------------------- where am I
@@ -231,7 +244,7 @@
     out.text = body().slice(0, 600);
     out.onOnboard = /أهلاً بك في يقين|اختر اللغة|حدد موقعك|طريقة حساب/.test(body());
     out.stepGuess = (body().match(/(أهلاً بك في يقين|اختر اللغة|حدد موقعك|طريقة حساب المواقيت)/) || [''])[0];
-    out.signedIn = (() => { try { const a = JSON.parse(localStorage.getItem('yaqeen.auth') || '{}'); return !!(a && (a.access_token || a.token)); } catch { return false; } })();
+    out.signedIn = /حسابي|خروج/.test(body());
   }
 
   // ---------------------------------------------------------------- 7 sign out, typo
@@ -260,7 +273,7 @@
     out.submitGood = click('دخول', 'تسجيل الدخول', 'متابعة') || (primary() ? 'primary' : null);
     if (out.submitGood === 'primary') primary().click();
     await W(5000); seen('after-good');
-    out.signedIn = (() => { try { const a = JSON.parse(localStorage.getItem('yaqeen.auth') || '{}'); return !!(a && (a.access_token || a.token)); } catch { return false; } })();
+    out.signedIn = /خروج|حسابي/.test(body());
   }
 
   // ---------------------------------------------------------------- 8 recovery with no code
