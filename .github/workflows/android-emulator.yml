@@ -487,6 +487,17 @@ jobs:
             # A probe that cannot attach or cannot reach the player must not leave a verdict behind;
             # it records the failure and the job fails on it at the end.
             sh scripts/audio-probe.sh 9223 artifacts || echo "audio probe did not produce a verdict - see audio-press.txt for which step stopped it" >> artifacts/harness-failed.txt
+            # The three screens the sweep can only call "opened": they play sound, and the sweep judges by
+            # text. Each is driven to its own control and adb says whether players appeared - the probe's
+            # evidence, not the sweep's. A control that cannot be found writes to harness-failed rather
+            # than passing quietly, because "not driven" and "nothing played" are different facts.
+            AUDIO_ENTRY='قرّاء العالم' AUDIO_CTRL='عبد الباسط عبد الصمد · مرتل' sh scripts/audio-probe.sh 9223 artifacts/audio-reciter || echo "audio probe (قرّاء العالم) did not produce a verdict" >> artifacts/harness-failed.txt
+            AUDIO_ENTRY='التجويد عملياً' AUDIO_CTRL='استمع' sh scripts/audio-probe.sh 9223 artifacts/audio-tajweed || echo "audio probe (التجويد عملياً) did not produce a verdict" >> artifacts/harness-failed.txt
+            AUDIO_ENTRY='حكايات صوتية للصغار' AUDIO_CTRL='حكاية الفيل سورة الفيل ١٠٥ استمع' sh scripts/audio-probe.sh 9223 artifacts/audio-stories || echo "audio probe (حكايات صوتية للصغار) did not produce a verdict" >> artifacts/harness-failed.txt
+            # What is on screen when the sweep ends, captured so a single-entry re-check can be looked at
+            # rather than described: hub_entry=<one entry> leaves the app on that entry's screen.
+            adb exec-out screencap -p > artifacts/after-sweep.png 2>/dev/null || true
+            echo "after-sweep screen captured: $(wc -c < artifacts/after-sweep.png 2>/dev/null || echo 0) bytes"
             adb logcat -d > artifacts/logcat.txt 2>&1 || true
             # logcat, ANR traces and the crash buffer were written to artifacts and never printed, so
             # a debugging pass had to ask for a file it could not reach. Whatever a check produces

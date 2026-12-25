@@ -4,6 +4,12 @@
 // Usage: node scripts/audio-probe.mjs <port> <outDir>
 import fs from 'node:fs';
 const [port, outDir] = process.argv.slice(2);
+// Point the probe at one hub entry instead of the listening screen. The sweep can open an entry and
+// press a control, but it judges by text, so three audio screens look like nothing happened when they
+// played. This mode drives the same entry and lets adb say whether sound came out:
+//   AUDIO_ENTRY='قرّاء العالم' AUDIO_CTRL='عبد الباسط عبد الصمد · مرتل' node scripts/audio-probe.mjs ...
+const ENTRY = process.env.AUDIO_ENTRY || '';
+const CTRL = process.env.AUDIO_CTRL || '';
 if (!port || !outDir) { console.error('usage: node scripts/audio-probe.mjs <port> <outDir>'); process.exit(1); }
 fs.mkdirSync(outDir, { recursive: true });
 const note = (s) => { fs.appendFileSync(outDir + '/audio-press.txt', s + '\n'); console.log(s); };
@@ -67,6 +73,18 @@ window.__audioProbe = (function(){
       }
       return 'missing';
     },
+    openEntry(name) {
+      const el = [...document.querySelectorAll('button,[role=button],a[href],div,span,li')]
+        .filter(vis).find(e => txt(e) === name);
+      if (!el) return 'missing';
+      el.scrollIntoView({ block: 'center' }); el.click(); return 'opened';
+    },
+    pressLabel(label) {
+      const el = [...document.querySelectorAll('button,[role=button],a[href],div,span,li')]
+        .filter(vis).find(e => txt(e) === label);
+      if (!el) return 'missing';
+      el.scrollIntoView({ block: 'center' }); el.click(); return txt(el);
+    },
     pressPlay() { const el = [...document.querySelectorAll('button,[role=button]')].filter(vis).find(e => /تشغيل السورة|تشغيل|Play/.test(txt(e))); if (!el) return 'missing'; el.click(); return txt(el); },
     screen() { return (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 220); },
     playState() { const t = document.body.innerText || ''; return { stop: /إيقاف|Pause|Stop/.test(t), audioEls: document.querySelectorAll('audio,video').length, paused: [...document.querySelectorAll('audio,video')].map(a => a.paused) }; }
@@ -77,6 +95,27 @@ await evaluate(HELP);
 let hub = await val('JSON.stringify(window.__audioProbe.hub())');
 for (let i = 0; i < 6 && !JSON.parse(hub).hub; i++) { await val('window.__audioProbe.toMore()'); await sleep(1200); hub = await val('JSON.stringify(window.__audioProbe.hub())'); }
 note('hub: ' + hub);
+if (ENTRY) {
+  // One entry, named, and one control on it, named. The verdict is still adb's: what this script does is
+  // drive the UI and say what it pressed, never whether the app made a sound.
+  const op = await val(`window.__audioProbe.openEntry(${JSON.stringify(ENTRY)})`);
+  note('open entry ' + JSON.stringify(ENTRY) + ': ' + op);
+  if (op !== 'opened') { note('entry not found on the hub: nothing pressed'); process.exit(4); }
+  await sleep(2500);
+  note('screen: ' + await val('window.__audioProbe.screen()'));
+  note('app state before press: ' + await val('JSON.stringify(window.__audioProbe.playState())'));
+  const pressed = CTRL
+    ? await val(`window.__audioProbe.pressLabel(${JSON.stringify(CTRL)})`)
+    : await val('window.__audioProbe.pressPlay()');
+  note('pressed: ' + pressed);
+  if (pressed === 'missing') { note('control not found on that screen: nothing pressed'); process.exit(4); }
+  await sleep(9000);
+  note('app state after press: ' + await val('JSON.stringify(window.__audioProbe.playState())'));
+  note('screen after press: ' + await val('window.__audioProbe.screen()'));
+  ws.close();
+  process.exit(0);
+}
+
 const opened = await val('window.__audioProbe.openListen()');
 note('open listening screen: ' + opened);
 // Run 51360572526 exited here with 'bridge' because this line still demanded the old single value.
