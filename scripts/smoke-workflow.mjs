@@ -47,6 +47,40 @@ if (hubStart < 0) {
   if (!ok) bad++;
 }
 
+// (d) one shared setup, called by every job that measures. The three faults of 25 Dec were all the same
+// wound: the hub job carried its own copy of setup and drifted from the main job - the pinned-build
+// guard, the locale, and finally the ordering, which killed the app. So: both jobs must call
+// scripts/device-setup.sh, and no job may set the locale or install the APK on its own.
+{
+  const blocks = [];
+  let cur = null, ind = 0, job = '?';
+  for (let i = 0; i < lines.length; i++) {
+    const jm = lines[i].match(/^\s{2}([a-zA-Z0-9_-]+):\s*$/);
+    if (jm) job = jm[1];
+    const m = lines[i].match(/^(\s*)script: \|\s*$/);
+    if (m) { cur = { job, start: i + 1, body: [] }; blocks.push(cur); ind = m[1].length + 2; continue; }
+    if (!cur) continue;
+    if (lines[i].trim() && lines[i].search(/\S/) < ind) { cur = null; continue; }
+    cur.body.push(lines[i]);
+  }
+  const body = (b) => b.body.join('\n');
+  const setup = blocks.filter((b) => body(b).includes('scripts/device-setup.sh'));
+  const want = ['emulator', 'hub', 'speech'];
+  for (const j of want) {
+    const ok = setup.some((b) => b.job === j);
+    console.log(`${ok ? 'PASS' : 'FAIL'} the ${j} job prepares the device with scripts/device-setup.sh`);
+    if (!ok) bad++;
+  }
+  for (const b of blocks) {
+    const t = body(b);
+    const locale = t.includes('set-phone-locale.sh');
+    const install = /\badb install\b|\bpm install\b/.test(t);
+    const ok = !locale && !install;
+    console.log(`${ok ? 'PASS' : 'FAIL'} the ${b.job} job sets no locale and installs no APK of its own (setup lives in one place)`);
+    if (!ok) bad++;
+  }
+}
+
 // (c) the sweep's detector must be importable, and must still be a CLI
 try {
   const mod = await import('./hollow.mjs');

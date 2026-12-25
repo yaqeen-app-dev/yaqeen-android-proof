@@ -25,7 +25,7 @@ S=""
 i=1
 while [ "$i" -le 30 ]; do
   S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r')
-  P=$(adb shell pidof com.yaqeen.app | tr -d '\r')
+  P=$(adb shell pidof com.yaqeen.app 2>/dev/null | tr -d '\r' | grep -Eo '[0-9]+' | head -1)
   echo "try $i: pid=${P:-none} socket=${S:-none}" >> "$OUT/cdp.txt"
   if [ -n "$S" ]; then break; fi
   if [ -z "$P" ] && [ "$i" = "6" ]; then

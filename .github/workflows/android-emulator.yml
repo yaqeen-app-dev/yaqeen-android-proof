@@ -129,7 +129,10 @@ jobs:
             # One line, because the runner gives each line its own sh -c: the proof lives in a script
             # so the wrapper and its status survive from one command to the next.
             sh scripts/adb-bound-proof.sh 2>&1 | tee artifacts/adb-bound-proof.txt
-            sh scripts/set-phone-locale.sh 2>&1 | tee artifacts/phone-locale.txt
+            # The same shared setup the hub job runs: build check, locale (which restarts the framework),
+            # fresh install, socket. --no-launch because this job's own smoke launches the app and its
+            # first-run rows have to see the first open, not the second.
+            sh scripts/device-setup.sh artifacts --no-launch || exit 1
             # The cap has been raised twice for the same reason and it is still the thing that ends the
             # run: 48277102357 was cut off at 57 minutes, then 48505987145 at 75 minutes, this time in the
             # middle of the family block - the flow had reached it (the version row no longer ends the
@@ -303,7 +306,11 @@ jobs:
           disable-animations: true
           script: |
             mkdir -p artifacts
-            adb install -r app-release.apk
+            # The same shared setup as the other jobs: the pinned-build assertion, a fresh install, and
+            # the device state, in one place. --keep-locale because this job's rows are microphone rows
+            # on an image whose phone has always been English, and --no-launch because the speech flow
+            # launches the app itself.
+            sh scripts/device-setup.sh artifacts --no-launch --keep-locale || exit 1
             adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1
             sleep 15
             adb shell dumpsys package com.yaqeen.app | grep -iE 'versionName|RECORD_AUDIO' > artifacts/speech-install.txt 2>&1
@@ -412,22 +419,14 @@ jobs:
           script: |
             mkdir -p artifacts
             set -o pipefail
-            adb shell dumpsys webviewupdate > artifacts/webview.txt 2>&1
-            adb logcat -c
-            echo "== first ever install on this device: the naive-user path"
-            # Every pass so far installed over a previous build. A stranger's first run is uninstall,
-            # install, launch, and it is the one path nobody had watched. Recorded here, with the first
-            # screen captured once after launch, before any other script touches the app.
-            adb uninstall com.yaqeen.app > artifacts/first-install.txt 2>&1 || true
-            echo "== install"
-            timeout 240 adb install "$EMU_APK" 2>&1 | tee -a artifacts/install.txt artifacts/first-install.txt
-            adb shell pm grant com.yaqeen.app android.permission.POST_NOTIFICATIONS 2>/dev/null || true
-            echo "== launch"
-            adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
-            for _i in $(seq 1 30); do adb shell pidof com.yaqeen.app | grep -q . && break; sleep 2; done
-            adb shell pidof com.yaqeen.app > artifacts/pid.txt 2>&1 || { echo "app not running"; adb shell dumpsys activity exit-info com.yaqeen.app > artifacts/exit-info.txt 2>&1; exit 1; }
-            sleep 15
-            echo "== first screen after a first install, captured once"
+            # Everything that has to be true before a measurement lives in one script, and both jobs call
+            # it: the pinned-build check, the locale (which restarts the framework), the fresh install,
+            # the launch and the WebView socket, in that order. This job used to carry its own copy of
+            # that setup and drifted from the main job three times in one day. Run 51772323122 died
+            # because the locale restart came six minutes after the launch and took the app with it:
+            # "FAIL row hub:setup no WebView devtools socket appeared within 60s".
+            sh scripts/device-setup.sh artifacts || exit 1
+            echo "== first screen after a first install, captured once, now on an Arabic phone"
             adb exec-out screencap -p > artifacts/first-screen.png 2>/dev/null || true
             adb shell uiautomator dump /sdcard/first-screen.xml > /dev/null 2>&1 && adb pull /sdcard/first-screen.xml artifacts/first-screen.xml > /dev/null 2>&1 || true
             echo "== signed-out pass: no sign-in, on purpose"
@@ -444,12 +443,12 @@ jobs:
             # 51765954422 and 51766942279 at 4m20s with "/usr/bin/sh: 1: Syntax error: end of file unexpected
             # (expecting \"done\")" - the device was fine and the sweep never started.
             for _m in 1 2 3; do sleep 120; adb shell dumpsys meminfo com.yaqeen.app > "artifacts/meminfo-$_m.txt" 2>&1 || true; echo "sample $_m: $(grep -m1 'TOTAL' "artifacts/meminfo-$_m.txt" || echo 'no TOTAL line')"; done
-            # The locale is set on the RUNNING device and asserted before anything is measured. Without it the
-            # app renders in English, every Arabic selector misses, and each entry still reports ok - run
-            # 51769076368 swept 136 entries in English and called it a pass.
-            sh scripts/set-phone-locale.sh 2>&1 | tee artifacts/phone-locale.txt
+            # The locale is NOT set here any more. It is set in scripts/device-setup.sh, before the
+            # install and the launch, because setting it restarts the framework and kills the app. Run
+            # 51769076368 swept 136 entries in English and called it a pass; run 51772323122 set the
+            # locale late and lost the app. device-setup.sh fails the job if the phone is not in Arabic.
             AR=$(adb shell "dumpsys window | grep -c 'mCurrentFocus'" 2>/dev/null | tr -d '\r')
-            echo "locale set; focus probes: ${AR:-0}"
+            echo "locale (from device-setup): $(cat artifacts/phone-locale.txt 2>/dev/null); focus probes: ${AR:-0}"
             echo "== hub sweep"
             # The sweep runs first because it is what clears onboarding: a freshly installed app sits
             # on the welcome screen, and the audio probe cannot reach the listening screen from there
