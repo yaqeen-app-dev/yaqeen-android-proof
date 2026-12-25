@@ -1,0 +1,63 @@
+// Smoke the emulator workflow the way the runner executes it: each line of a `script:` block on its own.
+//
+// Three faults in a row each cost a full dispatch and each would have died here in seconds:
+//   - a for/do/done split across lines, which the runner runs one line at a time;
+//   - the pinned-build guard living in a job the dispatch never runs;
+//   - a CLI script imported as a module, which executes its own argument parsing.
+// This is not a substitute for the run. It is a check that the run will at least start.
+//
+// Usage: node scripts/smoke-workflow.mjs [workflow.yml]
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+
+const wf = process.argv[2] || '.github/workflows/android-emulator.yml';
+const lines = fs.readFileSync(wf, 'utf8').split('\n');
+let bad = 0;
+
+// (a) every line of every script block must parse as its own sh -c
+let inScript = false, indent = 0, n = 0;
+for (let i = 0; i < lines.length; i++) {
+  const line = lines[i];
+  const m = line.match(/^(\s*)script: \|\s*$/);
+  if (m) { inScript = true; indent = m[1].length + 2; continue; }
+  if (!inScript) continue;
+  if (line.trim() && line.search(/\S/) < indent) { inScript = false; continue; }
+  const body = line.trim();
+  if (!body || body.startsWith('#')) continue;
+  n++;
+  try {
+    execFileSync('sh', ['-n', '-c', body], { stdio: 'pipe' });
+  } catch (e) {
+    bad++;
+    console.log(`FAIL line ${i + 1}: this line alone is not valid sh - ${body.slice(0, 80)}`);
+    console.log(`     ${String(e.stderr || '').trim().split('\n')[0]}`);
+  }
+}
+console.log(`${bad ? 'FAIL' : 'PASS'} script lines: ${n} lines of every script block, each run as its own sh -c`);
+
+// (b) the job that actually runs for hub_only must carry the pinned-build guard
+const hubStart = lines.findIndex((l, i) => /^\s{2}hub:\s*$/.test(l) && /hub_only == '1'/.test(lines.slice(i, i + 4).join('\n')));
+if (hubStart < 0) {
+  console.log('FAIL no hub-sweep job in the workflow');
+  bad++;
+} else {
+  const rest = lines.slice(hubStart).join('\n');
+  const ok = rest.includes('index-mRIgpw2d.js') && rest.includes('48450812574011ce8f495fd497ca3217b09c44db126e9e1180665c446cd5eec7');
+  console.log(`${ok ? 'PASS' : 'FAIL'} the hub-sweep job carries the pinned-build guard (sha256 and entry bundle)`);
+  if (!ok) bad++;
+}
+
+// (c) the sweep's detector must be importable, and must still be a CLI
+try {
+  const mod = await import('./hollow.mjs');
+  const v = mod.verdict(JSON.stringify({ body: 'x' }), 'x');
+  const ok = typeof mod.verdict === 'function' && v.hollow === true;
+  console.log(`${ok ? 'PASS' : 'FAIL'} hollow.mjs imports and still calls a repeated body hollow`);
+  if (!ok) bad++;
+} catch (e) {
+  console.log(`FAIL importing hollow.mjs threw: ${e.message}`);
+  bad++;
+}
+
+console.log(bad ? `SMOKE FAILED: ${bad} check(s)` : 'SMOKE PASSED');
+process.exit(bad ? 1 : 0);
