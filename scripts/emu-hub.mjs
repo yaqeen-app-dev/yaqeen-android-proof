@@ -231,9 +231,22 @@ window.__hubSweep = (function () {
       const el = [...document.querySelectorAll('button,[role=button],input,select,textarea,div,span,li,a')]
         .filter(el => vis(el) && getComputedStyle(el).cursor === 'pointer')
         .find(e => txt(e) === label);
-      if (!el) return 'missing';
-      if (offOrigin(el)) return 'external';
-      el.scrollIntoView({ block: 'center' }); el.click(); return 'pressed';
+      if (!el) { window.__hubSweep._last = null; return 'missing'; }
+      if (offOrigin(el)) { window.__hubSweep._last = null; return 'external'; }
+      // Keep the ELEMENT, not its label. Run 51784901575 pressed المسبحة's ٠ and then looked for a control
+      // reading ٠ again: if the counter had moved to ١ there was nothing to find, the signature came back
+      // null, and "both sides non-null" made a working counter look like a dead one for the second time.
+      // A held reference answers the question directly: what does THIS element say now.
+      const before = (el.innerText || el.value || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      el.scrollIntoView({ block: 'center' }); el.click();
+      window.__hubSweep._last = { label, before, el };
+      return 'pressed';
+    },
+    lastPress() {
+      const l = window.__hubSweep._last;
+      if (!l) return null;
+      const after = l.el && l.el.isConnected ? (l.el.innerText || l.el.value || '').replace(/\s+/g, ' ').trim().slice(0, 60) : '(element gone)';
+      return JSON.stringify({ label: l.label, before: l.before, after });
     },
     go() {
       if (typeof window.__yaqeenGo === 'function') { try { window.__yaqeenGo({ name: 'more' }); return 'bridge'; } catch (e) {} }
@@ -360,8 +373,16 @@ for (const name of sweepNames) {
       // fingerprint (a panel opened, a list filled, a sheet appeared). Not the first 90 characters:
       // the header carries a countdown, so that test fires on its own. The rule lives in hub-verdict.mjs
       // because it was wrong once and a rule that cannot be argued with in one place gets wrong again.
-      const ownChanged = beforeSig !== null && afterSig !== null && beforeSig !== afterSig;
-      const hit = { c, grew, ownChanged, pressed, fpChanged: !!(fpBefore && fpAfter && fpBefore !== fpAfter) };
+      let ownChanged = beforeSig !== null && afterSig !== null && beforeSig !== afterSig;
+      // And the pressed element's own label, read from a held reference: a counter that goes ٠ -> ١, a
+      // button that becomes "جارٍ", a toggle that renames itself. This is the only measure that can see a
+      // change made entirely of digits, which is exactly what المسبحة does.
+      const lpRaw = (await evaluate('window.__hubSweep.lastPress()')).result?.result?.value ?? null;
+      let lp = null;
+      try { lp = lpRaw ? JSON.parse(lpRaw) : null; } catch { lp = null; }
+      if (lp && lp.before !== lp.after) ownChanged = true;
+      const hit = { c, grew, ownChanged, pressed, fpChanged: !!(fpBefore && fpAfter && fpBefore !== fpAfter),
+                    labelBefore: lp?.before ?? null, labelAfter: lp?.after ?? null };
       rec.pressed.push(hit);
       // The press result is recorded, not swallowed: 'missing' means the control was never found, which is
       // a harness fault, and 'pressed' with nothing changed is a question about the app.

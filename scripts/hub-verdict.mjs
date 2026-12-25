@@ -26,18 +26,23 @@
 // It still does not count a press that changed nothing at all. Those are the eight entries with grew=0 in
 // run 51778041981, and they are suspects, not residue: either the control was pressed and the app did not
 // answer, or the press never landed on the control. The row now records which.
-export function exercised({ ownChanged, grew, fpBefore, fpAfter }) {
+export function exercised({ ownChanged, grew, fpBefore, fpAfter, labelBefore, labelAfter }) {
   if (ownChanged) return true;
   if (typeof grew === 'number' && grew >= 20) return true;
   if (fpBefore && fpAfter && fpBefore !== fpAfter) return true;
+  // The pressed element's own label, before and after, read from a held reference. This is the only
+  // measure that can see an answer made entirely of digits - المسبحة's counter going ٠ to ١ - because
+  // the text length does not move and the fingerprint strips digits on purpose.
+  if (labelBefore != null && labelAfter != null && labelBefore !== labelAfter) return true;
   return false;
 }
 
 // The label for a row, so a reader can see why it landed in its bucket instead of guessing.
-export function why({ ownChanged, grew, fpBefore, fpAfter }) {
+export function why({ ownChanged, grew, fpBefore, fpAfter, labelBefore, labelAfter }) {
   if (ownChanged) return 'control state changed';
   if (typeof grew === 'number' && grew >= 20) return `text grew ${grew}`;
   if (fpBefore && fpAfter && fpBefore !== fpAfter) return 'screen fingerprint changed';
+  if (labelBefore != null && labelAfter != null && labelBefore !== labelAfter) return `control label ${labelBefore} -> ${labelAfter}`;
   return grew === 0 ? 'nothing changed' : `only ${grew} characters, fingerprint unchanged`;
 }
 

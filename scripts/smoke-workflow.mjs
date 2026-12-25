@@ -94,6 +94,8 @@ if (hubStart < 0) {
     ['a screen whose fingerprint changed with no text growth', { ownChanged: false, grew: 0, fpBefore: '1|100|0|50', fpAfter: '1|300|1|50' }, true],
     ['two presses that changed nothing at all (the eight suspects)', { ownChanged: false, grew: 0, fpBefore: '1|100|0|50', fpAfter: '1|100|0|50' }, false],
     ['a press that was never found on the screen', { ownChanged: false, grew: 0, fpBefore: null, fpAfter: null }, false],
+    ['a counter that went ٠ to ١, same length, digits stripped (المسبحة)', { ownChanged: false, grew: 0, fpBefore: '1|100|0|50', fpAfter: '1|100|0|50', labelBefore: '٠', labelAfter: '١' }, true],
+    ['a control whose label did not move', { ownChanged: false, grew: 0, fpBefore: '1|100|0|50', fpAfter: '1|100|0|50', labelBefore: 'استمع', labelAfter: 'استمع' }, false],
   ];
   for (const [name, input, want] of cases) {
     const got = exercised(input);
