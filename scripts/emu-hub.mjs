@@ -392,8 +392,20 @@ for (const name of sweepNames) {
     const af = (await evaluate('(document.body.innerText||"").replace(/\\s+/g," ").trim()')).result?.result?.value || '';
     // Held in a local until the row object exists. Writing rec.forced here was a ReferenceError waiting
     // for the one dispatch that used it - the row is declared below, after the state read.
-    forcedRec = { label: FORCE_PRESS, result: res, before: b4.slice(0, 240), after: af.slice(0, 240),
-                  changed: b4 !== af };
+    // The first 240 characters are the wrong window: the map's panel sits below the fold, so a swapped
+    // place name lives past the cut and both strings look identical. Record the region that actually
+    // changed - the first difference and eighty characters either side of it - so the row answers the
+    // question it was asked instead of showing the header twice.
+    let at = -1;
+    const n = Math.min(b4.length, af.length);
+    for (let i = 0; i < n; i++) { if (b4[i] !== af[i]) { at = i; break; } }
+    if (at < 0 && b4.length !== af.length) at = n;
+    const win = (t) => (at < 0 ? t.slice(0, 160) : t.slice(Math.max(0, at - 80), at + 80));
+    forcedRec = { label: FORCE_PRESS, result: res, changed: b4 !== af, at,
+                  before: win(b4), after: win(af),
+                  beforeHead: b4.slice(0, 160), afterHead: af.slice(0, 160) };
+    // And the picture, here, while the entry's screen is still the one on the device.
+    forcedRec.shot = await shoot(`${outDir}/forced-${rows.length + 1}.png`);
     console.log(`forced press ${JSON.stringify(FORCE_PRESS)}: ${res} changed=${b4 !== af}`);
   }
   const st = (await evaluate('JSON.stringify(window.__hubSweep.state())')).result?.result?.value;
@@ -457,7 +469,9 @@ for (const name of sweepNames) {
     if (changed) {
       await backToHub(name);
     }
-    // Before any navigation back: the entry's screen as the presses left it.
+    // After the generic presses. This is whatever screen the loop ended on - the loop navigates back to
+    // the hub between attempts, so it is NOT reliably the entry. shot=true only means a file was written;
+    // the forced-press capture above is the one taken while the entry's screen is still up.
     rec.shot = await shoot(`${outDir}/entry-${rows.length + 1}.png`);
     rec.verdict = changed > 0 ? 'EXERCISED' : 'OPENED';
   }
