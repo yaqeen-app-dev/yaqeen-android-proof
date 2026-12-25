@@ -56,6 +56,19 @@ const sendCdp = (method, params) => new Promise((ok) => {
   const id = ++seq; pending.set(id, ok);
   ws.send(JSON.stringify({ id, method, params: params || {} }));
 });
+// A screenshot of the entry's own screen, taken inside the sweep and before any navigation back. The
+// workflow's after-sweep capture is the LAST screen of the run, and an exercised entry navigates back to
+// the hub - twice now a capture at the end of a script photographed something other than what it was
+// named for. The picture belongs where the press happens.
+const shoot = async (file) => {
+  try {
+    const r = await sendCdp('Page.captureScreenshot', { format: 'png' });
+    const b64 = r?.result?.data;
+    if (!b64) return false;
+    fs.writeFileSync(file, Buffer.from(b64, 'base64'));
+    return true;
+  } catch { return false; }
+};
 
 // Back to the hub, whatever screen the last entry left behind. A feature screen can hide the tab
 // bar, so the tab click alone is not enough; Back is what a person would press.
@@ -444,6 +457,8 @@ for (const name of sweepNames) {
     if (changed) {
       await backToHub(name);
     }
+    // Before any navigation back: the entry's screen as the presses left it.
+    rec.shot = await shoot(`${outDir}/entry-${rows.length + 1}.png`);
     rec.verdict = changed > 0 ? 'EXERCISED' : 'OPENED';
   }
   rows.push(rec);

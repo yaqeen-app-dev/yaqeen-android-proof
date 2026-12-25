@@ -452,6 +452,11 @@ jobs:
             # that setup and drifted from the main job three times in one day. Run 51772323122 died
             # because the locale restart came six minutes after the launch and took the app with it:
             # "FAIL row hub:setup no WebView devtools socket appeared within 60s".
+            # A variable set in a job the dispatch never runs looks exactly like one that does not work:
+            # twice today (the pinned-build guard, then HUB_PRESS). If the dispatch asked for one, the step
+            # that runs the sweep must have it, and says so instead of silently sweeping the whole list.
+            if [ -n "${{ inputs.hub_entry }}" ] && [ -z "${HUB_ONLY_ENTRY:-}" ]; then echo "::error::hub_entry was requested but HUB_ONLY_ENTRY is not set in this step"; exit 1; fi
+            if [ -n "${{ inputs.hub_press }}" ] && [ -z "${HUB_PRESS:-}" ]; then echo "::error::hub_press was requested but HUB_PRESS is not set in this step"; exit 1; fi
             sh scripts/device-setup.sh artifacts || exit 1
             echo "== first screen after a first install, captured once, now on an Arabic phone"
             adb exec-out screencap -p > artifacts/first-screen.png 2>/dev/null || true
