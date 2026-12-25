@@ -34,6 +34,10 @@ on:
         description: 'Hub-entry sweep only: install, sign in, open all 140 entries (1 yes, 0 no)'
         default: '0'
         required: false
+      hub_press:
+        description: 'hub_only: press this control on the entry before the generic two, and record the screen before and after (one named label, exact text)'
+        default: ''
+        required: false
       hub_entry:
         description: 'hub_only: re-check only these entries (comma-separated fragments). The TOTAL then says expected=N, because a re-check of N entries is a measurement of N entries and must not read as a sweep.'
         default: ''
@@ -247,6 +251,7 @@ jobs:
         env:
           EMU_APK: app-release.apk
           HUB_ONLY_ENTRY: ${{ inputs.hub_entry }}
+          HUB_PRESS: ${{ inputs.hub_press }}
         with:
           api-level: 34
           target: google_apis

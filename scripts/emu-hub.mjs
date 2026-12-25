@@ -15,6 +15,11 @@ import { verdict as hollowVerdict } from './hollow.mjs';
 import { exercised as countsAsExercised, why } from './hub-verdict.mjs';
 
 const [port, outDir] = process.argv.slice(2);
+// Press one named control on the entry before the generic two, and record what the screen said before
+// and after. The map's own panel is the case: the sweep's generic press lands on the point that is
+// already selected, so a place name swapped for another place name is a change a length rule can miss.
+//   HUB_PRESS='المدينة' HUB_ONLY_ENTRY='السيرة على الخريطة' node scripts/emu-hub.mjs ...
+const FORCE_PRESS = process.env.HUB_PRESS || '';
 if (!port || !outDir) { console.error('usage: node scripts/emu-hub.mjs <port> <outDir>'); process.exit(1); }
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -365,6 +370,19 @@ for (const name of sweepNames) {
       console.log('app-version from Settings: ' + JSON.stringify(v));
     }
   }
+  let forcedRec = null;
+  if (FORCE_PRESS) {
+    const b4 = (await evaluate('(document.body.innerText||"").replace(/\\s+/g," ").trim()')).result?.result?.value || '';
+    const r = await evaluate(`window.__hubSweep.press(${JSON.stringify(FORCE_PRESS)})`);
+    const res = r.result?.result?.value ?? 'missing';
+    await new Promise((rr) => setTimeout(rr, 1500));
+    const af = (await evaluate('(document.body.innerText||"").replace(/\\s+/g," ").trim()')).result?.result?.value || '';
+    // Held in a local until the row object exists. Writing rec.forced here was a ReferenceError waiting
+    // for the one dispatch that used it - the row is declared below, after the state read.
+    forcedRec = { label: FORCE_PRESS, result: res, before: b4.slice(0, 240), after: af.slice(0, 240),
+                  changed: b4 !== af };
+    console.log(`forced press ${JSON.stringify(FORCE_PRESS)}: ${res} changed=${b4 !== af}`);
+  }
   const st = (await evaluate('JSON.stringify(window.__hubSweep.state())')).result?.result?.value;
   const state = JSON.parse(st || '{"body":"","ctrls":[]}');
   // The gate's detector, shared rather than copied: an entry whose screen is the one before it, or whose
@@ -373,6 +391,7 @@ for (const name of sweepNames) {
   prevBody = state.body;
   const rec = { entry: name, len: state.body.length, controls: state.ctrls.length, actionable: state.actionable,
                 settle, ctrls: state.ctrls.slice(0, 4), pressed: [], verdict: 'FAIL' };
+  if (forcedRec) rec.forced = forcedRec;
   if (!opened) { rec.verdict = 'FAIL'; rec.note = 'entry not found in the hub'; }
   else if (state.body.length < 60) { rec.verdict = 'FAIL'; rec.note = 'screen rendered almost nothing'; }
   if (hv.hollow) { rec.verdict = 'FAIL'; rec.note = 'hollow: ' + hv.reason; }
@@ -433,6 +452,7 @@ for (const name of sweepNames) {
   // which labels they were. A screen that settled and a screen that hit the ceiling must not read alike.
   const line = `${rec.verdict === 'FAIL' ? 'FAIL' : 'PASS'} row hub:${name} ${rec.verdict} len=${rec.len} controls=${rec.controls} actionable=${rec.actionable} settle=${rec.settle}`
     + ` ctrls=[${(rec.ctrls || []).join(' | ')}]`
+    + (rec.forced ? ` forced=${rec.forced.result} changed=${rec.forced.changed ? 'yes' : 'no'} before="${rec.forced.before.slice(0, 90)}" after="${rec.forced.after.slice(0, 90)}"` : '')
     + (rec.verdict === 'EXERCISED' ? ` | why: ${rec.why || 'unknown'}` : '')
     + (rec.verdict === 'OPENED' ? ` | pressed: ${tried || 'none'} | why: nothing changed` : '');
   flow.push(rec.verdict === 'FAIL'
