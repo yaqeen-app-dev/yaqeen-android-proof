@@ -439,11 +439,11 @@ jobs:
             echo "== memory while it runs: three samples two minutes apart"
             # A single dumpsys after launch says what the app costs when idle. These three say whether
             # it grows while it is being used, which is the question the soak answers over hours.
-            for _m in 1 2 3; do
-              sleep 120
-              adb shell dumpsys meminfo com.yaqeen.app > "artifacts/meminfo-$_m.txt" 2>&1 || true
-              echo "sample $_m: $(grep -m1 'TOTAL' "artifacts/meminfo-$_m.txt" || echo 'no TOTAL line')"
-            done
+            # One line on purpose: the emulator runner executes each line of this script as its own `sh -c`,
+            # so a multi-line for/do/done is a syntax error on its own line. That is what killed runs
+            # 51765954422 and 51766942279 at 4m20s with "/usr/bin/sh: 1: Syntax error: end of file unexpected
+            # (expecting \"done\")" - the device was fine and the sweep never started.
+            for _m in 1 2 3; do sleep 120; adb shell dumpsys meminfo com.yaqeen.app > "artifacts/meminfo-$_m.txt" 2>&1 || true; echo "sample $_m: $(grep -m1 'TOTAL' "artifacts/meminfo-$_m.txt" || echo 'no TOTAL line')"; done
             echo "== hub sweep"
             # The sweep runs first because it is what clears onboarding: a freshly installed app sits
             # on the welcome screen, and the audio probe cannot reach the listening screen from there
