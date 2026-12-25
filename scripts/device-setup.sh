@@ -49,6 +49,10 @@ die() {
     echo "-- top activity: $(adb shell dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity')"
     echo "-- exit-info (why the app process last stopped):"
     adb shell dumpsys activity exit-info "$PKG" 2>&1 | head -25
+    echo "-- the app's own lines in logcat, and AndroidRuntime:"
+    adb logcat -d 2>/dev/null | grep -iE "yaqeen|AndroidRuntime|FATAL" | tail -30
+    echo "-- crash buffer:"
+    adb logcat -b crash -d 2>&1 | tail -30
     echo "-- last 40 logcat lines:"
     adb logcat -d -t 40 2>&1
   } | tee "$OUT/setup-failure.txt"
@@ -83,14 +87,25 @@ else
   say "locale left as the image ships it: ${L:-unset}"
   echo "phone locale: persist.sys.locale=${L:-none} (left alone: this job does not measure the language)" > "$OUT/phone-locale.txt"
 fi
+# sys.boot_completed does NOT go back to 0 when the framework restarts, so waiting on it returns at once
+# and the install and launch happen while system_server is still coming up: run 51776050900 installed and
+# launched at 11:15:10 while the device was still answering "Can't find service: activity" (11:15:03),
+# the app never started, and the only trace was a launcher on top and no socket. Wait for the framework
+# to actually answer: the activity service, the boot property, and the package manager.
 say "waiting for the framework to come back"
-_i=0
-while [ "$_i" -lt 60 ]; do
-  [ "$(prop sys.boot_completed)" = "1" ] && break
-  _i=$((_i + 1)); sleep 5
+_i=0; READY=0; A=""; B=""; C=""
+_MAX=${SETUP_READY_TRIES:-60}
+while [ "$_i" -lt "$_MAX" ]; do
+  _i=$((_i + 1))
+  adb wait-for-device >/dev/null 2>&1 || true
+  A=$(adb shell service check activity 2>/dev/null | tr -d '\r')
+  B=$(prop sys.boot_completed)
+  C=$(adb shell pm path android 2>/dev/null | tr -d '\r')
+  if echo "$A" | grep -q "Service activity: found" && [ "$B" = "1" ] && echo "$C" | grep -q "^package:"; then READY=1; break; fi
+  sleep 3
 done
-[ "$(prop sys.boot_completed)" = "1" ] || die "the device never reported sys.boot_completed=1 after the locale restart"
-adb wait-for-device >/dev/null 2>&1 || true
+[ "$READY" = "1" ] || die "the framework never came back after the locale restart (activity=${A:-none} boot=${B:-none} pm=${C:-none})"
+say "framework is up: activity=found boot=1 package manager answering"
 
 # ---- 3. install, from nothing ---------------------------------------------------------------
 say "uninstall any previous copy, then install"
@@ -103,14 +118,28 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || t
 if [ "$LAUNCH" = 1 ]; then
   adb logcat -c >/dev/null 2>&1 || true
   say "launch"
-  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > "$OUT/launch.txt" 2>&1
+  # The pid is taken by pattern, never by "is there output": the bounded adb wrapper echoes its own
+  # failures into stdout, so `pidof | grep -q .` matched the echo "adb returned 1: adb shell pidof ..."
+  # and reported a running app that did not exist (run 51776050900, and cdp.txt's "pid=adb" before it).
+  running() { adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | grep -Eqo '^[0-9]+'; }
   _i=0
   while [ "$_i" -lt 30 ]; do
-    adb shell pidof "$PKG" | grep -q . && break
+    running && break
     _i=$((_i + 1)); sleep 2
   done
-  adb shell pidof "$PKG" > "$OUT/pid.txt" 2>&1 || true
-  adb shell pidof "$PKG" | grep -q . || die "the app is not running after the launch"
+  if ! running; then
+    say "not up after the monkey launch; starting the activity directly"
+    adb shell am start -W -n "$PKG/.MainActivity" >> "$OUT/launch.txt" 2>&1 || true
+    _i=0
+    while [ "$_i" -lt 15 ]; do
+      running && break
+      _i=$((_i + 1)); sleep 2
+    done
+  fi
+  adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | grep -Eo '^[0-9]+' > "$OUT/pid.txt" 2>&1 || true
+  running || die "the app is not running after the launch (see artifacts/launch.txt)"
+  say "app pid=$(cat "$OUT/pid.txt" 2>/dev/null)"
   say "waiting for the WebView devtools socket"
   S=""
   _i=0
