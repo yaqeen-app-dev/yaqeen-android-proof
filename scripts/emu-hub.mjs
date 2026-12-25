@@ -190,7 +190,13 @@ window.__hubSweep = (function () {
       const el = [...document.querySelectorAll('button,[role=button],input,select,textarea,div,span,li,a')]
         .filter(vis).find(e => txt(e) === label);
       if (!el) return null;
+      // The element's own text belongs in the signature. Run 51782206162 left المسبحة at grew=0 with the
+      // fingerprint unchanged after a press - and a counter that goes ٠ -> ١ changes no length and no
+      // digit-stripped text, so every measure the sweep had was blind to it. The second press could not
+      // even find "٠" again, which is what a counter that moved looks like. A control whose own label
+      // changes has answered, whatever the page did.
       const own = [
+        (el.innerText || el.value || '').replace(/\s+/g, ' ').trim().slice(0, 40),
         el.className || '',
         el.getAttribute('aria-selected') || '',
         el.getAttribute('aria-pressed') || '',
