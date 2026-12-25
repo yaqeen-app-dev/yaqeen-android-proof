@@ -28,10 +28,15 @@ export function verdict(text, prev) {
   return { hollow: false, reason: `measured, ${body.length} chars`, body };
 }
 
-const args = process.argv.slice(2);
+// One implementation, importable: the CLI below runs only when this file is the entry point. Without this
+// guard, importing the detector for the sweep executed its argument parsing and crashed the run on an empty
+// --json-file path (run 51767645792). The functions the sweep calls are unchanged.
+const isEntryPoint = process.argv[1] && /hollow\.mjs$/.test(process.argv[1]);
+
+const args = isEntryPoint ? process.argv.slice(2) : [];
 const arg = (k, d = '') => { const i = args.indexOf(k); return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : d; };
 
-if (args.includes('--self-test')) {
+if (isEntryPoint && args.includes('--self-test')) {
   const cases = [
     ['the app never mounted', JSON.stringify({ mounted: false, body: '' }), '', true],
     ['the same screen twice', JSON.stringify({ mounted: true, body: 'الظهر ١١:٥٦ ص' }), 'الظهر ١١:٥٦ ص', true],
@@ -50,6 +55,7 @@ if (args.includes('--self-test')) {
   process.exit(bad ? 1 : 0);
 }
 
+if (!isEntryPoint) { /* imported: nothing below runs */ } else {
 const text = fs.readFileSync(arg('--json-file'), 'utf8');
 let prev = '';
 try { prev = fs.readFileSync(arg('--prev-file'), 'utf8'); } catch {}
@@ -58,3 +64,4 @@ if (arg('--prev-file')) { try { fs.writeFileSync(arg('--prev-file'), v.body); } 
 const label = arg('--label', 'step');
 console.log(`${v.hollow ? 'HOLLOW' : 'OK'} ${label}: ${v.reason}`);
 process.exit(v.hollow ? 2 : 0);
+}
