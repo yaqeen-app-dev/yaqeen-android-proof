@@ -23,12 +23,17 @@ fi
 
 S=""
 i=1
-while [ "$i" -le 30 ]; do
+# 45 tries at 2s: a first start after `pm clear` is a cold start with an empty WebView cache, and 60s
+# was not enough for it on run 51800989303.
+while [ "$i" -le 45 ]; do
   S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r')
-  P=$(adb shell pidof com.yaqeen.app 2>/dev/null | tr -d '\r' | grep -Eo '[0-9]+' | head -1)
+  # Anchored: the bounded adb wrapper echoes "adb returned 1: adb shell pidof ..." into stdout, and an
+  # unanchored pattern reads the 1 out of that sentence as a pid. Run 51800989303 recorded "pid=1" for
+  # sixty seconds, believed the app was alive, never relaunched it, and failed with the socket message.
+  P=$(adb shell pidof com.yaqeen.app 2>/dev/null | tr -d '\r' | grep -Eo '^[0-9]+' | head -1)
   echo "try $i: pid=${P:-none} socket=${S:-none}" >> "$OUT/cdp.txt"
   if [ -n "$S" ]; then break; fi
-  if [ -z "$P" ] && [ "$i" = "6" ]; then
+  if [ -z "$P" ] && { [ "$i" = "6" ] || [ "$i" = "20" ]; }; then
     adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 >> "$OUT/cdp.txt" 2>&1
     echo "the app process was gone and had to be relaunched before the sweep could attach" > "$OUT/relaunch.txt"
   fi
@@ -37,7 +42,7 @@ while [ "$i" -le 30 ]; do
 done
 
 if [ -z "$S" ]; then
-  echo "FAIL row hub:setup no WebView devtools socket appeared within 60s" >> "$OUT/hub-flow.txt"
+  echo "FAIL row hub:setup no WebView devtools socket appeared within 90s" >> "$OUT/hub-flow.txt"
   timeout 25 adb logcat -d -t 40 > "$OUT/hub-logcat.txt" 2>&1 || true
   exit 0
 fi
