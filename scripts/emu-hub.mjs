@@ -335,6 +335,18 @@ for (const name of sweepNames) {
   await new Promise((r) => setTimeout(r, 200));
   const opened = (await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`)).result?.result?.value;
   await new Promise((r) => setTimeout(r, 1100));
+  // Wait for the screen to stop changing before reading it. حائط الدعاء renders one control before its
+  // prayer wall loads and six after: run 51795212141 caught len=300 controls=1 on one run and len=532
+  // controls=6 on another, and the bucket followed the state rather than the entry. Any harness that
+  // presses in the first state is measuring a loading screen. This is a wait on content, not a longer
+  // sleep: it returns as soon as two reads 350ms apart agree, and gives up after ten reads.
+  let prevLen = -1;
+  for (let s = 0; s < 10; s++) {
+    const l = (await evaluate('(document.body.innerText||"").length')).result?.result?.value ?? -1;
+    if (l === prevLen) break;
+    prevLen = l;
+    await new Promise((r) => setTimeout(r, 350));
+  }
   await evaluate('window.__hubSweep.closeAssistant()');
   await new Promise((r) => setTimeout(r, 250));
   if (!globalThis.__appVersion && /الإعدادات|Settings/.test(name)) {
