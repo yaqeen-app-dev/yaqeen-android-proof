@@ -223,9 +223,17 @@ window.__hubSweep = (function () {
         // Element, every control is dropped, and the whole run reports zero controls on every screen.
         .map(el => ({ el, t: txt(el) }))
         .filter(o => o.t && o.t.length <= 40 && !DANGER.test(o.t) && !TABS.includes(o.t) && !o.t.startsWith('مساعد الميزات'))
-        .slice(0, 6)
-        .map(o => o.t);
-      return { body, ctrls };
+        // Things that are meant to be pressed come first: a button, a link, a field. Run 51795212141
+        // spent both of its presses on حائط الدعاء on a prayer card - "دعاء الفحص 095932 آمين ١", the
+        // test prayer an earlier run posted to the wall - because wall content with a pointer cursor
+        // sorted the same as a control. Pressing a prayer does nothing, because there is nothing for it
+        // to do, and the entry was filed as if the screen had not answered.
+        .map(o => ({ ...o, act: (/^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(o.el.tagName) || o.el.getAttribute('role') === 'button' || o.el.tagName === 'A') ? 0 : 1 }))
+        .sort((x, y) => x.act - y.act)
+        // One press per label: the same label twice is one control pressed twice, not two controls.
+        .filter((o, i, arr) => arr.findIndex(q => q.t === o.t) === i)
+        .slice(0, 6);
+      return { body, ctrls: ctrls.map(o => o.t), actionable: ctrls.filter(o => o.act === 0).length };
     },
     press(label) {
       const el = [...document.querySelectorAll('button,[role=button],input,select,textarea,div,span,li,a')]
@@ -340,10 +348,10 @@ for (const name of sweepNames) {
   // controls=6 on another, and the bucket followed the state rather than the entry. Any harness that
   // presses in the first state is measuring a loading screen. This is a wait on content, not a longer
   // sleep: it returns as soon as two reads 350ms apart agree, and gives up after ten reads.
-  let prevLen = -1;
+  let prevLen = -1, settle = 'gave-up(10)';
   for (let s = 0; s < 10; s++) {
     const l = (await evaluate('(document.body.innerText||"").length')).result?.result?.value ?? -1;
-    if (l === prevLen) break;
+    if (l === prevLen) { settle = `settled(${s})`; break; }
     prevLen = l;
     await new Promise((r) => setTimeout(r, 350));
   }
@@ -363,7 +371,8 @@ for (const name of sweepNames) {
   // WebView never mounted, is a hole in the sweep and never a pass.
   const hv = hollowVerdict(JSON.stringify({ body: state.body, mounted: true }), prevBody);
   prevBody = state.body;
-  const rec = { entry: name, len: state.body.length, controls: state.ctrls.length, pressed: [], verdict: 'FAIL' };
+  const rec = { entry: name, len: state.body.length, controls: state.ctrls.length, actionable: state.actionable,
+                settle, ctrls: state.ctrls.slice(0, 4), pressed: [], verdict: 'FAIL' };
   if (!opened) { rec.verdict = 'FAIL'; rec.note = 'entry not found in the hub'; }
   else if (state.body.length < 60) { rec.verdict = 'FAIL'; rec.note = 'screen rendered almost nothing'; }
   if (hv.hollow) { rec.verdict = 'FAIL'; rec.note = 'hollow: ' + hv.reason; }
@@ -420,7 +429,10 @@ for (const name of sweepNames) {
   }
   rows.push(rec);
   const tried = (rec.pressed || []).map((q) => `${q.c}(grew=${q.grew},moved=${q.moved ? 1 : 0})`).join('; ');
-  const line = `${rec.verdict === 'FAIL' ? 'FAIL' : 'PASS'} row hub:${name} ${rec.verdict} len=${rec.len} controls=${rec.controls}`
+  // The row carries what decided it: how the settle ended, how many of the controls are actionable, and
+  // which labels they were. A screen that settled and a screen that hit the ceiling must not read alike.
+  const line = `${rec.verdict === 'FAIL' ? 'FAIL' : 'PASS'} row hub:${name} ${rec.verdict} len=${rec.len} controls=${rec.controls} actionable=${rec.actionable} settle=${rec.settle}`
+    + ` ctrls=[${(rec.ctrls || []).join(' | ')}]`
     + (rec.verdict === 'EXERCISED' ? ` | why: ${rec.why || 'unknown'}` : '')
     + (rec.verdict === 'OPENED' ? ` | pressed: ${tried || 'none'} | why: nothing changed` : '');
   flow.push(rec.verdict === 'FAIL'
