@@ -346,8 +346,21 @@ for (const name of names) {
   fs.writeFileSync(`${outDir}/hub-flow.txt`, flow.join('\n') + '\n');
   fs.writeFileSync(`${outDir}/hub-rows.json`, JSON.stringify(rows, null, 1));
 }
+// The three buckets, kept apart and named, with the total printed: acceptance is per entry, and a single
+// blended "passed" number is not a sweep.
+const bucket = (v) => rows.filter((r) => r.verdict === v);
+const exercised = bucket('EXERCISED'), opened = bucket('OPENED'), failures = bucket('FAIL');
+const summary = [
+  `TOTAL expected=${specs.length} visited=${rows.length} exercised=${exercised.length} opened-only=${opened.length} failed=${failures.length}`,
+  `EXERCISED: ${exercised.map((r) => r.entry).join(', ') || 'none'}`,
+  `OPENED-ONLY: ${opened.map((r) => r.entry).join(', ') || 'none'}`,
+  `FAILED: ${failures.map((r) => `${r.entry} (${(r.note || 'no note')})`).join('; ') || 'none'}`,
+  `NON-HOLLOW: every entry judged by scripts/hollow.mjs against the screen before it; a repeated or unparsable body is a FAIL, never a pass`,
+];
+flow.push(...summary);
 fs.writeFileSync(`${outDir}/hub-flow.txt`, flow.join('\n') + '\n');
 fs.writeFileSync(`${outDir}/hub-rows.json`, JSON.stringify(rows, null, 1));
+console.log(summary[0]);
 const c = {}; for (const r of rows) c[r.verdict] = (c[r.verdict] || 0) + 1;
 console.log('verdicts', JSON.stringify(c));
 const failed = rows.filter(r => r.verdict === 'FAIL');

@@ -60,11 +60,24 @@ jobs:
           echo "build-tools: $BT"
           echo "$BT" >> "$GITHUB_PATH"
 
-      - name: Show what will be installed
+      - name: Show what will be installed, and refuse anything that is not the pinned build
         run: |
           ls -l app-release.apk
           sha256sum app-release.apk
           cat bundle.txt
+          # The sweep is only evidence if it is the build we pinned, and if the entry bundle inside it is the
+          # one the release ships. An entry count that matches against a different bundle measured a different
+          # app, which is exactly what a stray unminified build in a release-named folder did yesterday.
+          SIZE=$(stat -c %s app-release.apk)
+          SHA=$(sha256sum app-release.apk | cut -d' ' -f1)
+          echo "APK size=$SIZE sha256=$SHA"
+          [ "$SHA" = "48450812574011ce8f495fd497ca3217b09c44db126e9e1180665c446cd5eec7" ] || { echo "::error::the APK is not the pinned 1.1.12 build (sha256 $SHA)"; exit 1; }
+          [ "$SIZE" = "28497165" ] || { echo "::error::the APK is not the pinned 1.1.12 build (size $SIZE)"; exit 1; }
+          ENTRY=$(unzip -l app-release.apk | grep -oE 'assets/public/assets/index-[A-Za-z0-9_-]+\.js' | head -1)
+          ENTRY_SIZE=$(unzip -l app-release.apk | grep -E 'assets/public/assets/index-[A-Za-z0-9_-]+\.js' | head -1 | awk '{print $1}')
+          echo "ENTRY BUNDLE=$ENTRY size=$ENTRY_SIZE"
+          [ "$ENTRY" = "assets/public/assets/index-mRIgpw2d.js" ] || { echo "::error::the entry bundle is $ENTRY, not the one 1.1.12 ships"; exit 1; }
+          [ "$ENTRY_SIZE" = "947366" ] || { echo "::error::the entry bundle is $ENTRY_SIZE bytes, not 947366"; exit 1; }
           BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           "${BT}aapt" dump badging app-release.apk | grep -E "^package|sdkVersion|targetSdkVersion" || true
 
