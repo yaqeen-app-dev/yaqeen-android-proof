@@ -10,6 +10,7 @@
 //
 // Usage: node scripts/emu-hub.mjs <port> <outDir>
 import fs from 'node:fs';
+import { verdict as hollowVerdict } from './hollow.mjs';
 
 const [port, outDir] = process.argv.slice(2);
 if (!port || !outDir) { console.error('usage: node scripts/emu-hub.mjs <port> <outDir>'); process.exit(1); }
@@ -277,6 +278,7 @@ const rows = [];
 // leaves the entries it did prove. A missing file then means the sweep never started, which is a
 // different fact from a sweep that stopped early.
 fs.writeFileSync(`${outDir}/hub-flow.txt`, '');
+let prevBody = '';
 fs.writeFileSync(`${outDir}/hub-rows.json`, '[]');
 
 for (const name of names) {
@@ -298,9 +300,14 @@ for (const name of names) {
   }
   const st = (await evaluate('JSON.stringify(window.__hubSweep.state())')).result?.result?.value;
   const state = JSON.parse(st || '{"body":"","ctrls":[]}');
+  // The gate's detector, shared rather than copied: an entry whose screen is the one before it, or whose
+  // WebView never mounted, is a hole in the sweep and never a pass.
+  const hv = hollowVerdict(JSON.stringify({ body: state.body, mounted: true }), prevBody);
+  prevBody = state.body;
   const rec = { entry: name, len: state.body.length, controls: state.ctrls.length, pressed: [], verdict: 'FAIL' };
   if (!opened) { rec.verdict = 'FAIL'; rec.note = 'entry not found in the hub'; }
   else if (state.body.length < 60) { rec.verdict = 'FAIL'; rec.note = 'screen rendered almost nothing'; }
+  if (hv.hollow) { rec.verdict = 'FAIL'; rec.note = 'hollow: ' + hv.reason; }
   else if (!state.ctrls.length) { rec.verdict = 'READING'; }
   else {
     let changed = 0;

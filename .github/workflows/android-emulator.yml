@@ -135,6 +135,9 @@ jobs:
             # 140 entries, use the controls it offers, and write one verdict per entry to
             # artifacts/hub-flow.txt. A missing file fails the job, so a sweep that never ran
             # cannot look like a clean one.
+            # The detector proves itself in this job before it judges the sweep: a detector nobody has seen
+            # fire is a comment, and a sweep that produces no rows must read as no measurement.
+            node scripts/hollow.mjs --self-test 2>&1 | tee artifacts/hollow-selftest.txt
             HUB_MODE=auto sh scripts/hub-sweep.sh 9224 artifacts
             exit 0
 
