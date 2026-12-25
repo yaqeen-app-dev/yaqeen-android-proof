@@ -481,6 +481,12 @@ jobs:
             # (run 51348526422: "could not reach the listening screen; nothing pressed"). The sweep
             # ends on the hub with onboarding skipped, which is where the probe needs the app to be.
             HUB_MODE=guest sh scripts/hub-sweep.sh 9223 artifacts
+            # What is on screen the moment the sweep ends, captured before anything else touches the app.
+            # It used to sit after the audio probes, so run 51797128107 photographed the last probe's
+            # screen instead of the entry it was asked about - a capture in the wrong place is worse than
+            # no capture, because it looks like evidence.
+            adb exec-out screencap -p > artifacts/after-sweep.png 2>/dev/null || true
+            echo "after-sweep screen captured: $(wc -c < artifacts/after-sweep.png 2>/dev/null || echo 0) bytes"
             echo "== audio probe: does the app actually make sound?"
             # The probe establishes its own devtools forward (the socket name carries the app's pid,
             # which every restart replaces), so no forward is set up here.
@@ -494,10 +500,6 @@ jobs:
             AUDIO_ENTRY='قرّاء العالم' AUDIO_CTRL='عبد الباسط عبد الصمد · مرتل' sh scripts/audio-probe.sh 9223 artifacts/audio-reciter || echo "audio probe (قرّاء العالم) did not produce a verdict" >> artifacts/harness-failed.txt
             AUDIO_ENTRY='التجويد عملياً' AUDIO_CTRL='استمع' sh scripts/audio-probe.sh 9223 artifacts/audio-tajweed || echo "audio probe (التجويد عملياً) did not produce a verdict" >> artifacts/harness-failed.txt
             AUDIO_ENTRY='حكايات صوتية للصغار' AUDIO_CTRL='حكاية الفيل سورة الفيل ١٠٥ استمع' sh scripts/audio-probe.sh 9223 artifacts/audio-stories || echo "audio probe (حكايات صوتية للصغار) did not produce a verdict" >> artifacts/harness-failed.txt
-            # What is on screen when the sweep ends, captured so a single-entry re-check can be looked at
-            # rather than described: hub_entry=<one entry> leaves the app on that entry's screen.
-            adb exec-out screencap -p > artifacts/after-sweep.png 2>/dev/null || true
-            echo "after-sweep screen captured: $(wc -c < artifacts/after-sweep.png 2>/dev/null || echo 0) bytes"
             adb logcat -d > artifacts/logcat.txt 2>&1 || true
             # logcat, ANR traces and the crash buffer were written to artifacts and never printed, so
             # a debugging pass had to ask for a file it could not reach. Whatever a check produces
