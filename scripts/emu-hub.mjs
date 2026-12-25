@@ -12,6 +12,8 @@
 import fs from 'node:fs';
 import { verdict as hollowVerdict } from './hollow.mjs';
 
+import { exercised as countsAsExercised, why } from './hub-verdict.mjs';
+
 const [port, outDir] = process.argv.slice(2);
 if (!port || !outDir) { console.error('usage: node scripts/emu-hub.mjs <port> <outDir>'); process.exit(1); }
 fs.mkdirSync(outDir, { recursive: true });
@@ -199,6 +201,14 @@ window.__hubSweep = (function () {
       const par = el.parentElement ? (el.parentElement.className || '') : '';
       return own + '#' + par;
     },
+    // A fingerprint of the screen that does not depend on how many characters a panel holds: how many
+    // elements there are, how tall the page is, whether a dialog or an expanded control appeared, and the
+    // text length with digits stripped (the header countdown ticks and would otherwise move it).
+    fp() {
+      const t = (document.body.innerText || '').replace(/[0-9\u0660-\u0669]/g, '').replace(/\s+/g, ' ').trim();
+      return [document.querySelectorAll('*').length, document.documentElement.scrollHeight,
+              document.querySelectorAll('[role=dialog],[aria-expanded=true]').length, t.length].join('|');
+    },
     state() {
       const body = (document.body.innerText || '').replace(/\\s+/g, ' ').trim();
       const ctrls = [...document.querySelectorAll('button,[role=button],input,select,textarea,div,span,li,a')]
@@ -282,7 +292,10 @@ console.log('hub entry list: ' + JSON.stringify(names));
 const onlyEntry = process.env.HUB_ONLY_ENTRY || '';
 let sweepNames = names;
 if (onlyEntry) {
-  sweepNames = names.filter((n) => n === onlyEntry || n.includes(onlyEntry));
+  const frags = onlyEntry.split(',').map((x) => x.trim()).filter(Boolean);
+  // Exact names only: "مسار التعلم" is a substring of "اختبار مسار التعلم", and a fragment match would
+  // quietly re-check two entries for one name and make the total lie.
+  sweepNames = names.filter((n) => frags.includes(n));
   if (!sweepNames.length) { console.error('HUB_ONLY_ENTRY matched no hub entry: ' + onlyEntry); process.exit(2); }
   expectedCount = sweepNames.length;
   console.log('single-entry re-check: ' + JSON.stringify(sweepNames) + ' (expected=1)');
@@ -329,17 +342,25 @@ for (const name of sweepNames) {
     for (const c of state.ctrls.slice(0, 2)) {
       const before = state.body;
       const beforeSig = (await evaluate(`window.__hubSweep.sig(${JSON.stringify(c)})`)).result?.result?.value ?? null;
+      const fpBefore = (await evaluate('window.__hubSweep.fp()')).result?.result?.value ?? null;
       const pressed = (await evaluate(`window.__hubSweep.press(${JSON.stringify(c)})`)).result?.result?.value || 'missing';
       if (pressed === 'external') { rec.pressed.push({ c, external: true }); console.log('skipped external link control: ' + c); continue; }
       await new Promise((r) => setTimeout(r, 800));
       const afterRaw = (await evaluate('(document.body.innerText||"").replace(/\\s+/g," ").trim()')).result?.result?.value || '';
       const afterSig = (await evaluate(`window.__hubSweep.sig(${JSON.stringify(c)})`)).result?.result?.value ?? null;
+      const fpAfter = (await evaluate('window.__hubSweep.fp()')).result?.result?.value ?? null;
       const grew = Math.abs(afterRaw.length - before.length);
-      // The control's own state, or a large change in the page's text. Not the first 90 characters:
-      // the header carries a countdown, so that test fires on its own.
+      // The control's own state, a large change in the page's text, or a change in the screen's
+      // fingerprint (a panel opened, a list filled, a sheet appeared). Not the first 90 characters:
+      // the header carries a countdown, so that test fires on its own. The rule lives in hub-verdict.mjs
+      // because it was wrong once and a rule that cannot be argued with in one place gets wrong again.
       const ownChanged = beforeSig !== null && afterSig !== null && beforeSig !== afterSig;
-      rec.pressed.push({ c, grew, ownChanged });
-      if (ownChanged || grew >= 20) { changed++; break; }
+      const hit = { c, grew, ownChanged, pressed, fpChanged: !!(fpBefore && fpAfter && fpBefore !== fpAfter) };
+      rec.pressed.push(hit);
+      // The press result is recorded, not swallowed: 'missing' means the control was never found, which is
+      // a harness fault, and 'pressed' with nothing changed is a question about the app.
+      if (hit.pressed === 'missing') rec.note = (rec.note ? rec.note + '; ' : '') + `control not found by text: ${c}`;
+      if (countsAsExercised({ ownChanged, grew, fpBefore, fpAfter })) { changed++; break; }
       await backToHub(name);
       await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`);
       await new Promise((r) => setTimeout(r, 700));

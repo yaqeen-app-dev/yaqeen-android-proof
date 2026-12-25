@@ -81,6 +81,28 @@ if (hubStart < 0) {
   }
 }
 
+// (e) what counts as exercised: proved in both directions. The first rule counted characters, and run
+// 51778041981 filed seven entries as "opened only" whose screens had answered a press - a panel that
+// opens by 19 characters is not less of an exercise than one that opens by 20. A rule that decides a
+// bucket has to be arguable in one place and proved, or it will be wrong again.
+{
+  const { exercised } = await import('./hub-verdict.mjs');
+  const cases = [
+    ['a control whose own state changed', { ownChanged: true, grew: 0, fpBefore: 'a', fpAfter: 'a' }, true],
+    ['a panel that opened by 19 characters (the run 51778041981 case)', { ownChanged: false, grew: 19, fpBefore: 'a', fpAfter: 'b' }, true],
+    ['text that grew 20 characters', { ownChanged: false, grew: 20, fpBefore: 'a', fpAfter: 'a' }, true],
+    ['a screen whose fingerprint changed with no text growth', { ownChanged: false, grew: 0, fpBefore: '1|100|0|50', fpAfter: '1|300|1|50' }, true],
+    ['two presses that changed nothing at all (the eight suspects)', { ownChanged: false, grew: 0, fpBefore: '1|100|0|50', fpAfter: '1|100|0|50' }, false],
+    ['a press that was never found on the screen', { ownChanged: false, grew: 0, fpBefore: null, fpAfter: null }, false],
+  ];
+  for (const [name, input, want] of cases) {
+    const got = exercised(input);
+    const ok = got === want;
+    console.log(`${ok ? 'PASS' : 'FAIL'} exercised() says ${want} for ${name}`);
+    if (!ok) bad++;
+  }
+}
+
 // (c) the sweep's detector must be importable, and must still be a CLI
 try {
   const mod = await import('./hollow.mjs');
