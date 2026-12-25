@@ -274,6 +274,19 @@ try { expectedCount = JSON.parse(entries || '[]').length; } catch { expectedCoun
 const names = JSON.parse(entries || '[]');
 console.log('hub entries:', names.length);
 console.log('hub entry list: ' + JSON.stringify(names));
+// One entry can be re-checked without a full sweep: HUB_ONLY_ENTRY names it, and the TOTAL line then
+// says expected=1, because a re-check of one entry is a measurement of one entry and must not be read as
+// a 136-entry sweep. This exists because run 51778041981 left one entry that opened, rendered server
+// data and did not change when its control was pressed, and answering that should not cost fourteen
+// minutes and a fresh dispatch of the whole list.
+const onlyEntry = process.env.HUB_ONLY_ENTRY || '';
+let sweepNames = names;
+if (onlyEntry) {
+  sweepNames = names.filter((n) => n === onlyEntry || n.includes(onlyEntry));
+  if (!sweepNames.length) { console.error('HUB_ONLY_ENTRY matched no hub entry: ' + onlyEntry); process.exit(2); }
+  expectedCount = sweepNames.length;
+  console.log('single-entry re-check: ' + JSON.stringify(sweepNames) + ' (expected=1)');
+}
 const flow = [];
 const rows = [];
 // Written before the first entry and appended after each one, so a sweep that dies part way still
@@ -283,7 +296,7 @@ fs.writeFileSync(`${outDir}/hub-flow.txt`, '');
 let prevBody = '';
 fs.writeFileSync(`${outDir}/hub-rows.json`, '[]');
 
-for (const name of names) {
+for (const name of sweepNames) {
   const atHub = await backToHub(name);
   if (atHub !== 'hub') { console.error('could not get back to the hub before ' + name); await diagnoseStuck(name); }
   await evaluate('window.__hubSweep.closeAssistant()');

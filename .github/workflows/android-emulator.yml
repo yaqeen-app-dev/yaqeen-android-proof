@@ -442,7 +442,9 @@ jobs:
             sh scripts/device-setup.sh artifacts || exit 1
             echo "== first screen after a first install, captured once, now on an Arabic phone"
             adb exec-out screencap -p > artifacts/first-screen.png 2>/dev/null || true
-            adb shell uiautomator dump /sdcard/first-screen.xml > /dev/null 2>&1 && adb pull /sdcard/first-screen.xml artifacts/first-screen.xml > /dev/null 2>&1 || true
+            # A dump that fails silently cannot be told from a screen with no text on it. Run 51778041981
+            # left no first-screen.xml and no word about why, so the absence read as an empty screen. Say it.
+            adb shell uiautomator dump /sdcard/first-screen.xml > artifacts/first-screen-dump.txt 2>&1 && adb pull /sdcard/first-screen.xml artifacts/first-screen.xml >> artifacts/first-screen-dump.txt 2>&1 && echo "first-screen.xml captured: $(wc -c < artifacts/first-screen.xml) bytes" || echo "::warning::uiautomator dump of the first screen failed - artifacts/first-screen-dump.txt says why, and its absence is not evidence of an empty screen"
             echo "== signed-out pass: no sign-in, on purpose"
             echo "hub_only is the guest pass: the sweep enters through the app's own no-account path" > artifacts/signin.txt
             echo "== tts probe (read-only)"
