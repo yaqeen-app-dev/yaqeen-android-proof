@@ -19,10 +19,16 @@ adb() {
   fi
   timeout "$_b" "$_ADB_BIN" "$@"
   _rc=$?
+  # Diagnostics go to STDERR, never to stdout. Three faults in one day had the same shape: a parser
+  # downstream read this wrapper's own error text as if it were the answer. "pid=adb" in cdp.txt, the
+  # unanchored pattern reading the 1 out of "adb returned 1: adb shell pidof ...", and any script that
+  # greps for content in `$(adb ...)` output. Anchoring each pattern fixes one line; keeping stdout
+  # clean fixes the class, because then there is nothing in the stream to match by accident.
+  # GitHub still renders these: workflow commands on stderr are parsed the same way as on stdout.
   if [ "$_rc" -eq 124 ]; then
-    echo "::error::BOUND HIT: adb $* exceeded ${_b}s (bounded out, not an app result)"
+    echo "::error::BOUND HIT: adb $* exceeded ${_b}s (bounded out, not an app result)" >&2
   elif [ "$_rc" -ne 0 ]; then
-    echo "adb returned $_rc: adb $*"
+    echo "adb returned $_rc: adb $*" >&2
   fi
   return $_rc
 }
