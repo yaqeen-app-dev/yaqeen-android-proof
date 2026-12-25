@@ -269,6 +269,8 @@ if (!onHub) {
 console.log('hub reached: ' + hubScreen.slice(0, 80));
 
 const entries = (await evaluate('JSON.stringify(window.__hubSweep.entries())')).result?.result?.value;
+let expectedCount = 0;
+try { expectedCount = JSON.parse(entries || '[]').length; } catch { expectedCount = 0; }
 const names = JSON.parse(entries || '[]');
 console.log('hub entries:', names.length);
 console.log('hub entry list: ' + JSON.stringify(names));
@@ -351,12 +353,13 @@ for (const name of names) {
 const bucket = (v) => rows.filter((r) => r.verdict === v);
 const exercised = bucket('EXERCISED'), opened = bucket('OPENED'), failures = bucket('FAIL');
 const summary = [
-  `TOTAL expected=${specs.length} visited=${rows.length} exercised=${exercised.length} opened-only=${opened.length} failed=${failures.length}`,
+  `TOTAL expected=${expectedCount} visited=${rows.length} exercised=${exercised.length} opened-only=${opened.length} failed=${failures.length}`,
   `EXERCISED: ${exercised.map((r) => r.entry).join(', ') || 'none'}`,
   `OPENED-ONLY: ${opened.map((r) => r.entry).join(', ') || 'none'}`,
   `FAILED: ${failures.map((r) => `${r.entry} (${(r.note || 'no note')})`).join('; ') || 'none'}`,
   `NON-HOLLOW: every entry judged by scripts/hollow.mjs against the screen before it; a repeated or unparsable body is a FAIL, never a pass`,
 ];
+if (!expectedCount) summary.unshift('TOTAL expected=UNKNOWN the hub did not report its entry list; the visited count below is not a total');
 flow.push(...summary);
 fs.writeFileSync(`${outDir}/hub-flow.txt`, flow.join('\n') + '\n');
 fs.writeFileSync(`${outDir}/hub-rows.json`, JSON.stringify(rows, null, 1));

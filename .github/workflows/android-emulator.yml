@@ -444,6 +444,12 @@ jobs:
             # 51765954422 and 51766942279 at 4m20s with "/usr/bin/sh: 1: Syntax error: end of file unexpected
             # (expecting \"done\")" - the device was fine and the sweep never started.
             for _m in 1 2 3; do sleep 120; adb shell dumpsys meminfo com.yaqeen.app > "artifacts/meminfo-$_m.txt" 2>&1 || true; echo "sample $_m: $(grep -m1 'TOTAL' "artifacts/meminfo-$_m.txt" || echo 'no TOTAL line')"; done
+            # The locale is set on the RUNNING device and asserted before anything is measured. Without it the
+            # app renders in English, every Arabic selector misses, and each entry still reports ok - run
+            # 51769076368 swept 136 entries in English and called it a pass.
+            sh scripts/set-phone-locale.sh 2>&1 | tee artifacts/phone-locale.txt
+            AR=$(adb shell "dumpsys window | grep -c 'mCurrentFocus'" 2>/dev/null | tr -d '\r')
+            echo "locale set; focus probes: ${AR:-0}"
             echo "== hub sweep"
             # The sweep runs first because it is what clears onboarding: a freshly installed app sits
             # on the welcome screen, and the audio probe cannot reach the listening screen from there
