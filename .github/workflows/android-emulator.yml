@@ -202,14 +202,28 @@ jobs:
           if [ -f artifacts/harness-failed.txt ]; then echo "::error::$(cat artifacts/harness-failed.txt) - see audio-press.txt"; exit 1; fi
           f=artifacts/hub-flow.txt
           if [ ! -f "$f" ]; then echo "::error::no hub-flow.txt: the hub sweep never wrote a result"; exit 1; fi
-          ex=$(grep -c 'EXERCISED' "$f" || true)
-          op=$(grep -c ' OPENED ' "$f" || true)
-          rd=$(grep -c 'READING' "$f" || true)
-          n=$(grep -c '^FAIL' "$f" || true)
-          echo "buckets: exercised=$ex opened-only=$op reading=$rd failed=$n total=$(wc -l < "$f")"
+          # Count ROWS, not lines. The sweep writes a summary block of its own, and a line beginning
+          # "FAILED: none" is not a failed entry: run 51778041981 was red for exactly that reason, one
+          # "failed" that was the word FAILED in the summary, on a sweep that visited 136 of 136 with no
+          # failure at all. A gate that counts its own summary is measuring the summary.
+          ex=$(grep -c '^PASS row .* EXERCISED' "$f" || true)
+          op=$(grep -c '^PASS row .* OPENED ' "$f" || true)
+          rd=$(grep -c '^PASS row .* READING' "$f" || true)
+          n=$(grep -c '^FAIL row' "$f" || true)
+          tot=$(grep -m1 '^TOTAL expected=' "$f" || true)
+          echo "buckets: exercised=$ex opened-only=$op reading=$rd failed=$n rows=$(grep -c -E '^(PASS|FAIL) row' "$f" || true) lines=$(wc -l < "$f")"
           echo "::notice::hub sweep buckets: exercised=$ex opened-only=$op reading=$rd failed=$n"
-          grep '^FAIL' "$f" | while IFS= read -r line; do echo "::error::$line"; done
-          if [ "$n" != "0" ]; then echo "$n hub entries failed"; exit 1; fi
+          echo "::notice::hub sweep total: ${tot:-NO TOTAL LINE}"
+          # The sweep's own total is the second opinion, and a missing one is no measurement at all.
+          if [ -z "$tot" ]; then echo "::error::no TOTAL line: a sweep that cannot state its own total is no measurement"; exit 1; fi
+          te=$(echo "$tot" | sed -n 's/.*expected=\([0-9]*\).*/\1/p')
+          tv=$(echo "$tot" | sed -n 's/.*visited=\([0-9]*\).*/\1/p')
+          tf=$(echo "$tot" | sed -n 's/.*failed=\([0-9]*\).*/\1/p')
+          [ "$te" = "$tv" ] || echo "::error::the sweep visited $tv of $te entries"
+          [ "$tf" = "0" ] || echo "::error::the sweep's own total says $tf failed"
+          [ "$n" = "0" ] || echo "::error::$n hub entries failed"
+          grep '^FAIL row' "$f" | while IFS= read -r line; do echo "::error::$line"; done
+          if [ "$te" != "$tv" ] || [ "$tf" != "0" ] || [ "$n" != "0" ]; then exit 1; fi
 
   language:
     runs-on: ubuntu-latest
@@ -449,6 +463,9 @@ jobs:
             # locale late and lost the app. device-setup.sh fails the job if the phone is not in Arabic.
             AR=$(adb shell "dumpsys window | grep -c 'mCurrentFocus'" 2>/dev/null | tr -d '\r')
             echo "locale (from device-setup): $(cat artifacts/phone-locale.txt 2>/dev/null); focus probes: ${AR:-0}"
+            # The detector proves itself in this job as well: hub_only never ran the main job, so the
+            # selftest that guards hollow.mjs has never run on the sweep that uses it.
+            node scripts/hollow.mjs --self-test 2>&1 | tee artifacts/hollow-selftest.txt
             echo "== hub sweep"
             # The sweep runs first because it is what clears onboarding: a freshly installed app sits
             # on the welcome screen, and the audio probe cannot reach the listening screen from there
@@ -483,12 +500,26 @@ jobs:
           if [ -f artifacts/harness-failed.txt ]; then echo "::error::$(cat artifacts/harness-failed.txt) - see audio-press.txt"; exit 1; fi
           f=artifacts/hub-flow.txt
           if [ ! -f "$f" ]; then echo "::error::no hub-flow.txt: the hub sweep never wrote a result"; exit 1; fi
-          ex=$(grep -c 'EXERCISED' "$f" || true)
-          op=$(grep -c ' OPENED ' "$f" || true)
-          rd=$(grep -c 'READING' "$f" || true)
-          n=$(grep -c '^FAIL' "$f" || true)
-          echo "buckets: exercised=$ex opened-only=$op reading=$rd failed=$n total=$(wc -l < "$f")"
+          # Count ROWS, not lines. The sweep writes a summary block of its own, and a line beginning
+          # "FAILED: none" is not a failed entry: run 51778041981 was red for exactly that reason, one
+          # "failed" that was the word FAILED in the summary, on a sweep that visited 136 of 136 with no
+          # failure at all. A gate that counts its own summary is measuring the summary.
+          ex=$(grep -c '^PASS row .* EXERCISED' "$f" || true)
+          op=$(grep -c '^PASS row .* OPENED ' "$f" || true)
+          rd=$(grep -c '^PASS row .* READING' "$f" || true)
+          n=$(grep -c '^FAIL row' "$f" || true)
+          tot=$(grep -m1 '^TOTAL expected=' "$f" || true)
+          echo "buckets: exercised=$ex opened-only=$op reading=$rd failed=$n rows=$(grep -c -E '^(PASS|FAIL) row' "$f" || true) lines=$(wc -l < "$f")"
           echo "::notice::hub sweep buckets: exercised=$ex opened-only=$op reading=$rd failed=$n"
+          echo "::notice::hub sweep total: ${tot:-NO TOTAL LINE}"
+          # The sweep's own total is the second opinion, and a missing one is no measurement at all.
+          if [ -z "$tot" ]; then echo "::error::no TOTAL line: a sweep that cannot state its own total is no measurement"; exit 1; fi
+          te=$(echo "$tot" | sed -n 's/.*expected=\([0-9]*\).*/\1/p')
+          tv=$(echo "$tot" | sed -n 's/.*visited=\([0-9]*\).*/\1/p')
+          tf=$(echo "$tot" | sed -n 's/.*failed=\([0-9]*\).*/\1/p')
+          [ "$te" = "$tv" ] || echo "::error::the sweep visited $tv of $te entries"
+          [ "$tf" = "0" ] || echo "::error::the sweep's own total says $tf failed"
+          [ "$n" = "0" ] || echo "::error::$n hub entries failed"
           if [ -f artifacts/hub-mode.txt ]; then
             tr '\n' ' ' < artifacts/hub-mode.txt > artifacts/hub-mode-line.txt
             echo "::notice::hub way-in and version: $(cat artifacts/hub-mode-line.txt)"
@@ -498,8 +529,8 @@ jobs:
               if [ "$v" != "$MANIFEST" ]; then echo "::error::version disagreement: the app's own screen says $v, its manifest says $MANIFEST"; fi
             done
           fi
-          grep '^FAIL' "$f" | while IFS= read -r line; do echo "::error::$line"; done
-          if [ "$n" != "0" ]; then echo "$n hub entries failed"; exit 1; fi
+          grep '^FAIL row' "$f" | while IFS= read -r line; do echo "::error::$line"; done
+          if [ "$te" != "$tv" ] || [ "$tf" != "0" ] || [ "$n" != "0" ]; then exit 1; fi
 
       - uses: actions/upload-artifact@v4
         if: always()
