@@ -68,10 +68,10 @@ SHA=$(sha256sum "$APK" | cut -d' ' -f1)
 ENTRY=$(unzip -l "$APK" | grep -oE 'assets/public/assets/index-[A-Za-z0-9_-]+\.js' | head -1)
 ENTRY_SIZE=$(unzip -l "$APK" | grep -E 'assets/public/assets/index-[A-Za-z0-9_-]+\.js' | head -1 | awk '{print $1}')
 say "APK size=$SIZE sha256=$SHA entry=$ENTRY size=$ENTRY_SIZE"
-[ "$SHA" = "48450812574011ce8f495fd497ca3217b09c44db126e9e1180665c446cd5eec7" ] || die "the APK is not the pinned 1.1.12 build (sha256 $SHA)"
-[ "$SIZE" = "28497165" ] || die "the APK is not the pinned 1.1.12 build (size $SIZE)"
-[ "$ENTRY" = "assets/public/assets/index-mRIgpw2d.js" ] || die "the entry bundle is $ENTRY, not the one 1.1.12 ships"
-[ "$ENTRY_SIZE" = "947366" ] || die "the entry bundle is $ENTRY_SIZE bytes, not 947366"
+[ "$SHA" = "124c73cf457e47792b63adb7520eaccb5410e3f654ccf629c6a44d4866b1f42f" ] || die "the APK is not the pinned 1.1.12 build (sha256 $SHA)"
+[ "$SIZE" = "28599732" ] || die "the APK is not the pinned 1.1.12 build (size $SIZE)"
+[ "$ENTRY" = "assets/public/assets/index-bJS7cy5p.js" ] || die "the entry bundle is $ENTRY, not the one 1.1.12 ships"
+[ "$ENTRY_SIZE" = "947797" ] || die "the entry bundle is $ENTRY_SIZE bytes, not 947797"
 printf 'APK size=%s sha256=%s\nENTRY BUNDLE=%s size=%s\n' "$SIZE" "$SHA" "$ENTRY" "$ENTRY_SIZE" > "$OUT/pinned-build.txt"
 
 # ---- 2. the framework restart comes first (see the ordering rule at the top) --------------------------

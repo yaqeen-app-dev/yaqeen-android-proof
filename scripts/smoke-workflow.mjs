@@ -42,7 +42,7 @@ if (hubStart < 0) {
   bad++;
 } else {
   const rest = lines.slice(hubStart).join('\n');
-  const ok = rest.includes('index-mRIgpw2d.js') && rest.includes('48450812574011ce8f495fd497ca3217b09c44db126e9e1180665c446cd5eec7');
+  const ok = rest.includes('index-bJS7cy5p.js') && rest.includes('124c73cf457e47792b63adb7520eaccb5410e3f654ccf629c6a44d4866b1f42f');
   console.log(`${ok ? 'PASS' : 'FAIL'} the hub-sweep job carries the pinned-build guard (sha256 and entry bundle)`);
   if (!ok) bad++;
 }

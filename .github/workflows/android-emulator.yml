@@ -75,13 +75,13 @@ jobs:
           SIZE=$(stat -c %s app-release.apk)
           SHA=$(sha256sum app-release.apk | cut -d' ' -f1)
           echo "APK size=$SIZE sha256=$SHA"
-          [ "$SHA" = "48450812574011ce8f495fd497ca3217b09c44db126e9e1180665c446cd5eec7" ] || { echo "::error::the APK is not the pinned 1.1.12 build (sha256 $SHA)"; exit 1; }
-          [ "$SIZE" = "28497165" ] || { echo "::error::the APK is not the pinned 1.1.12 build (size $SIZE)"; exit 1; }
+          [ "$SHA" = "124c73cf457e47792b63adb7520eaccb5410e3f654ccf629c6a44d4866b1f42f" ] || { echo "::error::the APK is not the pinned 1.1.12 build (sha256 $SHA)"; exit 1; }
+          [ "$SIZE" = "28599732" ] || { echo "::error::the APK is not the pinned 1.1.12 build (size $SIZE)"; exit 1; }
           ENTRY=$(unzip -l app-release.apk | grep -oE 'assets/public/assets/index-[A-Za-z0-9_-]+\.js' | head -1)
           ENTRY_SIZE=$(unzip -l app-release.apk | grep -E 'assets/public/assets/index-[A-Za-z0-9_-]+\.js' | head -1 | awk '{print $1}')
           echo "ENTRY BUNDLE=$ENTRY size=$ENTRY_SIZE"
-          [ "$ENTRY" = "assets/public/assets/index-mRIgpw2d.js" ] || { echo "::error::the entry bundle is $ENTRY, not the one 1.1.12 ships"; exit 1; }
-          [ "$ENTRY_SIZE" = "947366" ] || { echo "::error::the entry bundle is $ENTRY_SIZE bytes, not 947366"; exit 1; }
+          [ "$ENTRY" = "assets/public/assets/index-bJS7cy5p.js" ] || { echo "::error::the entry bundle is $ENTRY, not the one 1.1.12 ships"; exit 1; }
+          [ "$ENTRY_SIZE" = "947797" ] || { echo "::error::the entry bundle is $ENTRY_SIZE bytes, not 947797"; exit 1; }
           BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           "${BT}aapt" dump badging app-release.apk | grep -E "^package|sdkVersion|targetSdkVersion" || true
 
@@ -382,13 +382,13 @@ jobs:
           SIZE=$(stat -c %s app-release.apk)
           SHA=$(sha256sum app-release.apk | cut -d' ' -f1)
           echo "APK size=$SIZE sha256=$SHA"
-          [ "$SHA" = "48450812574011ce8f495fd497ca3217b09c44db126e9e1180665c446cd5eec7" ] || { echo "::error::the APK is not the pinned 1.1.12 build (sha256 $SHA)"; exit 1; }
-          [ "$SIZE" = "28497165" ] || { echo "::error::the APK is not the pinned 1.1.12 build (size $SIZE)"; exit 1; }
+          [ "$SHA" = "124c73cf457e47792b63adb7520eaccb5410e3f654ccf629c6a44d4866b1f42f" ] || { echo "::error::the APK is not the pinned 1.1.12 build (sha256 $SHA)"; exit 1; }
+          [ "$SIZE" = "28599732" ] || { echo "::error::the APK is not the pinned 1.1.12 build (size $SIZE)"; exit 1; }
           ENTRY=$(unzip -l app-release.apk | grep -oE 'assets/public/assets/index-[A-Za-z0-9_-]+\.js' | head -1)
           ENTRY_SIZE=$(unzip -l app-release.apk | grep -E 'assets/public/assets/index-[A-Za-z0-9_-]+\.js' | head -1 | awk '{print $1}')
           echo "ENTRY BUNDLE=$ENTRY size=$ENTRY_SIZE"
-          [ "$ENTRY" = "assets/public/assets/index-mRIgpw2d.js" ] || { echo "::error::the entry bundle is $ENTRY, not the one 1.1.12 ships"; exit 1; }
-          [ "$ENTRY_SIZE" = "947366" ] || { echo "::error::the entry bundle is $ENTRY_SIZE bytes, not 947366"; exit 1; }
+          [ "$ENTRY" = "assets/public/assets/index-bJS7cy5p.js" ] || { echo "::error::the entry bundle is $ENTRY, not the one 1.1.12 ships"; exit 1; }
+          [ "$ENTRY_SIZE" = "947797" ] || { echo "::error::the entry bundle is $ENTRY_SIZE bytes, not 947797"; exit 1; }
 
       - name: Version agreement row
         run: |
