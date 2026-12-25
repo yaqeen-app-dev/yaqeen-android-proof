@@ -1,3 +1,62 @@
+## 1.1.13 (versionCode 123) - 2026-12-25
+
+| | |
+| --- | --- |
+| Source | `yaqeen-app-dev/yaqeen` (private), branch `build/next-after-1.1.8` |
+| Commit | `878cea5` - the fast-forward of `feat/lottie-guides` (958d06a) onto the delivery tip `f9b002d`, then `c6529b4` (version), `878cea5` (i18n status), `b1a2ac6` (lockfile only) |
+| Built | 2026-12-25, 15:43 EET (Africa/Cairo) |
+| Result | `app-release.apk`, 28,599,732 bytes, sha256 `124c73cf457e47792b63adb7520eaccb5410e3f654ccf629c6a44d4866b1f42f` |
+| Package | `com.yaqeen.app`, versionName 1.1.13, versionCode 123, minSdk 23, targetSdk 36 |
+| Web bundle | `assets/public/assets/index-bJS7cy5p.js`, built with `vite --base=/` |
+| Signer | `CN=Yaqeen App, O=Yaqeen, L=Minya, C=EG`, SHA-256 `31:15:6B:63:...:FB:93` (the upload key) |
+
+### What this build is
+
+The animated prayer and wudu guides reach the delivery line. `feat/lottie-guides` sat directly on
+the delivery tip, so the merge is a fast-forward, not a merge commit: the step picture is the
+movement rather than an illustration. `lottie_light` ships at 169,045 B, `public/guides/salah-motion.json`
+at 500,116 B and `wudu-motion.json` at 392,241 B, with `StepMotion.tsx`, `motionClip.ts` and a browser
+check that every step draws a posture inside the frame. The seek fix at the end of a run and the
+assistant-button overlap fix come with it.
+
+The stills are unchanged and correct: all sixteen postures were read and every one is right, including
+the bow that used to sit low and to the left. This build adds motion on top of drawings that were
+already right.
+
+### Why 1.1.12 shipped without it, and the two record corrections
+
+1.1.12 carried no animation at all. The motion work existed only as a side build from `6c55673` and was
+never merged into the 1.1.12 line. Nothing the gate owns could see it: the browser pass and the emulator
+sweep both press and watch text change, and a still illustration and a paused animation are the same
+picture to a click.
+
+Two corrections to the record, both found while fixing it:
+
+- **1.1.12 is not reproducible from this repository.** No commit anywhere sets `versionCode 122` or
+  `versionName 1.1.12`; the delivery line still said 1.1.11/121. The version was changed in a working
+  tree and never committed. 1.1.13 is the first build whose version is committed (`c6529b4`), and it is
+  reproducible from `878cea5`.
+- The branch swept in five unreferenced playwright scratch scripts and a 4.5 MB `test-results/trace.zip`.
+  They are removed in `c6529b4`; a release branch is not a scratchpad.
+
+### Manifest diff against the previous deposit
+
+`scripts/apk-diff.py` 1.1.12 (48450812) -> 1.1.13 (124c73cf):
+
+    LOST ASSETS (0)
+    LOST CHUNKS (122)   JS/CSS rewritten this build
+    NEW CONTENT (124)   including lottie_light-pPe4wqvY.js 169045,
+                        guides/salah-motion.json 500116, guides/wudu-motion.json 392241
+
+`--fail-on-removed` exits 0. The same diff run backwards, 1.1.11 (cba1dd09) -> 1.1.12, reports the
+three files as lost at exactly those byte sizes: that is the check that would have caught 1.1.12.
+
+### Known, not fixed in this build
+
+Step 9 of the prayer guide shows only the right-hand salam while its line says right then left. The
+second frame is authored next; the copy is not being shortened to match the picture, because the line
+is the instruction.
+
 ## 1.1.12 (versionCode 122) - 2026-12-24
 
 | | |
