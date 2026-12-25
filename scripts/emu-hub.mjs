@@ -387,7 +387,14 @@ for (const name of sweepNames) {
       // The press result is recorded, not swallowed: 'missing' means the control was never found, which is
       // a harness fault, and 'pressed' with nothing changed is a question about the app.
       if (hit.pressed === 'missing') rec.note = (rec.note ? rec.note + '; ' : '') + `control not found by text: ${c}`;
-      if (countsAsExercised({ ownChanged, grew, fpBefore, fpAfter })) { changed++; break; }
+      if (countsAsExercised({ ownChanged, grew, fpBefore, fpAfter, labelBefore: lp?.before, labelAfter: lp?.after })) {
+        // The reason goes on the row. A verdict whose reason is not in its own evidence is exactly what
+        // this gate has spent the week refusing: run 51795212141 printed "pressed twice, grew 0" for an
+        // entry in the OPENED bucket, and a reader could not tell whether the rule had changed or the
+        // screen had. It prints why now, so it can only ever be the screen.
+        rec.why = why({ ownChanged, grew, fpBefore, fpAfter, labelBefore: lp?.before, labelAfter: lp?.after });
+        changed++; break;
+      }
       await backToHub(name);
       await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`);
       await new Promise((r) => setTimeout(r, 700));
@@ -402,7 +409,8 @@ for (const name of sweepNames) {
   rows.push(rec);
   const tried = (rec.pressed || []).map((q) => `${q.c}(grew=${q.grew},moved=${q.moved ? 1 : 0})`).join('; ');
   const line = `${rec.verdict === 'FAIL' ? 'FAIL' : 'PASS'} row hub:${name} ${rec.verdict} len=${rec.len} controls=${rec.controls}`
-    + (rec.verdict === 'OPENED' ? ` | pressed: ${tried || 'none'}` : '');
+    + (rec.verdict === 'EXERCISED' ? ` | why: ${rec.why || 'unknown'}` : '')
+    + (rec.verdict === 'OPENED' ? ` | pressed: ${tried || 'none'} | why: nothing changed` : '');
   flow.push(rec.verdict === 'FAIL'
     ? `${line} | screen: ${(state.body || '').replace(/\\s+/g, ' ').slice(0, 140)} | note: ${rec.note || ''}`
     : line);
