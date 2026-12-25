@@ -14,6 +14,15 @@
 //     text length with digits stripped. That is the "named UI delta" - a panel that opened, a list that
 //     filled, a sheet that appeared - and it does not depend on how many characters the panel holds.
 //
+// WARNING, and it is one decision with two edges: the fingerprint strips digits so the header countdown
+// cannot move it every second, and that same stripping makes the sweep blind to a control whose whole
+// answer is a digit. Run 51782206162 showed it - المسبحة's counter went ٠ -> ١, no length changed, no
+// digit-stripped text changed, and the row read "nothing happened". The only trace was the second press
+// failing to find ٠ at all. The fix is in emu-hub.mjs sig(): the control's own text is part of its
+// signature, so a label that moves counts as answered. Do not remove the digit stripping without the
+// element-text signature, and do not remove the element-text signature to "simplify" sig(): they are
+// the two halves of the same guard.
+//
 // It still does not count a press that changed nothing at all. Those are the eight entries with grew=0 in
 // run 51778041981, and they are suspects, not residue: either the control was pressed and the app did not
 // answer, or the press never landed on the control. The row now records which.
@@ -31,3 +40,9 @@ export function why({ ownChanged, grew, fpBefore, fpAfter }) {
   if (fpBefore && fpAfter && fpBefore !== fpAfter) return 'screen fingerprint changed';
   return grew === 0 ? 'nothing changed' : `only ${grew} characters, fingerprint unchanged`;
 }
+
+// A note for whoever reads a pass: a bucket is not stable across runs of the same build. Run 51778041981
+// and run 51781387591 are the same commit (69f0148) and reported 120 exercised / 16 opened-only and 122
+// exercised / 14 opened-only. The screens are dynamic - a list that has loaded this time has not loaded
+// the next - so the totals are not the evidence and the per-entry diff is. Two numbers for one commit are
+// not a contradiction; they are the reason the comparison is done entry by entry.
