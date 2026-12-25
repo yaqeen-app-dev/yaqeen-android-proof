@@ -427,6 +427,7 @@ jobs:
         env:
           EMU_APK: app-release.apk
           HUB_ONLY_ENTRY: ${{ inputs.hub_entry }}
+          HUB_PRESS: ${{ inputs.hub_press }}
         with:
           api-level: 34
           target: google_apis
