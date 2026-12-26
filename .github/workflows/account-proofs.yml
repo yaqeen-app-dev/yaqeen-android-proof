@@ -71,41 +71,7 @@ jobs:
           emulator-boot-timeout: 1800
           disable-animations: true
           script: |
-            mkdir -p artifacts
-            set -o pipefail
-            echo "== locale first: this app is Arabic-first and the proofs read Arabic labels"
-            {
-              echo "before: persist.sys.locale=$(adb shell getprop persist.sys.locale 2>/dev/null | tr -d '\r') ro.product.locale=$(adb shell getprop ro.product.locale 2>/dev/null | tr -d '\r')"
-            } > artifacts/device-locale.txt
-            sh scripts/set-phone-locale.sh >> artifacts/device-locale.txt 2>&1
-            {
-              echo "after: persist.sys.locale=$(adb shell getprop persist.sys.locale 2>/dev/null | tr -d '\r')"
-            } >> artifacts/device-locale.txt
-            cat artifacts/device-locale.txt
-            echo "== install"
-            timeout 240 adb install "$EMU_APK" 2>&1 | tee artifacts/install.txt
-            echo "== permissions, deliberately split: the camera GRANTED, the microphone REFUSED"
-            adb shell pm grant com.yaqeen.app android.permission.CAMERA 2>&1 | tee -a artifacts/permissions.txt || true
-            adb shell pm revoke com.yaqeen.app android.permission.RECORD_AUDIO 2>&1 | tee -a artifacts/permissions.txt || true
-            adb shell pm grant com.yaqeen.app android.permission.POST_NOTIFICATIONS 2>/dev/null || true
-            adb shell dumpsys package com.yaqeen.app | grep -E "android.permission.(CAMERA|RECORD_AUDIO)" | head -6 | tee -a artifacts/permissions.txt || true
-            echo "== launch and attach"
-            adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
-            for _i in $(seq 1 30); do adb shell pidof com.yaqeen.app | grep -q . && break; sleep 2; done
-            sleep 12
-            S=""
-            for _i in $(seq 1 30); do
-              S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r')
-              [ -n "$S" ] && break
-              sleep 2
-            done
-            echo "socket=${S:-none}" | tee artifacts/cdp.txt
-            [ -n "$S" ] || { echo "::error::no devtools socket; the proofs could not run"; adb logcat -d -t 40 | tail -40; exit 1; }
-            adb forward tcp:9223 "localabstract:$S" >> artifacts/cdp.txt 2>&1
-            for _i in $(seq 1 20); do curl -sf http://127.0.0.1:9223/json/version >> artifacts/cdp.txt 2>&1 && break; sleep 2; done
-            echo "== the six proofs"
-            node scripts/cdp-account-proofs.mjs 9223 artifacts || echo "proofs: some rows failed - see account-proofs.txt" | tee -a artifacts/harness-failed.txt
-            adb logcat -d > artifacts/logcat.txt 2>&1 || true
+            sh scripts/account-proofs-run.sh artifacts
 
       - name: Upload the artifacts
         if: always()
