@@ -97,10 +97,17 @@ say "active-playback-state-3-after=$ACTIVE_AFTER"
 # One integer, always. `grep -c ... || echo 0` prints "0\n0" when grep finds nothing, and `[ "0\n0" -gt 0 ]`
 # then fails with an integer-expression error and the verdict falls to SILENT - a check that cannot run
 # looking exactly like a check that found nothing.
-cnt() { local v; v=$(grep -c "$@" 2>/dev/null | head -1); v=${v//[^0-9]/}; echo "${v:-0}"; }
+# /bin/sh, not bash: ${v//[^0-9]/} is a bash-ism and dash answers "Bad substitution", which left the
+# counter empty and the verdict reading SILENT on a row whose own evidence said the audio was playing.
+cnt() { local v; v=$(grep -c "$@" 2>/dev/null | head -1); v=$(printf '%s' "$v" | tr -dc '0-9'); printf '%s\n' "${v:-0}"; }
+# Prove the counter can run before it decides anything. A substitution that cannot run must never read as zero.
+case "$(cnt -iE 'x' /dev/null)" in ''|*[!0-9]*) echo "HARNESS: cnt() is broken in this shell - no verdict written" >&2; exit 4 ;; esac
 STARTS=$(cnt -iE 'createTrack_l|AudioTrack.*(start|create)|MediaCodec.*(configure|start)|ExoPlayer.*(Preparing|playWhenReady)|audioserver.*(start|create)' "$OUT/logcat-audio-new.txt")
-ELS=$(grep -o '"audioEls":[0-9]*' "$OUT/.press.out" 2>/dev/null | head -1 | cut -d: -f2)
-PAUSED=$(grep -o '"paused":\[[^]]*\]' "$OUT/.press.out" 2>/dev/null | head -1)
+# tail, not head: .press.out carries "app state before press" and "app state after press", and head read
+# the state before the press - which is how the listening row printed paused:[true] beside its own line
+# saying paused:[false].
+ELS=$(grep -o '"audioEls":[0-9]*' "$OUT/.press.out" 2>/dev/null | tail -1 | cut -d: -f2)
+PAUSED=$(grep -o '"paused":\[[^]]*\]' "$OUT/.press.out" 2>/dev/null | tail -1 | sed 's/^"paused"://')
 PLAYING_ELEMENT=0
 case "${ELS:-0}" in ''|0) ;; *) case "$PAUSED" in *false*) PLAYING_ELEMENT=1 ;; esac ;; esac
 say "start-class-new-lines=$STARTS audioEls=${ELS:-unknown} paused=${PAUSED:-unknown}"
