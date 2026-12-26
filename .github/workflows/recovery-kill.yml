@@ -58,44 +58,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -camera-front none -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
           disable-animations: true
           script: |
-            set +e
-            mkdir -p artifacts
-            forward() {
-              P=$(adb shell pidof com.yaqeen.app | tr -d '\r')
-              S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
-              [ -n "$S" ] && adb forward tcp:9226 "localabstract:$S" > /dev/null 2>&1
-            }
-            adb install -r "${{ inputs.apk }}" > artifacts/install.txt 2>&1
-            adb shell pm clear com.yaqeen.app > /dev/null 2>&1
-            adb shell am start -n com.yaqeen.app/.MainActivity > /dev/null 2>&1
-            sleep 18
-            forward
-            node scripts/cdp-signup-kill.mjs 9226 before > artifacts/before.json 2> artifacts/before.err
-            RC_BEFORE=$?
-            cat artifacts/before.json; cat artifacts/before.err
-            if [ "$RC_BEFORE" -ne 0 ]; then
-              echo "::error::the signup never reached a visible recovery code, so the away-test has nothing to measure"
-              exit 1
-            fi
-            if [ "${{ matrix.how }}" = "kill" ]; then
-              adb shell am force-stop com.yaqeen.app
-              echo "killed the process (force-stop): the WebView and its sessionStorage are gone"
-            else
-              adb shell input keyevent KEYCODE_HOME
-              echo "sent the app to the background: the process and its sessionStorage survive"
-            fi
-            sleep 5
-            adb shell am start -n com.yaqeen.app/.MainActivity > /dev/null 2>&1
-            sleep 15
-            forward
-            node scripts/cdp-signup-kill.mjs 9226 after > artifacts/after.json 2> artifacts/after.err
-            cat artifacts/after.json; cat artifacts/after.err
-            # The account this created is real. Remove it the way the harness removes its own, by name.
-            python3 -c "import json;d=json.load(open('/tmp/signup-kill-state.json'));json.dump({'username':d['user'],'password':d['pass'],'email':d['user']+'@users.yaqeen.app'},open('/tmp/kill-account.json','w'))" 2>/dev/null
-            if [ -f /tmp/kill-account.json ]; then
-              node scripts/ci-account.mjs delete --in /tmp/kill-account.json > artifacts/delete.txt 2>&1
-              cat artifacts/delete.txt
-            fi
+            sh scripts/recovery-run.sh "${{ inputs.apk }}" "${{ matrix.how }}" artifacts
 
       - uses: actions/upload-artifact@v4
         if: always()

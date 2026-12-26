@@ -57,27 +57,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -camera-front none -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
           disable-animations: true
           script: |
-            set +e
-            mkdir -p artifacts
-            adb install -r "${{ inputs.apk }}" > artifacts/install.txt 2>&1; echo "install rc=$?"
-            adb shell pm clear com.yaqeen.app > /dev/null 2>&1
-            adb shell am start -n com.yaqeen.app/.MainActivity > /dev/null 2>&1
-            sleep 18
-            S=""
-            for i in 1 2 3 4 5 6; do
-              P=$(adb shell pidof com.yaqeen.app | tr -d '\r')
-              S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
-              [ -n "$S" ] && break
-              adb shell am start -n com.yaqeen.app/.MainActivity > /dev/null 2>&1
-              sleep 4
-            done
-            if [ -z "$S" ]; then echo "::error::no devtools socket"; exit 1; fi
-            adb forward tcp:9225 "localabstract:$S" > /dev/null 2>&1
-            node scripts/cdp-doors.mjs 9225 "${{ matrix.door }}" > artifacts/door.json 2> artifacts/door.err
-            RC=$?
-            cat artifacts/door.json; cat artifacts/door.err
-            python3 scripts/doors-row.py artifacts/door.json || true
-            exit $RC
+            sh scripts/doors-run.sh "${{ inputs.apk }}" "${{ matrix.door }}" artifacts
 
       - uses: actions/upload-artifact@v4
         if: always()
