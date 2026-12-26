@@ -1,0 +1,180 @@
+// The account proofs, performed rather than described.
+//
+// Six things the record has been claiming without a device: change the password, end the session everywhere, export
+// the data, delete an account and keep the receipt, scan a barcode with the camera GRANTED, and press the assistant's
+// microphone with it REFUSED. Each one writes a row with the action, what happened, and the sentence that decided it.
+//
+// Usage: node scripts/cdp-account-proofs.mjs <port> <outDir>
+// Env: YQ_E2E_USER, YQ_E2E_PASS (the run's throwaway account), YQ_E2E_USER2, YQ_E2E_PASS2 (a second one, for delete),
+//      YQ_SUPABASE_URL / YQ_SUPABASE_KEY for the refresh-token replay.
+import fs from 'node:fs';
+// The global WebSocket (Node 22), the same one the other drivers use - this repository has no package.json.
+
+const [port, outDir] = process.argv.slice(2);
+if (!port || !outDir) { console.error('usage: node scripts/cdp-account-proofs.mjs <port> <outDir>'); process.exit(1); }
+fs.mkdirSync(outDir, { recursive: true });
+const URLBASE = process.env.YQ_SUPABASE_URL || 'https://hyzpqafzqhnabddbpsuh.supabase.co';
+const KEY = process.env.YQ_SUPABASE_KEY || 'sb_publishable_xDPoBNzljXcavPzX6Cwxhg_klUiT3uy';
+const U1 = process.env.YQ_E2E_USER || '', P1 = process.env.YQ_E2E_PASS || '';
+const U2 = process.env.YQ_E2E_USER2 || '', P2 = process.env.YQ_E2E_PASS2 || '';
+
+const rows = [];
+const row = (name, ok, why, extra = {}) => {
+  rows.push({ name, ok, why, ...extra });
+  const line = `${ok ? 'PASS' : 'FAIL'} proof:${name} | why: ${why}` + (extra.action ? ` | action: ${extra.action}` : '') + (extra.saw ? ` | saw: ${extra.saw}` : '');
+  console.log(line);
+  fs.writeFileSync(outDir + '/account-proofs.txt', rows.map((r) => `${r.ok ? 'PASS' : 'FAIL'} proof:${r.name} | why: ${r.why}`).join('\n') + '\n');
+  fs.writeFileSync(outDir + '/account-proofs.json', JSON.stringify(rows, null, 1));
+};
+
+// ---- CDP ------------------------------------------------------------------------------------------
+const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+const page = targets.find((t) => t.type === 'page') || targets[0];
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((ok) => ws.once('open', ok));
+let seq = 0; const pending = new Map();
+ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
+const send = (method, params) => new Promise((ok) => { const id = ++seq; pending.set(id, ok); ws.send(JSON.stringify({ id, method, params: params || {} })); });
+const ev = async (expr) => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true, userGesture: true })).result?.result?.value;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const text = async () => (await ev("(document.body.innerText||'').replace(/\\s+/g,' ').trim()")) || '';
+const press = async (label) => ev(`(() => {
+  const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 8 && r.height > 8 && s.display !== 'none' && s.visibility !== 'hidden'; };
+  const t = (el) => (el.innerText || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
+  const all = [...document.querySelectorAll('button,[role=button],a,div,span')].filter(vis);
+  const el = all.find((e) => t(e) === ${JSON.stringify(label)}) || all.find((e) => t(e).includes(${JSON.stringify(label)}));
+  if (!el) return 'missing';
+  el.scrollIntoView({ block: 'center' }); el.click(); return 'pressed';
+})()`);
+const fill = async (sel, value) => ev(`(() => {
+  const el = document.querySelector(${JSON.stringify(sel)});
+  if (!el) return 'missing';
+  const setter = Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value')?.set;
+  if (setter) setter.call(el, ${JSON.stringify(value)}); else el.value = ${JSON.stringify(value)};
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+  return el.value === ${JSON.stringify(value)} ? 'filled' : 'refused';
+})()`);
+const waitFor = async (needle, ms = 12000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { if ((await text()).includes(needle)) return true; await sleep(400); }
+  return false;
+};
+const storage = async (key) => ev(`localStorage.getItem(${JSON.stringify(key)})`);
+
+// ---- 1. sign in ------------------------------------------------------------------------------------
+async function signIn(user, pass, label) {
+  await press('المزيد'); await sleep(700);
+  await press('حسابي'); await sleep(1200);
+  const t = await text();
+  if (t.includes('خروج') || t.includes('Sign out')) return 'already-signed-in';
+  await fill('#yq-user', user);
+  await fill('#yq-pw', pass);
+  await press('دخول');
+  const ok = await waitFor('الرئيسية', 20000) || (await text()).includes('خروج');
+  return ok ? 'signed-in' : 'refused: ' + (await text()).slice(0, 120);
+}
+
+// ---- the six proofs --------------------------------------------------------------------------------
+const main = async () => {
+  // 0. sign in
+  const si = await signIn(U1, P1);
+  row('signed_in', si === 'signed-in' || si === 'already-signed-in', si, { action: 'username + password through the app form' });
+
+  // 1. change the password
+  const NEWP = 'Np' + Math.random().toString(36).slice(2, 10) + '!7';
+  await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(1000);
+  await fill('#yq-pw-cur', P1);
+  await fill('#yq-pw-new', NEWP);
+  await fill('#yq-pw-again', NEWP);
+  const changed = await press('غيّر كلمة المرور');
+  await sleep(2500);
+  const changedText = await text();
+  row('change_password', changed === 'pressed' && (changedText.includes('تم تغيير كلمة المرور') || changedText.includes('Password changed')), `press=${changed}`, { action: 'change the password to a new one', saw: changedText.slice(0, 120) });
+
+  // sign out, then the new password must work and the old one must not
+  await press('خروج'); await sleep(3000);
+  const withNew = await signIn(U1, NEWP);
+  row('new_password_signs_in', withNew === 'signed-in' || withNew === 'already-signed-in', withNew, { action: 'sign in with the new password' });
+  await press('خروج'); await sleep(3000);
+  const withOld = await signIn(U1, P1);
+  row('old_password_fails', withOld.startsWith('refused') || withOld === 'refused', withOld, { action: 'sign in with the OLD password' });
+  // get back in with the new one for the rest
+  if (!(await text()).includes('خروج')) await signIn(U1, NEWP);
+  else { await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(800); }
+
+  // 2. end the session everywhere, proved by replaying the refresh token
+  const sessionRaw = await storage('yaqeen.auth');
+  let refresh = null;
+  try { refresh = JSON.parse(sessionRaw)?.refresh_token ?? null; } catch { /* not JSON */ }
+  row('session_token_captured', Boolean(refresh), refresh ? 'a refresh token was in yaqeen.auth' : 'no refresh token found in storage');
+  await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(1000);
+  await press('أنهِ الجلسات على كل الأجهزة'); await sleep(800);
+  await press('أنهِ الجلسات'); await sleep(3500);
+  const afterEnd = await storage('yaqeen.auth');
+  row('end_everywhere_clears_this_device', !afterEnd, afterEnd ? 'yaqeen.auth still holds a session' : 'this device is signed out');
+  if (refresh) {
+    const r = await fetch(`${URLBASE}/auth/v1/token?grant_type=refresh_token`, { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ refresh_token: refresh }) });
+    const body = await r.text();
+    row('refresh_token_replay_refused', r.status >= 400, `status=${r.status} ${body.slice(0, 80)}`, { action: 'replay the copied refresh token against the auth endpoint' });
+  }
+  const backIn = await signIn(U1, NEWP);
+  row('account_survives_end_everywhere', backIn === 'signed-in' || backIn === 'already-signed-in', backIn, { action: 'sign in again after ending every session' });
+
+  // 3. export
+  await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(1000);
+  const exp = await press('أنشئ ملف نسخة');
+  await sleep(3000);
+  const expText = await text();
+  const exported = /copied to the clipboard|downloaded|shared|نُسخ|نُزّل|تمت المشاركة/.test(expText);
+  row('export_runs', exp === 'pressed' && exported, `press=${exp} · ${expText.slice(-160)}`, { action: 'press «أنشئ ملف نسخة»' });
+
+  // 4. delete a second account and keep the receipt
+  if (U2 && P2) {
+    await press('خروج'); await sleep(3000);
+    const si2 = await signIn(U2, P2);
+    if (si2 === 'signed-in' || si2 === 'already-signed-in') {
+      await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(1000);
+      await press('حذف الحساب'); await sleep(800);
+      await fill('input[placeholder="DELETE"]', 'DELETE');
+      await sleep(400);
+      await press('احذف نهائياً');
+      await sleep(4000);
+      const receipt = await ev("Boolean(document.querySelector('[data-testid=delete-receipt]'))");
+      const rt = await text();
+      row('delete_leaves_a_receipt', receipt === true, `receipt card present: ${receipt}`, { action: 'delete the account and read what the screen says afterwards', saw: rt.slice(-200) });
+    } else {
+      row('delete_leaves_a_receipt', false, 'the second account could not sign in: ' + si2);
+    }
+  } else {
+    row('delete_leaves_a_receipt', false, 'no second account was provisioned for this run');
+  }
+
+  // 5. the barcode scanner with the camera GRANTED
+  await press('المزيد'); await sleep(600);
+  await press('اكتشف'); await sleep(800);
+  await press('تحقق من منتج'); await sleep(1500);
+  const scan = await press('امسح');
+  await sleep(2500);
+  const scanText = await text();
+  const wrongLine = /الكاميرا أو الماسح غير متاح/.test(scanText);
+  const honestLine = /قراءة الباركود غير مدعومة|الكاميرا تعمل/.test(scanText) || /camera works|not supported/.test(scanText);
+  row('barcode_camera_granted', scan === 'pressed' && !wrongLine, `press=${scan} · wrongLine=${wrongLine} · honestLine=${honestLine}`, { action: 'press the scan control with CAMERA granted', saw: scanText.slice(0, 200) });
+
+  // 6. the assistant's microphone with it REFUSED
+  await ev("(function(){ if (typeof window.__yaqeenGo === 'function') { window.__yaqeenGo({ name: 'home' }); return 'home'; } return 'none'; })()");
+  await sleep(1500);
+  const mic = await press('اسأل'); await sleep(1200);
+  const micBtn = await ev("(() => { const b = document.querySelector('[data-testid=bot-mic]'); if (!b) return 'missing'; b.click(); return 'pressed'; })()");
+  await sleep(2500);
+  const micText = await text();
+  const said = /ميكروفون|الكاميرا|الميكروفون|microphone/i.test(micText);
+  row('assistant_mic_refused_says_so', micBtn === 'pressed' && said, `open=${mic} mic=${micBtn} · said=${said}`, { action: 'press the assistant microphone with RECORD_AUDIO revoked', saw: micText.slice(-200) });
+
+  const failed = rows.filter((r) => !r.ok);
+  console.log(`proofs: ${rows.length - failed.length} of ${rows.length} passed`);
+  ws.close();
+  process.exit(failed.length ? 1 : 0);
+};
+main().catch((e) => { console.error('the driver threw: ' + (e && e.stack || e)); row('driver', false, String(e && e.message || e)); process.exit(1); });
