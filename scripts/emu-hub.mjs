@@ -116,6 +116,7 @@ if (process.argv.includes('--classifier-self-test')) {
   if (slow.stable) { console.error('SELFTEST FAIL: settle called a never-settling screen stable'); fail++; }
   console.log(fail ? `CLASSIFIER SELF-TEST FAILED: ${fail}` : 'CLASSIFIER SELF-TEST PASSED: text hash catches equal-length changes, sig changes count, null sigs do not, settle stops on stability and reports a screen that never settles');
   process.exit(fail ? 1 : 0);
+}
 
 const [port, outDir] = process.argv.slice(2);
 if (!port || !outDir) { console.error('usage: node scripts/emu-hub.mjs <port> <outDir>'); process.exit(1); }
@@ -146,6 +147,7 @@ const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = () => bad(new Error('websocket failed')); });
 let seq = 0; const pending = new Map();
 ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
+if (typeof ws === 'undefined' || typeof pending === 'undefined') { console.error('the CDP state is not in scope at the helper: the file is nested wrongly'); process.exit(9); }
 const evaluate = (expression) => new Promise((ok) => {
   const id = ++seq; pending.set(id, ok);
   ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } }));
@@ -177,7 +179,6 @@ const EXPECT = (() => {
 })();
 
 
-}
 
 const HUB_JS = "(function(){const b=(document.body.innerText||'');const n=[...document.querySelectorAll('button,[role=button],a[href]')].filter(e=>{const q=e.getBoundingClientRect();return q.width>8&&q.height>8;}).length;const title=/كل ميزة في قسمها|Every feature in its topic section/.test(b);return {hub:title&&n>=40,title:title,controls:n,head:b.replace(/\\s+/g,' ').slice(0,120)};})()";
 
