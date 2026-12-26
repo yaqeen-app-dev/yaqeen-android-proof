@@ -1,0 +1,94 @@
+name: onboarding-doors
+
+# The two doors out of first-run setup must land in the same place. Measured, not reasoned about: one job
+# presses «تخطي», one presses «ابدأ», on the same APK, and each reports the screen it landed on, whether
+# the account screen appeared, and whether the five tabs are live (two are clicked and the screen must
+# change). 1.1.16 is the first build where both doors are expected to agree.
+on:
+  workflow_dispatch:
+    inputs:
+      expect_sha256:
+        description: 'sha256 app-release.apk must have (blank = no check)'
+        default: ''
+        required: false
+      apk:
+        description: 'Path to the APK in this repo'
+        default: 'app-release.apk'
+        required: false
+
+jobs:
+  door:
+    strategy:
+      fail-fast: false
+      matrix:
+        door: [skip, start]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    name: door-${{ matrix.door }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prove the APK is the artifact that was named
+        run: |
+          WANT="${{ inputs.expect_sha256 }}"
+          GOT=$(sha256sum "${{ inputs.apk }}" | cut -d' ' -f1)
+          echo "apk ${{ inputs.apk }} sha256 $GOT"
+          if [ -z "$WANT" ]; then echo "::notice::no expect_sha256 given"; exit 0; fi
+          [ "$GOT" = "$WANT" ] || { echo "::error::APK is $GOT, not $WANT - refusing to run"; exit 1; }
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          cores: 4
+          ram-size: 3072M
+          heap-size: 512M
+          disk-size: 6144M
+          force-avd-creation: true
+          emulator-boot-timeout: 1800
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -camera-front none -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
+          disable-animations: true
+          script: |
+            set +e
+            mkdir -p artifacts
+            adb install -r "${{ inputs.apk }}" > artifacts/install.txt 2>&1; echo "install rc=$?"
+            adb shell pm clear com.yaqeen.app > /dev/null 2>&1
+            adb shell am start -n com.yaqeen.app/.MainActivity > /dev/null 2>&1
+            sleep 18
+            S=""
+            for i in 1 2 3 4 5 6; do
+              P=$(adb shell pidof com.yaqeen.app | tr -d '\r')
+              S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r')
+              [ -n "$S" ] && break
+              adb shell am start -n com.yaqeen.app/.MainActivity > /dev/null 2>&1
+              sleep 4
+            done
+            if [ -z "$S" ]; then echo "::error::no devtools socket"; exit 1; fi
+            adb forward tcp:9225 "localabstract:$S" > /dev/null 2>&1
+            node scripts/cdp-doors.mjs 9225 "${{ matrix.door }}" > artifacts/door.json 2> artifacts/door.err
+            RC=$?
+            cat artifacts/door.json; cat artifacts/door.err
+            python3 scripts/doors-row.py artifacts/door.json || true
+            exit $RC
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: door-${{ matrix.door }}
+          path: artifacts/
+          retention-days: 14
+
+      - name: Fail the job when the door landed somewhere other than home
+        if: always()
+        run: |
+          f=artifacts/door.json
+          [ -s "$f" ] || { echo "::error::no door.json: the run never wrote a result"; exit 1; }
+          python3 scripts/doors-row.py "$f"

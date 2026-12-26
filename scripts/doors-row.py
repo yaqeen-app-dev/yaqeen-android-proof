@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Turn artifacts/door.json into one readable row and a verdict.
+
+A door that lands on the account screen, or on a home screen whose tabs are dead, is a failure; a run that
+never wrote door.json is a failure with its own sentence, because an empty artifact is not a pass.
+"""
+import json, sys
+
+path = sys.argv[1] if len(sys.argv) > 1 else 'artifacts/door.json'
+try:
+    d = json.load(open(path))
+except Exception as e:
+    print(f"::error::no readable {path}: {e}")
+    sys.exit(1)
+
+print(f"ROW door={d['mode']} landed={'home' if d['home'] else 'NOT HOME'} "
+      f"account_screen={'YES' if d['wall'] else 'no'} tabs={d['tabCount']} "
+      f"tab_click_changed_screen={d['tab_click_changed_screen']} home_returned={d['home_click_returned']}")
+print('tabs: ' + ' | '.join(d.get('tabs') or []))
+print('steps: ' + ' ; '.join(d.get('steps') or []))
+print('body: ' + (d.get('bodyStart') or '')[:180])
+
+bad = []
+if d['wall']: bad.append('the account screen was shown after the door')
+if not d['home']: bad.append('did not land on home')
+if d['tabCount'] < 5: bad.append('only %d tabs live' % d['tabCount'])
+if not d['tab_click_changed_screen']: bad.append('clicking a tab did not change the screen')
+if not d['home_click_returned']: bad.append('could not return home by the tab')
+for b in bad:
+    print('::error::' + b)
+sys.exit(1 if bad else 0)
