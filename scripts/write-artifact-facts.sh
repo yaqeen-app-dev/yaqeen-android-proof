@@ -16,6 +16,21 @@ BUNDLE=$(unzip -p "$APK" assets/public/index.html 2>/dev/null | grep -o 'index-[
 VER=$("$AAPT" dump badging "$APK" 2>/dev/null | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
 [ -n "$BUNDLE" ] || { echo "could not read the bundle name from $APK"; exit 1; }
 [ -n "$VER" ] || { echo "could not read the version from $APK"; exit 1; }
+# An APK whose manifest and whose packaged web build disagree is a broken artifact however it got that way.
+# 1.1.16's first build was exactly that: versionCode 126 / versionName 1.1.16 on the manifest, while
+# assets/public/build-info.json still said 1.1.15 and the entry bundle was 1.1.15's - because the cap copy
+# step was skipped and gradle packaged the previous build's web files. The source-side sync check catches
+# the copy being skipped; this one catches the artifact lying about itself, which does not depend on that
+# check being wired correctly.
+BI_VER=$(unzip -p "$APK" assets/public/build-info.json 2>/dev/null | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+BI_STAMP=$(unzip -p "$APK" assets/public/build-info.json 2>/dev/null | sed -n 's/.*"stamp"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+[ -n "$BI_VER" ] || { echo "no assets/public/build-info.json inside $APK: cannot tell which web build this APK carries"; exit 1; }
+if [ "$BI_VER" != "$VER" ]; then
+  echo "the APK's manifest says $VER and the web build inside it says $BI_VER - refusing to publish an artifact that disagrees with itself"
+  exit 1
+fi
+echo "manifest and packaged web build agree: $VER (stamp ${BI_STAMP:-unknown}), $BUNDLE"
+
 printf 'app %s, %s\n' "$VER" "$BUNDLE" > bundle.txt
 printf '%s\n' "$VER" > version.txt
 echo "bundle.txt: $(cat bundle.txt)"
