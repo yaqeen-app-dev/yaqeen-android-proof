@@ -1,0 +1,3 @@
+BUILD apk_sha256=2324dca32e2887a593d68e84cfcd4b6dfd2051c4c25af6bca8676bed9919e79f expected=2324dca32e2887a593d68e84cfcd4b6dfd2051c4c25af6bca8676bed9919e79f
+SPEC passes/naive-steps-1.1.14.json build.sha256=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+STOP the nine-move spec describes ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff, not this APK

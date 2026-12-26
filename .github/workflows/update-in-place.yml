@@ -16,6 +16,10 @@ on:
         description: 'Hub sweep mode: auto or guest'
         default: 'auto'
         required: false
+      expect_sha256:
+        description: 'sha256 app-release.apk must have; the run refuses to install anything else (blank = no check)'
+        default: ''
+        required: false
   # Every new APK committed here is installed over the previous build automatically: a fix after the
   # 10th has to arrive as a normal update, and that only holds if this stays green release by release.
   push:
@@ -23,7 +27,91 @@ on:
     paths: ['app-release.apk']
 
 jobs:
+  # The gate for the rest of this run. "Can the harness sign in at all" and "does the session survive an
+  # update" used to live in the same job, so a harness defect and a product defect arrived as the same red
+  # row: four instrument faults in this one test were each read as an app failure first. This job answers
+  # only the first question - fresh install, one route, one assertion - and if it fails the update job is
+  # skipped, so every red row after it is about the app.
+  signin-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    name: harness-can-sign-in
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show what will be installed
+        run: |
+          ls -l app-release.apk
+          sha256sum app-release.apk
+
+      - name: Prove the APK is the artifact that was named
+        run: |
+          WANT="${{ inputs.expect_sha256 }}"
+          if [ -z "$WANT" ]; then echo "::notice::no expect_sha256 given; the APK under test is whatever this ref carries"; exit 0; fi
+          GOT=$(sha256sum app-release.apk | cut -d' ' -f1)
+          echo "expected $WANT"
+          echo "got      $GOT"
+          [ "$GOT" = "$WANT" ] || { echo "::error::app-release.apk is $GOT, not the named artifact $WANT - refusing to run"; exit 1; }
+
+      - name: Provision a throwaway account for this run
+        run: |
+          node scripts/ci-account.mjs create --out "$RUNNER_TEMP/ci-account.json" > /dev/null
+          U=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/ci-account.json'))['username'])")
+          P=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/ci-account.json'))['password'])")
+          echo "::add-mask::$P"
+          { echo "YQ_E2E_USER=$U"; echo "YQ_E2E_PASS=$P"; } >> "$GITHUB_ENV"
+          echo "provisioned $U"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          cores: 4
+          ram-size: 3072M
+          heap-size: 512M
+          disk-size: 6144M
+          force-avd-creation: true
+          emulator-boot-timeout: 1800
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -camera-front none -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
+          disable-animations: true
+          script: |
+            set -o pipefail
+            mkdir -p artifacts
+            adb install -r app-release.apk 2>&1 | tee artifacts/install.txt
+            adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+            sleep 20
+            set +e
+            sh scripts/emu-signin.sh 2>&1 | tee artifacts/signin-gate.log
+            RC=$?
+            set -e
+            # Printed on pass AND fail: the route is the one line that makes the next failure diagnosable.
+            echo "route: $(grep -o 'route to the account screen: .*' artifacts/signin-gate.log | tail -1 || echo NONE)"
+            echo "where: $(grep -o 'where I was: .*' artifacts/signin-gate.log | tail -1 || echo NONE)"
+            if [ "$RC" -ne 0 ]; then echo "::error::HARNESS CANNOT SIGN IN - the update job is skipped so no product row below is read as an app failure"; exit "$RC"; fi
+            echo "SIGN-IN GATE PASSED: the harness reached the account screen, filled the form and submitted it"
+
+      - name: Upload the gate's evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: signin-gate
+          path: artifacts/
+
+      - name: Delete the throwaway account
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/ci-account.json" ] && node scripts/ci-account.mjs delete --in "$RUNNER_TEMP/ci-account.json" || true
+
   update:
+    needs: signin-gate
     runs-on: ubuntu-latest
     timeout-minutes: 70
     name: install-over-previous

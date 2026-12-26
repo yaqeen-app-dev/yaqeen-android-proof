@@ -78,6 +78,33 @@ const formShapes = async () =>
   })()`)).value || [];
 const hasPassword = async () => (await formShapes()).some((f) => f.type === 'password' && f.vis);
 
+// "fields on the page: []" was ambiguous: it could not say whether the page held no inputs at all or held
+// two the finder filtered out. Those are opposite conclusions about the app. So always print the census -
+// every input, its type and its placeholder - before the finder says anything.
+const census = async () =>
+  (await evaluate(`(() => {
+    const els = [...document.querySelectorAll('input,textarea,select')];
+    return els.map((e) => ({ type: e.type || e.tagName.toLowerCase(), placeholder: e.placeholder || null,
+      id: e.id || null, vis: !!(e.getBoundingClientRect().width > 0) }));
+  })()`)).value || [];
+const censusLine = (all) => 'inputs: ' + all.length + ' [' +
+  all.map((f) => (f.type || '?') + '/' + (f.placeholder || '')).join(', ') + ']';
+
+// A count of zero cannot tell "home, as a guest" from "the account screen mid-render" from "an error view" -
+// all four produce the same empty list. When there is nothing to fill, say WHERE the page was.
+const whereAmI = async () =>
+  (await evaluate(`(() => {
+    const t = (x) => (x || '').replace(/\\s+/g, ' ').trim();
+    const heads = [...document.querySelectorAll('h1,h2,h3')].map((e) => t(e.innerText)).filter(Boolean);
+    const tabs = [...document.querySelectorAll('button,[role=button],a')]
+      .filter((e) => { const b = e.getBoundingClientRect(); return b.width > 8 && b.height > 8; })
+      .map((e) => t(e.innerText)).filter(Boolean).slice(0, 12);
+    const root = document.getElementById('root');
+    return { url: location.href, title: document.title || null, heading: heads[0] || null, tabs,
+             rootChildren: root ? root.childElementCount : null,
+             bodyStart: t(document.body.innerText).slice(0, 140) };
+  })()`)).value;
+
 // Fill the password field and the nearest text field to it, whatever the identifiers are.
 
 let signedIn = await hasSession();
@@ -93,7 +120,10 @@ if (!signedIn && !(await hasPassword())) {
       const els = [...document.querySelectorAll('button,[role=button],a,div,span,li')].filter((e) => {
         const b = e.getBoundingClientRect(); return b.width > 8 && b.height > 8;
       });
-      const el = els.find((e) => /^(حسابي|الحساب|Account)$/.test((e.innerText || '').trim()));
+      // Labels are the app's own: src/lib/navmap.ts line 116, { ar: 'حسابي', en: 'My account', route: account }.
+      // The old regex had 'Account' where the English label is 'My account', so it could not match in English.
+      const norm = (x) => (x || '').replace(/[\u0640\s\d\u0660-\u0669]/g, '').trim();
+      const el = els.find((e) => /^(حسابي|الحساب|Myaccount|Account)$/.test(norm(e.innerText)));
       if (!el) return 'no-tab';
       el.scrollIntoView({ block: 'center' }); el.click(); return 'tab';
     })()`)).value;
@@ -106,10 +136,13 @@ if (signedIn) {
   ws.close();
   process.exit(0);
 }
+const allInputs = await census();
+console.log(censusLine(allInputs));
 if (!(await hasPassword())) {
   const shapes = await formShapes();
   console.error('no password field on the wall or on the account screen; cannot sign in');
   console.error('fields on the page: ' + JSON.stringify(shapes));
+  console.error('where I was: ' + JSON.stringify(await whereAmI()));
   ws.close();
   process.exit(3);
 }
@@ -124,8 +157,12 @@ const filled = await evaluate(`(() => {
   if (!pw || !user) return { ok: false, why: 'no password field, or no text field beside it', count: fields.length };
   set(user, ${JSON.stringify(user)}); set(pw, ${JSON.stringify(pass)});
   return { ok: user.value === ${JSON.stringify(user)} && pw.value === ${JSON.stringify(pass)},
-           userChars: user.value.length, pwChars: pw.value.length };
+           userChars: user.value.length, pwChars: pw.value.length,
+           userPick: (user.type || 'text') + '/' + (user.placeholder || ''),
+           pwPick: (pw.type || '') + '/' + (pw.placeholder || '') };
 })()`);
+console.log('finder chose: user=' + (filled.value?.userPick || 'NONE') + ' password=' + (filled.value?.pwPick || 'NONE'));
+console.log('username shape typed: ' + (user.includes('@') ? 'email' : 'bare username (the app appends @users.yaqeen.app)'));
 if (filled.value?.ok !== true) {
   console.error('could not fill the sign-in form', JSON.stringify(filled.value ?? filled));
   process.exit(4);
