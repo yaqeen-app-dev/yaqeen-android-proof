@@ -16,7 +16,7 @@ say() { echo "$*" | tee -a "$OUT"; }
 pass() { say "PASS $1"; }
 fail() { say "FAIL $1"; }
 
-dump() { for _i in 1 2 3; do rm -f artifacts/w.xml; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb pull /sdcard/w.xml artifacts/w.xml >/dev/null 2>&1 && [ -s artifacts/w.xml ] && return 0; sleep 2; done; : > artifacts/w.xml; }
+dump() { for _i in 1 2 3; do rm -f artifacts/w.xml; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb pull /sdcard/w.xml artifacts/w.xml >/dev/null 2>&1 && [ -s artifacts/w.xml ] && return 0; sleep 2; done; printf 'UNMEASURED: uiautomator dump produced nothing\n' > artifacts/w.xml; }
 has_text() { dump; grep -q "$1" artifacts/w.xml; }
 tap_text() {
   dump
@@ -37,6 +37,22 @@ PY
   adb shell input tap $XY; sleep 2; return 0
 }
 sock() { P=$(adb shell pidof $PKG | tr -d '\r'); adb shell cat /proc/net/unix 2>/dev/null | grep -o "webview_devtools_remote_$P" | head -1 | tr -d '\r'; }
+# A probe that fails must not leave a plausible default behind. Before this, `session_probe > file || true`
+# with an undefined function wrote the string "not found" into the file, and the judge read it as
+# {"key":null,"hasToken":false} - a failed probe wearing the shape of a measured absence. Now a probe that
+# does not run writes a literal UNMEASURED record, and the judge fails the row with that reason in words.
+measured() { # measured <outfile> <command...>
+  _out=$1; shift
+  if "$@" > "$_out" 2>&1; then _rc=0; else _rc=$?; fi
+  if [ "$_rc" -eq 0 ]; then
+    if [ -s "$_out" ]; then return 0; fi
+    printf '{"unmeasured": "probe ran but wrote nothing"}\n' > "$_out"; return 1
+  fi
+  _why=$(tr '\n' ' ' < "$_out" | cut -c1-200)
+  printf '{"unmeasured": "probe failed rc=%s: %s"}\n' "$_rc" "$_why" > "$_out"
+  return 1
+}
+
 forward() { S=$(sock); [ -n "$S" ] && adb forward tcp:9223 localabstract:$S >/dev/null 2>&1 && return 0; return 1; }
 launch() { adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 12; }
 # Signed in means the app shell is up: the bottom bar with الرئيسية, and no username field.
@@ -91,7 +107,7 @@ sleep 12
 # line sitting next to its own PASS and failed the job. Retry before believing a miss.
 probe_marker_ok() {
   for _p in 1 2 3 4 5 6 7 8; do
-    probe > artifacts/mark.json 2>&1 || true
+    measured artifacts/mark.json probe || true
     cat artifacts/mark.json
     if python3 - <<'PY'
 import json
@@ -113,9 +129,9 @@ cat artifacts/marker-set.txt
 # earlier, survived. A reload forces the commit; the marker still reading A after it is on disk.
 CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { location.reload(); return 'reloading'; })()" > /dev/null 2>&1 || true
 sleep 8
-probe > artifacts/mark-after-reload.json 2>&1 || true
+measured artifacts/mark-after-reload.json probe || true
 cat artifacts/mark-after-reload.json
-probe > artifacts/mark.json 2>&1 || true
+measured artifacts/mark.json probe || true
 # Its own name: two checks sharing one name wrote a FAIL and a PASS under the same label, and the
 # job gate counts the stale FAIL.
 python3 - <<'PY' && pass marker_survives_reload || fail marker_survives_reload
@@ -136,7 +152,7 @@ cp -f artifacts/mark-after-reload.json artifacts/mark.json
 : > artifacts/verify-attempts.txt
 probe_after_update() {
   for _p in 1 2 3 4 5 6 7 8 9 10; do
-    probe > artifacts/verify.json 2>&1 || true
+    measured artifacts/verify.json probe || true
     cat artifacts/verify.json >> artifacts/verify-attempts.txt
     if python3 - <<'PY'
 import json
@@ -163,12 +179,12 @@ adb exec-out screencap -p > artifacts/after-update.png
 session_probe() { CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { const ks = Object.keys(localStorage).filter(k => /auth-token|supabase/i.test(k)); const k = ks[0]; let has = false, exp = null; if (k) { try { const v = JSON.parse(localStorage.getItem(k)); const s2 = v && (v.access_token ? v : (v.currentSession || {})); has = !!(s2 && s2.access_token); exp = s2 && s2.expires_at || null; } catch (e) { has = !!localStorage.getItem(k); } } return { key: k || null, hasToken: has, expiresAt: exp }; })()"; }
 # defined above its first call: it was called at line 163 and defined at 168, so every run printed
 # "session_probe: not found" and both session rows failed for a reason that was not the app.
-session_probe > artifacts/session-after.json 2>&1 || true
+measured artifacts/session-after.json session_probe || true
 cat artifacts/session-after.json
 # What "signed in" means has to be measured, not inferred from the absence of a wall. The wall test below
 # (shell && !wall) is a real result but it cannot tell a signed-in person from a guest, so the session is
 # probed separately: a Supabase auth token in the page's storage, before and after the update.
-session_probe > artifacts/session-before.json 2>&1 || true
+measured artifacts/session-before.json session_probe || true
 cat artifacts/session-before.json
 
 python3 - <<'PY'
@@ -176,8 +192,19 @@ import json
 def load(p):
     try: return json.load(open(p))
     except Exception: return {}
-m, v = load('artifacts/mark.json'), load('artifacts/verify.json')
-sb, sa = load('artifacts/session-before.json'), load('artifacts/session-after.json')
+# A file the probe never wrote is not an empty measurement. json.load failing used to give {}, which reads
+# exactly like "no session, no marker, no bundle" - so the judge could not tell UNMEASURED from a result.
+def unmeasured(p):
+    try: d = json.load(open(p))
+    except Exception: return 'file missing or unparseable'
+    if isinstance(d, dict) and 'unmeasured' in d: return str(d['unmeasured'])
+    return None
+def load2(p):
+    return {} if unmeasured(p) else load(p)
+m, v = load2('artifacts/mark.json'), load2('artifacts/verify.json')
+sb, sa = load2('artifacts/session-before.json'), load2('artifacts/session-after.json')
+un = {k: unmeasured('artifacts/%s' % k) for k in
+      ('mark.json', 'verify.json', 'session-before.json', 'session-after.json')}
 checks = [
     # Renamed on 26 Dec: these two test shell && !wall, which is "not walled", not "signed in". Run
     # 51931337999 passed them while its own sign-in step had failed, which is exactly how a label that
@@ -189,9 +216,17 @@ checks = [
     ('marker_survived_update', v.get('probe') == 'A'),
     ('new_bundle_running', bool(v.get('bundle')) and v.get('bundle') != m.get('bundle')),
 ]
+# Each row names the file it depends on, so a row that failed because its probe did not run says so.
+ROW_SOURCE = {'not_walled_before_update': 'mark.json', 'not_walled_after_update': 'verify.json',
+              'session_before_update': 'session-before.json', 'session_after_update': 'session-after.json',
+              'marker_survived_update': 'verify.json', 'new_bundle_running': 'verify.json'}
 with open('artifacts/update.txt', 'a') as f:
     for name, ok in checks:
-        f.write(('PASS ' if ok else 'FAIL ') + name + '\n')
+        if ok:
+            f.write('PASS ' + name + '\n')
+        else:
+            why = un.get(ROW_SOURCE.get(name, ''), None)
+            f.write('FAIL ' + name + (' (UNMEASURED: %s)' % why if why else ' (measured: the value is there and it is wrong)') + '\n')
     f.write('A bundle: %s\nB bundle: %s\n' % (m.get('bundle'), v.get('bundle')))
 print(open('artifacts/update.txt').read())
 PY
