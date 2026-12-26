@@ -87,7 +87,21 @@ window.__audioProbe = (function(){
     },
     pressPlay() { const el = [...document.querySelectorAll('button,[role=button]')].filter(vis).find(e => /تشغيل السورة|تشغيل|Play/.test(txt(e))); if (!el) return 'missing'; el.click(); return txt(el); },
     screen() { return (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 220); },
-    playState() { const t = document.body.innerText || ''; return { stop: /إيقاف|Pause|Stop/.test(t), audioEls: document.querySelectorAll('audio,video').length, paused: [...document.querySelectorAll('audio,video')].map(a => a.paused) }; }
+    // speechSynthesis is a first-class signal, not a special case for one screen: a feature that reads
+    // text aloud has no audio element at all, so a probe that counts elements is blind to it by
+    // construction and would call every TTS screen silent forever.
+    playState() {
+      const t = document.body.innerText || '';
+      const s = (typeof window !== 'undefined' && 'speechSynthesis' in window) ? window.speechSynthesis : null;
+      return {
+        stop: /إيقاف|Pause|Stop/.test(t),
+        audioEls: document.querySelectorAll('audio,video').length,
+        paused: [...document.querySelectorAll('audio,video')].map(a => a.paused),
+        ttsSupported: !!s,
+        ttsSpeaking: !!(s && s.speaking),
+        ttsPending: !!(s && s.pending),
+      };
+    }
   };
 })(); 'ok'`;
 await evaluate(HELP);
@@ -109,7 +123,16 @@ if (ENTRY) {
     : await val('window.__audioProbe.pressPlay()');
   note('pressed: ' + pressed);
   if (pressed === 'missing') { note('control not found on that screen: nothing pressed'); process.exit(4); }
-  await sleep(9000);
+  // A press that selects rather than plays - a reciter pill sets the reciter and clears the surah - leaves
+  // nothing playing, and the old probe reported the silence it had created. Ask once more for a play
+  // control before judging, and say in the row that we asked twice.
+  await sleep(2500);
+  const midway = JSON.parse(await val('JSON.stringify(window.__audioProbe.playState())'));
+  if (!midway.ttsSpeaking && !(midway.audioEls > 0 && midway.paused.includes(false))) {
+    const again = await val('window.__audioProbe.pressPlay()');
+    if (again !== 'missing') note('pressed again: ' + again);
+  }
+  await sleep(7000);
   note('app state after press: ' + await val('JSON.stringify(window.__audioProbe.playState())'));
   note('screen after press: ' + await val('window.__audioProbe.screen()'));
   ws.close();

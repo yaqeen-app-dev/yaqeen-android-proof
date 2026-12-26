@@ -125,12 +125,21 @@ if [ -z "${PAUSED:-}" ] && [ "${ELS:-0}" -gt 0 ]; then
 fi
 PLAYING_ELEMENT=0
 case "${ELS:-0}" in ''|0) ;; *) case "$PAUSED" in *false*) PLAYING_ELEMENT=1 ;; esac ;; esac
-say "start-class-new-lines=$STARTS audioEls=${ELS:-unknown} paused=${PAUSED:-unknown}"
-if [ "${STARTS:-0}" -gt 0 ] || [ "$PLAYING_ELEMENT" -eq 1 ] || [ "$ACTIVE_AFTER" -gt 0 ]; then
+# speechSynthesis is evidence in its own right, and a device without a speech engine cannot answer a
+# question about a TTS feature at all - that is INCONCLUSIVE, never SILENT.
+TTS_SPEAKING=$(grep -c '"ttsSpeaking":true' "$OUT/.press.out" 2>/dev/null | head -1); TTS_SPEAKING=${TTS_SPEAKING:-0}
+TTS_SUPPORTED=$(grep -o '"ttsSupported":[a-z]*' "$OUT/.press.out" 2>/dev/null | tail -1 | cut -d: -f2)
+say "start-class-new-lines=$STARTS audioEls=${ELS:-unknown} paused=${PAUSED:-unknown} ttsSpeaking=${TTS_SPEAKING} ttsSupported=${TTS_SUPPORTED:-unknown}"
+if [ "${TTS_SPEAKING:-0}" -gt 0 ]; then
+  say "VERDICT: PLAYED - the device's speech engine is speaking (tts=1 element=$PLAYING_ELEMENT start-lines=$STARTS)"
+elif [ "${STARTS:-0}" -gt 0 ] || [ "$PLAYING_ELEMENT" -eq 1 ] || [ "${ACTIVE_AFTER:-0}" -gt 0 ]; then
   if [ "${STARTS:-0}" -gt 0 ]; then WHY="a new line says a stream started"; elif [ "$PLAYING_ELEMENT" -eq 1 ]; then WHY="the app's audio element is playing"; else WHY="an active playback session appeared"; fi
   say "VERDICT: PLAYED - $WHY (start-lines=$STARTS element=$PLAYING_ELEMENT active=$ACTIVE_AFTER)"
+elif [ "${TTS_SUPPORTED:-}" = "false" ] && [ "${ELS:-0}" -eq 0 ]; then
+  say "VERDICT: INCONCLUSIVE - this device has no speech engine and the screen has no audio element, so a"
+  say "         text-to-speech feature can be neither proved nor disproved here. Not a pass, not a failure."
 else
-  say "VERDICT: SILENT - no line says a stream started, no audio element is playing, no active playback session"
+  say "VERDICT: SILENT - no line says a stream started, no audio element is playing, no speech is being made"
   say "NOTE: before blaming the app, check the emulator was not started with -no-audio and that"
   say "      dumpsys audio lists an output device at all. A runner with no audio sink cannot prove"
   say "      either way; in that case the honest result is INCONCLUSIVE, not silent."
