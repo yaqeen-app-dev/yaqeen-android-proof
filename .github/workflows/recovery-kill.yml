@@ -66,6 +66,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -camera-front none -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
           disable-animations: true
           script: |
+            # the guard: a block that only works as a whole dies on the runner's first line (see scripts/check-workflow-scripts.mjs)
+            node scripts/check-workflow-scripts.mjs
             sh scripts/recovery-run.sh "${{ inputs.apk }}" "${{ matrix.how }}" artifacts
 
       - uses: actions/upload-artifact@v4

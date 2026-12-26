@@ -1,0 +1,23 @@
+name: workflow-scripts
+
+# The emulator runner executes every `script:` line as its own `sh -c`. A block that only works as a whole - a
+# `{ ... }` group, a for/while/case, a heredoc - is a syntax error on its own line and the job dies before it installs
+# anything. That happened three times in this repository; the third time, run 51966860131, all six account proofs
+# came back UNRUN. The rule cannot live in a document, because the moment it matters is the moment someone writes a
+# new workflow. So it lives in a check, and this runs the check on every push that touches a workflow.
+
+on:
+  push:
+    paths:
+      - '.github/workflows/**'
+      - 'scripts/check-workflow-scripts.mjs'
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every script block survives being run one line at a time
+        run: node scripts/check-workflow-scripts.mjs

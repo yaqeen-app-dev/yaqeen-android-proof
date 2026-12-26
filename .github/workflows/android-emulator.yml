@@ -120,6 +120,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
           disable-animations: true
           script: |
+            # the guard: a block that only works as a whole dies on the runner's first line (see scripts/check-workflow-scripts.mjs)
+            node scripts/check-workflow-scripts.mjs
             mkdir -p artifacts
             set -o pipefail
             sh scripts/set-phone-locale.sh 2>&1 | tee artifacts/phone-locale.txt

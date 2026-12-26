@@ -95,6 +95,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
           disable-animations: false
           script: |
+            # the guard: a block that only works as a whole dies on the runner's first line (see scripts/check-workflow-scripts.mjs)
+            node scripts/check-workflow-scripts.mjs
             LOTTIE_LANG="${{ inputs.lang || 'en' }}" sh scripts/lottie-ondevice.sh app-under-test.apk artifacts
 
       # This workflow provisions an account and, until 24 Dec, never deleted it: every run leaked one into

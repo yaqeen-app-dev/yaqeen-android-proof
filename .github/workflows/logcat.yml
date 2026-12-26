@@ -80,6 +80,8 @@ jobs:
           # The directory is made before the tee: opening the console file first lost every console we have
           # tried to keep (51581471718).
           script: |
+            # the guard: a block that only works as a whole dies on the runner's first line (see scripts/check-workflow-scripts.mjs)
+            node scripts/check-workflow-scripts.mjs
             mkdir -p artifacts
             ( set -o pipefail; sh scripts/logcat-pass.sh under-test.apk "${{ inputs.apk_sha }}" 2>&1 | tee artifacts/logcat-console.txt ); echo "logcat exit status: $?" | tee artifacts/logcat-status.txt
 

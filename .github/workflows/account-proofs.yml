@@ -71,6 +71,8 @@ jobs:
           emulator-boot-timeout: 1800
           disable-animations: true
           script: |
+            # the guard: a block that only works as a whole dies on the runner's first line (see scripts/check-workflow-scripts.mjs)
+            node scripts/check-workflow-scripts.mjs
             sh scripts/account-proofs-run.sh artifacts
 
       - name: Upload the artifacts
