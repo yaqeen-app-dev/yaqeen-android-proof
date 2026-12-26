@@ -20,6 +20,10 @@ on:
         description: 'sha256 app-release.apk must have; the run refuses to install anything else (blank = no check)'
         default: ''
         required: false
+      force_bad_password:
+        description: 'NEGATIVE CONTROL: append garbage to the throwaway password so the sign-in gate MUST go red. Blank = normal run'
+        default: ''
+        required: false
   # Every new APK committed here is installed over the previous build automatically: a fix after the
   # 10th has to arrive as a normal update, and that only holds if this stays green release by release.
   push:
@@ -59,6 +63,11 @@ jobs:
           U=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/ci-account.json'))['username'])")
           P=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/ci-account.json'))['password'])")
           echo "::add-mask::$P"
+          if [ -n "${{ inputs.force_bad_password }}" ]; then
+            echo "::warning::NEGATIVE CONTROL: the password is deliberately wrong, so this run MUST fail at the sign-in gate"
+            P="${P}-deliberately-wrong"
+            echo "::add-mask::$P"
+          fi
           { echo "YQ_E2E_USER=$U"; echo "YQ_E2E_PASS=$P"; } >> "$GITHUB_ENV"
           echo "provisioned $U"
 
