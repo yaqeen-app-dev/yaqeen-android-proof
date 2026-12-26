@@ -18,7 +18,10 @@ EXPECT="${2:-e1df842c4dbea286073775762340636ac1133858c8c61d518c818fed74617b9a}"
 PKG=com.yaqeen.app
 OUT=artifacts
 PORT=9223
-USER_NAME=zz_naive_111
+# Harness accounts carry the zz-ci- prefix, the same one scripts/ci-account.mjs generates and the
+# sweep keys on. Step 5 creates its account through the app's own signup form, so the harness chooses
+# this name; zz_naive_111 did not carry the prefix and the sweep would have had to guess about it.
+USER_NAME="zz-ci-$(cat /proc/sys/kernel/random/uuid 2>/dev/null || python3 -c 'import uuid;print(uuid.uuid4())')"
 USER_PASS=NaivePass12345
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-600}"
 
