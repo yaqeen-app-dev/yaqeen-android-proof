@@ -51,8 +51,44 @@ async function create() {
   // service_role, and since 0030 the authenticated role has no grant to write the column either, so the
   // attempt was a guaranteed 403 in every log (run 51583278523: 42501). The account's NAME is the marker:
   // it carries the reserved prefix the sweep matches.
-  fs.writeFileSync(out, JSON.stringify({ username, password, email: `${username}@${DOMAIN}`, user_id: body.user?.id }), { mode: 0o600 });
+  // THE ACCOUNT IS SHAPED LIKE ONE THE APP MAKES, OR IT IS NOT A FIXTURE FOR THE APP'S PATHS.
+  // A raw /auth/v1/signup creates an auth user and nothing else: no profile, and - the one that mattered - no
+  // recovery code, because the code is minted by the app's own rpc('set_recovery_code') after signup. On 26 Dec the
+  // gate reported that "a probe signup never displayed a recovery code"; the reason was here, not in the app: the
+  // probe's accounts were minted through this back door, so there was never a code to display, and no account the
+  // harness created could have been recovered by its owner. Mint the code the same way the app does.
+  // The code lives in this file only - mode 600, in the runner's temp directory - and never in a log, a row or a
+  // message, which is the standing rule for it.
+  let recoveryCode = null;
+  try {
+    const tr = await fetch(`${URLBASE}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: { apikey: KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({ email: `${username}@${DOMAIN}`, password }),
+    });
+    const tok = await json(tr);
+    if (tr.ok && tok.access_token) {
+      for (let i = 0; i < 6 && !recoveryCode; i++) {
+        const code = String(Math.floor(100000 + Math.random() * 900000));
+        const rr = await fetch(`${URLBASE}/rest/v1/rpc/set_recovery_code`, {
+          method: 'POST',
+          headers: { apikey: KEY, authorization: `Bearer ${tok.access_token}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ p_code: code }),
+        });
+        if (rr.ok) recoveryCode = code;
+        else {
+          const e = await json(rr);
+          if (!/code_taken|duplicate|unique/i.test(JSON.stringify(e))) break;
+        }
+      }
+    }
+  } catch {
+    // A code that could not be minted is reported, not hidden: a fixture without one cannot be used to prove
+    // anything about recovery, and the run should know that rather than discover it later.
+  }
+  fs.writeFileSync(out, JSON.stringify({ username, password, email: `${username}@${DOMAIN}`, user_id: body.user?.id, recoveryCode }), { mode: 0o600 });
   console.log(username);
+  if (!recoveryCode) console.error('note: this account has no recovery code (set_recovery_code failed); it cannot be used to prove recovery');
 }
 
 async function del() {
