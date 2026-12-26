@@ -87,6 +87,9 @@ window.__audioProbe = (function(){
     },
     pressPlay() { const el = [...document.querySelectorAll('button,[role=button]')].filter(vis).find(e => /تشغيل السورة|تشغيل|Play/.test(txt(e))); if (!el) return 'missing'; el.click(); return txt(el); },
     screen() { return (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 220); },
+    // The app says out loud when the device cannot speak ("this device cannot read text aloud"). That
+    // sentence is the difference between a feature that failed and a machine that cannot answer.
+    notice() { const t = document.querySelector('.toast'); return t ? (t.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 160) : ''; },
     // speechSynthesis is a first-class signal, not a special case for one screen: a feature that reads
     // text aloud has no audio element at all, so a probe that counts elements is blind to it by
     // construction and would call every TTS screen silent forever.
@@ -134,6 +137,7 @@ if (ENTRY) {
   }
   await sleep(7000);
   note('app state after press: ' + await val('JSON.stringify(window.__audioProbe.playState())'));
+  note('notice: ' + await val('window.__audioProbe.notice()'));
   note('screen after press: ' + await val('window.__audioProbe.screen()'));
   ws.close();
   process.exit(0);

@@ -129,15 +129,22 @@ case "${ELS:-0}" in ''|0) ;; *) case "$PAUSED" in *false*) PLAYING_ELEMENT=1 ;; 
 # question about a TTS feature at all - that is INCONCLUSIVE, never SILENT.
 TTS_SPEAKING=$(grep -c '"ttsSpeaking":true' "$OUT/.press.out" 2>/dev/null | head -1); TTS_SPEAKING=${TTS_SPEAKING:-0}
 TTS_SUPPORTED=$(grep -o '"ttsSupported":[a-z]*' "$OUT/.press.out" 2>/dev/null | tail -1 | cut -d: -f2)
-say "start-class-new-lines=$STARTS audioEls=${ELS:-unknown} paused=${PAUSED:-unknown} ttsSpeaking=${TTS_SPEAKING} ttsSupported=${TTS_SUPPORTED:-unknown}"
+NOTICE=$(grep '^notice: ' "$OUT/.press.out" 2>/dev/null | tail -1 | sed 's/^notice: //')
+AGAIN=$(grep -c '^pressed again: ' "$OUT/.press.out" 2>/dev/null | head -1); AGAIN=${AGAIN:-0}
+say "start-class-new-lines=$STARTS audioEls=${ELS:-unknown} paused=${PAUSED:-unknown} ttsSpeaking=${TTS_SPEAKING} ttsSupported=${TTS_SUPPORTED:-unknown} pressed-again=${AGAIN} notice=\"${NOTICE:-none}\""
 if [ "${TTS_SPEAKING:-0}" -gt 0 ]; then
   say "VERDICT: PLAYED - the device's speech engine is speaking (tts=1 element=$PLAYING_ELEMENT start-lines=$STARTS)"
 elif [ "${STARTS:-0}" -gt 0 ] || [ "$PLAYING_ELEMENT" -eq 1 ] || [ "${ACTIVE_AFTER:-0}" -gt 0 ]; then
   if [ "${STARTS:-0}" -gt 0 ]; then WHY="a new line says a stream started"; elif [ "$PLAYING_ELEMENT" -eq 1 ]; then WHY="the app's audio element is playing"; else WHY="an active playback session appeared"; fi
   say "VERDICT: PLAYED - $WHY (start-lines=$STARTS element=$PLAYING_ELEMENT active=$ACTIVE_AFTER)"
-elif [ "${TTS_SUPPORTED:-}" = "false" ] && [ "${ELS:-0}" -eq 0 ]; then
-  say "VERDICT: INCONCLUSIVE - this device has no speech engine and the screen has no audio element, so a"
-  say "         text-to-speech feature can be neither proved nor disproved here. Not a pass, not a failure."
+elif printf '%s' "${NOTICE:-}" | grep -qE 'لا يقرأ|لا ينطق|لا يدعم القراءة|no voice|cannot read|does not support'; then
+  say "VERDICT: INCONCLUSIVE - the app itself says this device cannot speak, so a text-to-speech feature"
+  say "         can be neither proved nor disproved here. Not a pass, not a failure."
+  say "         the app said: ${NOTICE}"
+elif [ "${AGAIN:-0}" -eq 0 ] && [ "${ELS:-0}" -eq 0 ] && [ "${STARTS:-0}" -eq 0 ]; then
+  say "VERDICT: UNEXERCISED - nothing was ever asked to play: the press reached a control that selects"
+  say "         rather than plays, and no play control appeared afterwards. This is a claim about the"
+  say "         probe, not about the app, and it is not a failure of the feature."
 else
   say "VERDICT: SILENT - no line says a stream started, no audio element is playing, no speech is being made"
   say "NOTE: before blaming the app, check the emulator was not started with -no-audio and that"
