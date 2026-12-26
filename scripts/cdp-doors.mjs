@@ -59,7 +59,9 @@ if (!(await waitFor(['أهلاً بك في يقين', 'Welcome to Yaqeen']))) {
   console.error('not on the first-run welcome screen: ' + (await body()).slice(0, 160));
   process.exit(4);
 }
-log.push('welcome: ' + (await press(['التالي', 'Next'])));
+const welcomePress = await press(['التالي', 'Next']);
+log.push('welcome: ' + welcomePress);
+const appLang = String(welcomePress).includes('التالي') ? 'ar' : String(welcomePress).includes('Next') ? 'en' : 'unknown';
 await waitFor(['اختر اللغة', 'Choose your language', 'Language']);
 log.push('language: ' + (await press(['التالي', 'Next'])));
 await waitFor(['اختر مدينتك', 'Choose your city', 'your city']);
@@ -88,7 +90,7 @@ await press(['الرئيسية', 'Home']);
 await sleep(1500);
 const after2 = (await body()).slice(0, 80);
 const result = {
-  mode, door: Array.isArray(door) ? door[0] : door, pressed, wall, home, tabs, tabCount: tabs.length,
+  mode, appLanguage: appLang, door: Array.isArray(door) ? door[0] : door, pressed, wall, home, tabs, tabCount: tabs.length,
   tab_click_changed_screen: before1 !== after1,
   home_click_returned: /مواقيت اليوم|الصلاة القادمة|Today's times|Next prayer/.test(after2),
   bodyStart: after.slice(0, 200),

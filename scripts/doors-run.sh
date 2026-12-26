@@ -12,6 +12,21 @@ MODE=${2:?usage: doors-run.sh <apk> <start|skip> [artifacts-dir]}
 OUT=${3:-artifacts}
 PORT=9225
 mkdir -p "$OUT"
+# THE LOCALE IS MEASURED, NOT ASSUMED. The emulator's `-prop persist.sys.locale=ar-EG` does not take on the
+# CI images - scripts/set-phone-locale.sh has carried that note since run 48066710406 - so a job that trusts
+# the props opens an English app on an "Arabic" phone and then blames its driver for not seeing Arabic.
+# Record what the device actually says, set it properly, record it again, and let the row carry both.
+{
+  echo "before: persist.sys.locale=$(adb shell getprop persist.sys.locale 2>/dev/null | tr -d '\r') ro.product.locale=$(adb shell getprop ro.product.locale 2>/dev/null | tr -d '\r')"
+  echo "before: am get-config locale: $(adb shell am get-config 2>/dev/null | grep -m1 -i locale | tr -d '\r')"
+} > "$OUT/device-locale.txt"
+sh scripts/set-phone-locale.sh >> "$OUT/device-locale.txt" 2>&1
+{
+  echo "after: persist.sys.locale=$(adb shell getprop persist.sys.locale 2>/dev/null | tr -d '\r') ro.product.locale=$(adb shell getprop ro.product.locale 2>/dev/null | tr -d '\r')"
+  echo "after: am get-config locale: $(adb shell am get-config 2>/dev/null | grep -m1 -i locale | tr -d '\r')"
+} >> "$OUT/device-locale.txt"
+cat "$OUT/device-locale.txt"
+
 adb install -r "$APK" > "$OUT/install.txt" 2>&1; echo "install rc=$?"
 adb shell pm clear com.yaqeen.app > /dev/null 2>&1
 adb shell am start -n com.yaqeen.app/.MainActivity > /dev/null 2>&1

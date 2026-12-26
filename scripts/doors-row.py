@@ -13,7 +13,7 @@ except Exception as e:
     print(f"::error::no readable {path}: {e}")
     sys.exit(1)
 
-print(f"ROW door={d['mode']} landed={'home' if d['home'] else 'NOT HOME'} "
+print(f"ROW door={d['mode']} app_language={d.get('appLanguage')} landed={'home' if d['home'] else 'NOT HOME'} "
       f"account_screen={'YES' if d['wall'] else 'no'} tabs={d['tabCount']} "
       f"tab_click_changed_screen={d['tab_click_changed_screen']} home_returned={d['home_click_returned']}")
 print('tabs: ' + ' | '.join(d.get('tabs') or []))
@@ -21,6 +21,11 @@ print('steps: ' + ' ; '.join(d.get('steps') or []))
 print('body: ' + (d.get('bodyStart') or '')[:180])
 
 bad = []
+# A driver that accepts two languages still assumes there are two. The durable check is that the app came
+# up in the DEVICE's language: unknown means neither set of labels matched, which is a third language or a
+# screen nobody predicted, and either way it is not a pass.
+if d.get('appLanguage') not in ('ar', 'en'):
+    bad.append('the app came up in a language the driver does not know: %r' % d.get('appLanguage'))
 if d['wall']: bad.append('the account screen was shown after the door')
 if not d['home']: bad.append('did not land on home')
 if d['tabCount'] < 5: bad.append('only %d tabs live' % d['tabCount'])
