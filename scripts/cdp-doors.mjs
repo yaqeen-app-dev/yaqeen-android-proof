@@ -27,7 +27,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ENGLISH on an emulator started with ar-EG props - so the driver reported «not on the first-run welcome
 // screen» about a screen that was exactly the welcome screen. A finder bound to one language is the same
 // fault as a finder bound to one placeholder, and it cost a run each time.
-const press = (labels) => evaluate(`(() => {
+// Returns the VALUE, not the CDP envelope: the first bilingual version returned {value: '...'} and every
+// call site stringified it to "[object Object]", which read as «could not pick a city: [object Object]».
+const press = async (labels) => (await evaluate(`(() => {
   const wanted = ${JSON.stringify(Array.isArray(labels) ? labels : [labels])};
   const t = (x) => (x || '').replace(/\\s+/g, ' ').trim();
   const els = [...document.querySelectorAll('button')].filter((b) => t(b.textContent));
@@ -41,7 +43,7 @@ const press = (labels) => evaluate(`(() => {
     if (near) { near.scrollIntoView({ block: 'center' }); near.click(); return 'pressed~' + w; }
   }
   return 'no-button:' + wanted.join('/');
-})()`);
+})()`)).value;
 const body = async () => (await evaluate("document.body.innerText.replace(/\\s+/g,' ')")).value || '';
 
 const log = [];
