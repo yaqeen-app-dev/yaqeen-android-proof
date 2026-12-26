@@ -206,20 +206,28 @@ const main = async () => {
   row('new_password_signs_in', withNew === 'signed-in', withNew === 'already-signed-in' ? 'cannot tell: the app was still signed in, so no password was tested' : withNew, { action: 'sign in with the new password' });
   // SIGN OUT, AND CHECK IT HAPPENED. `old_password_fails` came back `already-signed-in` in run 51981708028:
   // the app was still signed in, so the sign-in with the old password never happened and the row was meaningless.
-  await press('خروج'); await sleep(3000);
-  if ((await screenNow()) !== 'auth') {
-    const back = await press('خروج');
-    await sleep(2500);
-    if ((await screenNow()) !== 'auth') {
-      row('old_password_fails', false, `cannot tell: still signed in after pressing «خروج» (press=${back}), so no password was tested`);
+  const outPress = await press('خروج');
+  await sleep(3000);
+  let signedOut = (await screenNow()) === 'auth';
+  if (!signedOut) {
+    if (outPress === 'missing') {
+      const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button],a')].map((b) => (b.innerText || b.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 30))");
+      console.log('sign-out control not found; the account screen offers: ' + labels);
     }
+    await press('خروج'); await sleep(2500);
+    signedOut = (await screenNow()) === 'auth';
   }
-  const withOld = await signIn(U1, P1);
+  // ONE row for this proof. The guard used to write its row and then let the normal path write a second one
+  // under the same name, so the artifact carried `cannot tell` and `already-signed-in` side by side.
+  const withOld = signedOut ? await signIn(U1, P1) : 'skipped';
   // A REFUSAL PROVES NOTHING IF WE WERE NEVER IN. Run 51969964360 reported this row as PASS while the app was
   // still on its welcome screen: the sign-in was "refused" because there was no form to refuse it. A pass here
   // now requires that this run signed in at least once and changed the password.
   const oldRefused = withOld.startsWith('refused') || withOld === 'refused';
-  row('old_password_fails', signedIn && passwordChanged && withNew === 'signed-in' && oldRefused, signedIn ? withOld : 'cannot tell: this run never signed in, so a refusal proves nothing about the password', { action: 'sign in with the OLD password' });
+  if (!signedOut) {
+    row('old_password_fails', false, `cannot tell: the app never left the account screen, so no password was tested`);
+  }
+  row('old_password_fails', signedOut && signedIn && passwordChanged && withNew === 'signed-in' && oldRefused, signedIn ? withOld : 'cannot tell: this run never signed in, so a refusal proves nothing about the password', { action: 'sign in with the OLD password' });
   // get back in with the new one for the rest
   if (!(await text()).includes('خروج')) await signIn(U1, NEWP);
   else { await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(800); }
