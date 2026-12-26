@@ -204,7 +204,16 @@ const main = async () => {
   // "already-signed-in" is not proof that the new password works: it means the sign-out above did not
   // happen. Run 51971128363 PASSED this row on 'already-signed-in' while the password had never changed.
   row('new_password_signs_in', withNew === 'signed-in', withNew === 'already-signed-in' ? 'cannot tell: the app was still signed in, so no password was tested' : withNew, { action: 'sign in with the new password' });
+  // SIGN OUT, AND CHECK IT HAPPENED. `old_password_fails` came back `already-signed-in` in run 51981708028:
+  // the app was still signed in, so the sign-in with the old password never happened and the row was meaningless.
   await press('خروج'); await sleep(3000);
+  if ((await screenNow()) !== 'auth') {
+    const back = await press('خروج');
+    await sleep(2500);
+    if ((await screenNow()) !== 'auth') {
+      row('old_password_fails', false, `cannot tell: still signed in after pressing «خروج» (press=${back}), so no password was tested`);
+    }
+  }
   const withOld = await signIn(U1, P1);
   // A REFUSAL PROVES NOTHING IF WE WERE NEVER IN. Run 51969964360 reported this row as PASS while the app was
   // still on its welcome screen: the sign-in was "refused" because there was no form to refuse it. A pass here
