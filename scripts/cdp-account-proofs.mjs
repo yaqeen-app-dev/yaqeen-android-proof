@@ -92,10 +92,29 @@ const storage = async (key) => ev(`localStorage.getItem(${JSON.stringify(key)})`
 
 // ---- 1. sign in ------------------------------------------------------------------------------------
 async function signIn(user, pass, label) {
+  // THE WELCOME CAROUSEL. A fresh install opens on «أهلاً بك في يقين …» with «التالي» and «تخطي», not on
+  // the home screen. Run 51969964360 pressed «المزيد» into that screen, found nothing, and every row after
+  // it read the same welcome text - which is why thirteen rows all failed with one sentence.
+  for (let i = 0; i < 6; i++) {
+    const now = await text();
+    if (now.includes('خروج') || (await ev("Boolean(document.querySelector('#yq-user'))"))) break;
+    if ((await press('تخطي')) === 'pressed') { await sleep(1200); continue; }
+    if ((await press('التالي')) === 'pressed') { await sleep(900); continue; }
+    if ((await press('ابدأ')) === 'pressed') { await sleep(1200); continue; }
+    await sleep(600);
+  }
   await press('المزيد'); await sleep(700);
   await press('حسابي'); await sleep(1200);
   const t = await text();
   if (t.includes('خروج') || t.includes('Sign out')) return 'already-signed-in';
+  // The account screen shows the form itself when nobody is signed in; if it does not, say what IS on the
+  // screen instead of typing into a form that is not there and calling the silence a refusal.
+  if (!(await ev("Boolean(document.querySelector('#yq-user'))"))) {
+    await press('دخول'); await sleep(1200);
+    if (!(await ev("Boolean(document.querySelector('#yq-user'))"))) {
+      return 'no-form: ' + (await text()).slice(0, 160);
+    }
+  }
   await fill('#yq-user', user);
   await fill('#yq-pw', pass);
   await press('دخول');
@@ -107,7 +126,8 @@ async function signIn(user, pass, label) {
 const main = async () => {
   // 0. sign in
   const si = await signIn(U1, P1);
-  row('signed_in', si === 'signed-in' || si === 'already-signed-in', si, { action: 'username + password through the app form' });
+  const signedIn = si === 'signed-in' || si === 'already-signed-in';
+  row('signed_in', signedIn, si, { action: 'username + password through the app form' });
 
   // 1. change the password
   const NEWP = 'Np' + Math.random().toString(36).slice(2, 10) + '!7';
@@ -126,7 +146,11 @@ const main = async () => {
   row('new_password_signs_in', withNew === 'signed-in' || withNew === 'already-signed-in', withNew, { action: 'sign in with the new password' });
   await press('خروج'); await sleep(3000);
   const withOld = await signIn(U1, P1);
-  row('old_password_fails', withOld.startsWith('refused') || withOld === 'refused', withOld, { action: 'sign in with the OLD password' });
+  // A REFUSAL PROVES NOTHING IF WE WERE NEVER IN. Run 51969964360 reported this row as PASS while the app was
+  // still on its welcome screen: the sign-in was "refused" because there was no form to refuse it. A pass here
+  // now requires that this run signed in at least once and changed the password.
+  const oldRefused = withOld.startsWith('refused') || withOld === 'refused';
+  row('old_password_fails', signedIn && withNew === 'signed-in' && oldRefused, signedIn ? withOld : 'cannot tell: this run never signed in, so a refusal proves nothing about the password', { action: 'sign in with the OLD password' });
   // get back in with the new one for the rest
   if (!(await text()).includes('خروج')) await signIn(U1, NEWP);
   else { await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(800); }
@@ -140,11 +164,15 @@ const main = async () => {
   await press('أنهِ الجلسات على كل الأجهزة'); await sleep(800);
   await press('أنهِ الجلسات'); await sleep(3500);
   const afterEnd = await storage('yaqeen.auth');
-  row('end_everywhere_clears_this_device', !afterEnd, afterEnd ? 'yaqeen.auth still holds a session' : 'this device is signed out');
+  // Same rule: "signed out" is not evidence when nobody was signed in.
+  const wasIn = withNew === 'signed-in' || withNew === 'already-signed-in';
+  row('end_everywhere_clears_this_device', wasIn && !afterEnd, wasIn ? (afterEnd ? 'yaqeen.auth still holds a session' : 'this device is signed out') : 'cannot tell: this run never signed in, so being signed out proves nothing');
   if (refresh) {
     const r = await fetch(`${URLBASE}/auth/v1/token?grant_type=refresh_token`, { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ refresh_token: refresh }) });
     const body = await r.text();
     row('refresh_token_replay_refused', r.status >= 400, `status=${r.status} ${body.slice(0, 80)}`, { action: 'replay the copied refresh token against the auth endpoint' });
+  } else {
+    row('refresh_token_replay_refused', false, 'UNRUN: no refresh token was captured, so the replay could not be attempted - this is the row that proves ending every session really ended it');
   }
   const backIn = await signIn(U1, NEWP);
   row('account_survives_end_everywhere', backIn === 'signed-in' || backIn === 'already-signed-in', backIn, { action: 'sign in again after ending every session' });
@@ -200,7 +228,9 @@ const main = async () => {
   row('assistant_mic_refused_says_so', micBtn === 'pressed' && said, `open=${mic} mic=${micBtn} · said=${said}`, { action: 'press the assistant microphone with RECORD_AUDIO revoked', saw: micText.slice(-200) });
 
   // SIX OR IT SAYS SO. A driver that reaches the end with four rows has not passed two of them; it has skipped them.
-  const SIX = ['change_password', 'sign_out_everywhere', 'export_data', 'delete_leaves_a_receipt', 'barcode_camera_granted', 'assistant_mic_refused_says_so'];
+  const SIX = ['signed_in', 'change_password', 'new_password_signs_in', 'old_password_fails', 'session_token_captured',
+    'refresh_token_replay_refused', 'end_everywhere_clears_this_device', 'account_survives_end_everywhere',
+    'export_runs', 'delete_leaves_a_receipt', 'barcode_camera_granted', 'assistant_mic_refused_says_so'];
   for (const name of SIX) {
     if (!rows.some((r) => r.name === name)) row(name, false, 'the driver finished without ever reaching this proof - UNRUN, not passed');
   }
