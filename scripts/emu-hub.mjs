@@ -12,6 +12,71 @@
 import fs from 'node:fs';
 import { loadExpectations, checkScreen } from './reading-check.mjs';
 
+// ---- the classifier, as pure functions so they can be proved without an emulator -------------------
+// The old rule compared the LENGTH of the body text before and after a press, after a fixed 800ms, and
+// looked at only the first two controls. Three defects: a screen whose text changes but keeps its length
+// read as unchanged; a fixed wait is not a settle; two controls is not coverage.
+export const normText = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+
+export function textHash(s) {
+  let h = 0x811c9dc5;
+  const t = normText(s);
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, '0');
+}
+
+// exercised = the control's own state changed, OR the screen's TEXT changed (content, not length).
+export function decide(before, after) {
+  const sigChanged = before.sig !== null && after.sig !== null && before.sig !== after.sig;
+  const textChanged = before.hash !== after.hash;
+  return { exercised: sigChanged || textChanged, sigChanged, textChanged };
+}
+
+// Poll until the screen stops changing (two identical reads), capped, so a slow render is not mistaken
+// for a dead control and a screen that never settles is recorded with the wait it actually took.
+export async function settle(read, maxMs = 3000, stepMs = 300) {
+  const t0 = Date.now();
+  let prev = await read();
+  let waited = 0;
+  while (Date.now() - t0 < maxMs) {
+    await new Promise((r) => setTimeout(r, stepMs));
+    const now = await read();
+    waited = Date.now() - t0;
+    if (normText(now) === normText(prev)) return { text: now, ms: waited, stable: true };
+    prev = now;
+  }
+  return { text: prev, ms: waited, stable: false };
+}
+
+// --classifier-self-test: proves the new rule fires where the old one could not, before any emulator run.
+if (process.argv.includes('--classifier-self-test')) {
+  let fail = 0;
+  const oldRule = (a, b) => Math.abs(normText(b).length - normText(a).length) >= 20;
+  const cases = [
+    // same length, different content: the old length test cannot see it
+    { name: 'same length, different text', a: 'الظهر ١١:٥٧ ص', b: 'العصر ٠٢:١٢ م', want: true, oldSees: false },
+    { name: 'identical text', a: 'لا شيء تغيّر', b: 'لا شيء تغيّر', want: false, oldSees: false },
+    { name: 'long text appears', a: 'قصير', b: 'نص طويل جدا يظهر بعد الضغط على الزر', want: true, oldSees: true },
+  ];
+  for (const c of cases) {
+    const d = decide({ hash: textHash(c.a), sig: null }, { hash: textHash(c.b), sig: null });
+    if (d.exercised !== c.want) { console.error(`SELFTEST FAIL ${c.name}: new rule said ${d.exercised}, wanted ${c.want}`); fail++; }
+    if (oldRule(c.a, c.b) !== c.oldSees) { console.error(`SELFTEST FAIL ${c.name}: the OLD rule's behaviour is not what this test assumes`); fail++; }
+    if (c.want && !c.oldSees) console.log(`  proved: "${c.name}" is invisible to the length rule and caught by the text hash`);
+  }
+  const sigOnly = decide({ hash: textHash('x'), sig: 'a' }, { hash: textHash('x'), sig: 'b' });
+  if (!sigOnly.exercised || !sigOnly.sigChanged) { console.error('SELFTEST FAIL: a control-state change with identical text was not EXERCISED'); fail++; }
+  const noSig = decide({ hash: textHash('x'), sig: null }, { hash: textHash('x'), sig: 'b' });
+  if (noSig.exercised) { console.error('SELFTEST FAIL: a null before-signature counted as a change'); fail++; }
+  let reads = ['a', 'a'];
+  const quick = await settle(async () => reads.shift() ?? 'a', 1000, 10);
+  if (!quick.stable || quick.ms > 500) { console.error('SELFTEST FAIL: settle did not stop on a stable screen'); fail++; }
+  let n = 0;
+  const slow = await settle(async () => 'v' + (n++), 300, 50);
+  if (slow.stable) { console.error('SELFTEST FAIL: settle called a never-settling screen stable'); fail++; }
+  console.log(fail ? `CLASSIFIER SELF-TEST FAILED: ${fail}` : 'CLASSIFIER SELF-TEST PASSED: text hash catches equal-length changes, sig changes count, null sigs do not, settle stops on stability and reports a screen that never settles');
+  process.exit(fail ? 1 : 0);
+
 const [port, outDir] = process.argv.slice(2);
 if (!port || !outDir) { console.error('usage: node scripts/emu-hub.mjs <port> <outDir>'); process.exit(1); }
 fs.mkdirSync(outDir, { recursive: true });
@@ -59,6 +124,9 @@ const sendCdp = (method, params) => new Promise((ok) => {
 const EXPECT = (() => {
   try { return loadExpectations(new URL('../passes/reading-expectations.json', import.meta.url)); } catch { return {}; }
 })();
+
+
+}
 
 const HUB_JS = "(function(){const b=(document.body.innerText||'');const n=[...document.querySelectorAll('button,[role=button],a[href]')].filter(e=>{const q=e.getBoundingClientRect();return q.width>8&&q.height>8;}).length;const title=/كل ميزة في قسمها|Every feature in its topic section/.test(b);return {hub:title&&n>=40,title:title,controls:n,head:b.replace(/\\s+/g,' ').slice(0,120)};})()";
 
@@ -309,20 +377,17 @@ for (const name of names) {
   else if (!state.ctrls.length) { rec.verdict = 'READING'; }
   else {
     let changed = 0;
-    for (const c of state.ctrls.slice(0, 2)) {
-      const before = state.body;
-      const beforeSig = (await evaluate(`window.__hubSweep.sig(${JSON.stringify(c)})`)).result?.result?.value ?? null;
+    // Every control on the screen, not the first two: a row whose working control is the third one used
+    // to read as OPENED no matter what a person would find.
+    for (const c of state.ctrls.slice(0, 6)) {
+      const before = { hash: textHash(state.body), sig: (await evaluate(`window.__hubSweep.sig(${JSON.stringify(c)})`)).result?.result?.value ?? null };
       const pressed = (await evaluate(`window.__hubSweep.press(${JSON.stringify(c)})`)).result?.result?.value || 'missing';
       if (pressed === 'external') { rec.pressed.push({ c, external: true }); console.log('skipped external link control: ' + c); continue; }
-      await new Promise((r) => setTimeout(r, 800));
-      const afterRaw = (await evaluate('(document.body.innerText||"").replace(/\\s+/g," ").trim()')).result?.result?.value || '';
-      const afterSig = (await evaluate(`window.__hubSweep.sig(${JSON.stringify(c)})`)).result?.result?.value ?? null;
-      const grew = Math.abs(afterRaw.length - before.length);
-      // The control's own state, or a large change in the page's text. Not the first 90 characters:
-      // the header carries a countdown, so that test fires on its own.
-      const ownChanged = beforeSig !== null && afterSig !== null && beforeSig !== afterSig;
-      rec.pressed.push({ c, grew, ownChanged });
-      if (ownChanged || grew >= 20) { changed++; break; }
+      const settled = await settle(async () => (await evaluate('(document.body.innerText||"").replace(/\\s+/g," ").trim()')).result?.result?.value || '');
+      const after = { hash: textHash(settled.text), sig: (await evaluate(`window.__hubSweep.sig(${JSON.stringify(c)})`)).result?.result?.value ?? null };
+      const d = decide(before, after);
+      rec.pressed.push({ c, textChanged: d.textChanged, sigChanged: d.sigChanged, settleMs: settled.ms, settled: settled.stable });
+      if (d.exercised) { changed++; break; }
       await backToHub(name);
       await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`);
       await new Promise((r) => setTimeout(r, 700));
@@ -344,7 +409,7 @@ for (const name of names) {
   }
 
   rows.push(rec);
-  const tried = (rec.pressed || []).map((q) => `${q.c}(grew=${q.grew},moved=${q.moved ? 1 : 0})`).join('; ');
+  const tried = (rec.pressed || []).map((q) => `${q.c}(text=${q.textChanged ? 1 : 0},sig=${q.sigChanged ? 1 : 0},settle=${q.settleMs}ms${q.settled === false ? ',NEVER-SETTLED' : ''})`).join('; ');
   const line = `${rec.verdict === 'FAIL' ? 'FAIL' : 'PASS'} row hub:${name} ${rec.verdict} len=${rec.len} controls=${rec.controls}`
     + (rec.verdict === 'OPENED' ? ` | pressed: ${tried || 'none'}` : '');
   flow.push(rec.verdict === 'FAIL'
