@@ -60,14 +60,19 @@ const sendCdp = (method, params) => new Promise((ok) => {
 // workflow's after-sweep capture is the LAST screen of the run, and an exercised entry navigates back to
 // the hub - twice now a capture at the end of a script photographed something other than what it was
 // named for. The picture belongs where the press happens.
+// Returns the file's size and the screen's own first line, not `true`. `shot: true` said only that a
+// file had been written: run 51809161652's row said shot: true and its entry-1.png was the hub. A reader
+// has to be able to tell a picture of the entry from a picture of the hub without opening it.
 const shoot = async (file) => {
   try {
     const r = await sendCdp('Page.captureScreenshot', { format: 'png' });
     const b64 = r?.result?.data;
-    if (!b64) return false;
-    fs.writeFileSync(file, Buffer.from(b64, 'base64'));
-    return true;
-  } catch { return false; }
+    if (!b64) return { bytes: 0, head: '' };
+    const buf = Buffer.from(b64, 'base64');
+    fs.writeFileSync(file, buf);
+    const raw = (await evaluate('document.body.innerText || ""')).result?.result?.value ?? '';
+    return { bytes: buf.length, head: String(raw).replace(/\s+/g, ' ').trim().slice(0, 60) };
+  } catch { return { bytes: 0, head: '' }; }
 };
 
 // Back to the hub, whatever screen the last entry left behind. A feature screen can hide the tab
@@ -466,13 +471,14 @@ for (const name of sweepNames) {
       await evaluate('window.__hubSweep.closeAssistant()');
       await new Promise((r) => setTimeout(r, 200));
     }
+    // The entry's screen as the presses left it, taken HERE, before the navigation below. This used to
+    // sit under the backToHub() call, so an exercised row was photographed on the hub while a comment
+    // claimed it was taken before the navigation. The forced-press capture above is the picture of the
+    // press itself; this one is the screen the presses left behind.
+    rec.shot = await shoot(`${outDir}/entry-${rows.length + 1}.png`);
     if (changed) {
       await backToHub(name);
     }
-    // After the generic presses. This is whatever screen the loop ended on - the loop navigates back to
-    // the hub between attempts, so it is NOT reliably the entry. shot=true only means a file was written;
-    // the forced-press capture above is the one taken while the entry's screen is still up.
-    rec.shot = await shoot(`${outDir}/entry-${rows.length + 1}.png`);
     rec.verdict = changed > 0 ? 'EXERCISED' : 'OPENED';
   }
   rows.push(rec);

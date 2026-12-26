@@ -81,18 +81,34 @@ grep -iE 'ExoPlayer|MediaCodec|AudioTrack|AudioFlinger|audioserver|OMX|audio_hw|
 sort -u "$OUT/logcat-audio-lines-before.txt" > "$OUT/.al-b.txt" 2>/dev/null || : > "$OUT/.al-b.txt"
 sort -u "$OUT/logcat-audio-lines.txt" > "$OUT/.al-a.txt" 2>/dev/null || : > "$OUT/.al-a.txt"
 comm -13 "$OUT/.al-b.txt" "$OUT/.al-a.txt" > "$OUT/logcat-audio-new.txt" 2>/dev/null || : > "$OUT/logcat-audio-new.txt"
-NEW=$(wc -l < "$OUT/logcat-audio-new.txt" | tr -d ' ')
+NEW=$(wc -l < "$OUT/logcat-audio-new.txt" 2>/dev/null | tr -dc '0-9'); NEW=${NEW:-0}
 say "new-audio-log-lines=$NEW"
 tail -25 "$OUT/logcat-audio-new.txt" | tee -a "$V"
 
 # media_session: a new active session after the press
-ACTIVE_AFTER=$(grep -c 'state=PlaybackState {state=3' "$OUT/media-session-after.txt" 2>/dev/null || echo 0)
+ACTIVE_AFTER=$(cnt 'state=PlaybackState {state=3' "$OUT/media-session-after.txt")
 say "active-playback-state-3-after=$ACTIVE_AFTER"
 
-if [ "$NEW" -gt 0 ] || [ "$ACTIVE_AFTER" -gt 0 ]; then
-  say "VERDICT: PLAYED - the device started decoding or mixing audio after the press"
+# A new log line is not evidence of a new stream. The probes run back to back, so the previous stream's
+# own `AudioTrack stop(15)` falls inside the window and counted as a start: run 51809161652 printed
+# "PLAYED" for قرّاء العالم and حكايات صوتية للصغار while both rows showed `audioEls: 0` and their only
+# new line was a stop. PLAYED now needs one of: a line that says a stream STARTED, the app's own audio
+# element in a playing state, or an active playback session - and the verdict says which one decided it.
+# One integer, always. `grep -c ... || echo 0` prints "0\n0" when grep finds nothing, and `[ "0\n0" -gt 0 ]`
+# then fails with an integer-expression error and the verdict falls to SILENT - a check that cannot run
+# looking exactly like a check that found nothing.
+cnt() { local v; v=$(grep -c "$@" 2>/dev/null | head -1); v=${v//[^0-9]/}; echo "${v:-0}"; }
+STARTS=$(cnt -iE 'createTrack_l|AudioTrack.*(start|create)|MediaCodec.*(configure|start)|ExoPlayer.*(Preparing|playWhenReady)|audioserver.*(start|create)' "$OUT/logcat-audio-new.txt")
+ELS=$(grep -o '"audioEls":[0-9]*' "$OUT/.press.out" 2>/dev/null | head -1 | cut -d: -f2)
+PAUSED=$(grep -o '"paused":\[[^]]*\]' "$OUT/.press.out" 2>/dev/null | head -1)
+PLAYING_ELEMENT=0
+case "${ELS:-0}" in ''|0) ;; *) case "$PAUSED" in *false*) PLAYING_ELEMENT=1 ;; esac ;; esac
+say "start-class-new-lines=$STARTS audioEls=${ELS:-unknown} paused=${PAUSED:-unknown}"
+if [ "${STARTS:-0}" -gt 0 ] || [ "$PLAYING_ELEMENT" -eq 1 ] || [ "$ACTIVE_AFTER" -gt 0 ]; then
+  if [ "${STARTS:-0}" -gt 0 ]; then WHY="a new line says a stream started"; elif [ "$PLAYING_ELEMENT" -eq 1 ]; then WHY="the app's audio element is playing"; else WHY="an active playback session appeared"; fi
+  say "VERDICT: PLAYED - $WHY (start-lines=$STARTS element=$PLAYING_ELEMENT active=$ACTIVE_AFTER)"
 else
-  say "VERDICT: SILENT - no new audio log line, no active playback session"
+  say "VERDICT: SILENT - no line says a stream started, no audio element is playing, no active playback session"
   say "NOTE: before blaming the app, check the emulator was not started with -no-audio and that"
   say "      dumpsys audio lists an output device at all. A runner with no audio sink cannot prove"
   say "      either way; in that case the honest result is INCONCLUSIVE, not silent."
