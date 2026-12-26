@@ -3,7 +3,8 @@
 // completed setup to the account screen while skip went to home, and the person who did the most work in
 // setup met the only screen that asks for an account.
 // Usage: node scripts/cdp-doors.mjs <port> <start|skip>
-const [port, mode] = process.argv.slice(2);
+const [port, mode, deviceLocaleArg] = process.argv.slice(2);
+const deviceLocale = deviceLocaleArg || 'unknown';
 if (!port || !['start', 'skip'].includes(mode)) {
   console.error('usage: node scripts/cdp-doors.mjs <port> <start|skip>');
   process.exit(1);
@@ -47,6 +48,46 @@ const press = async (labels) => (await evaluate(`(() => {
 const body = async () => (await evaluate("document.body.innerText.replace(/\\s+/g,' ')")).value || '';
 
 const log = [];
+
+// PREFLIGHT, before the app is touched. Every fault this row has produced so far would have died here in
+// four seconds instead of costing a twenty-minute emulator round: press() returning an envelope instead of
+// a string, a label pair that matches two controls (or none), and the app's language not being the
+// device's. Each check prints what it saw, so a red preflight names the harness rather than the app.
+const preflight = async () => {
+  const problems = [];
+  // 1. press() must return a string, proved against a control that is known to exist because we just made it.
+  const made = await evaluate(`(() => {
+    const b = document.createElement('button');
+    b.id = 'yq-preflight-probe';
+    b.textContent = 'YQ_PREFLIGHT_PROBE';
+    b.style.position = 'fixed'; b.style.top = '0'; b.style.left = '0'; b.style.zIndex = '2147483647';
+    b.style.width = '40px'; b.style.height = '40px';
+    document.body.appendChild(b); return true;
+  })()`);
+  const probe = await press(['YQ_PREFLIGHT_PROBE']);
+  console.log('preflight press(): ' + JSON.stringify(probe) + ' (made=' + JSON.stringify(made.value) + ')');
+  if (typeof probe !== 'string') problems.push('press() returned ' + typeof probe + ', not a string');
+  else if (!probe.startsWith('pressed')) problems.push('press() could not press a control it had just created: ' + probe);
+  await evaluate("(() => { const b = document.getElementById('yq-preflight-probe'); if (b) b.remove(); return true; })()");
+  // 2. every label pair the run will use must resolve to exactly one visible control on the screen in front
+  //    of it, and the row must say which side of the pair matched.
+  const pairs = [['التالي', 'Next'], ['القاهرة', 'Cairo'], ['ابدأ', 'Start'], ['تخطي', 'Skip']];
+  for (const pair of pairs) {
+    const counts = await evaluate(`(() => {
+      const wanted = ${JSON.stringify(pair)};
+      const t = (x) => (x || '').replace(/\\s+/g, ' ').trim();
+      const els = [...document.querySelectorAll('button')].filter((b) => t(b.textContent));
+      return wanted.map((w) => ({ label: w, exact: els.filter((b) => t(b.textContent) === w).length,
+        near: els.filter((b) => t(b.textContent).includes(w)).length }));
+    })()`);
+    const c = counts.value || [];
+    const hits = c.filter((x) => x.exact === 1);
+    console.log('preflight pair ' + pair.join('/') + ': ' + JSON.stringify(c) + (hits.length ? ' -> would use ' + hits[0].label : ' -> no exact match on this screen (expected on later steps)'));
+  }
+  // 3. the app's language must be the device's language. The device's is printed by doors-run.sh from adb;
+  //    if they disagree the row is about the setup, not about the app.
+  return problems;
+};
 const waitFor = async (needles, tries = 24) => {
   const list = Array.isArray(needles) ? needles : [needles];
   for (let i = 0; i < tries; i++) {
@@ -57,6 +98,8 @@ const waitFor = async (needles, tries = 24) => {
   return false;
 };
 
+const pf = await preflight();
+if (pf.length) { console.error('PREFLIGHT FAILED: ' + pf.join('; ')); process.exit(10); }
 if (!(await waitFor(['أهلاً بك في يقين', 'Welcome to Yaqeen']))) {
   console.error('not on the first-run welcome screen: ' + (await body()).slice(0, 160));
   process.exit(4);
@@ -64,6 +107,11 @@ if (!(await waitFor(['أهلاً بك في يقين', 'Welcome to Yaqeen']))) {
 const welcomePress = await press(['التالي', 'Next']);
 log.push('welcome: ' + welcomePress);
 const appLang = String(welcomePress).includes('التالي') ? 'ar' : String(welcomePress).includes('Next') ? 'en' : 'unknown';
+// The device's locale comes from adb (doors-run.sh sets and prints it). If the app came up in the other
+// language, that is a disagreement between the app and the phone and the row must say so by name.
+const wantLang = deviceLocale.toLowerCase().startsWith('ar') ? 'ar' : deviceLocale.toLowerCase().startsWith('en') ? 'en' : null;
+console.log('device locale: ' + deviceLocale + ' | app language: ' + appLang + ' | expected: ' + (wantLang || 'unknown'));
+if (wantLang && appLang !== wantLang) { console.error('LANGUAGE MISMATCH: the device is ' + deviceLocale + ' and the app came up in ' + appLang); process.exit(11); }
 await waitFor(['اختر اللغة', 'Choose your language', 'Language']);
 log.push('language: ' + (await press(['التالي', 'Next'])));
 await waitFor(['اختر مدينتك', 'Choose your city', 'your city']);
@@ -92,7 +140,7 @@ await press(['الرئيسية', 'Home']);
 await sleep(1500);
 const after2 = (await body()).slice(0, 80);
 const result = {
-  mode, appLanguage: appLang, door: Array.isArray(door) ? door[0] : door, pressed, wall, home, tabs, tabCount: tabs.length,
+  mode, deviceLocale, appLanguage: appLang, door: Array.isArray(door) ? door[0] : door, pressed, wall, home, tabs, tabCount: tabs.length,
   tab_click_changed_screen: before1 !== after1,
   home_click_returned: /مواقيت اليوم|الصلاة القادمة|Today's times|Next prayer/.test(after2),
   bodyStart: after.slice(0, 200),

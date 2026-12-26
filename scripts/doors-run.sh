@@ -43,7 +43,9 @@ while [ $i -lt 8 ]; do
 done
 if [ -z "$S" ]; then echo "no devtools socket after 8 tries: the app never exposed a WebView" > "$OUT/door.err"; exit 1; fi
 adb forward tcp:$PORT "localabstract:$S" > /dev/null 2>&1
-node scripts/cdp-doors.mjs $PORT "$MODE" > "$OUT/door.json" 2> "$OUT/door.err"
+DEVICE_LOCALE=$(adb shell getprop persist.sys.locale 2>/dev/null | tr -d '\r')
+[ -n "$DEVICE_LOCALE" ] || DEVICE_LOCALE=unknown
+node scripts/cdp-doors.mjs $PORT "$MODE" "$DEVICE_LOCALE" > "$OUT/door.json" 2> "$OUT/door.err"
 RC=$?
 cat "$OUT/door.json"; cat "$OUT/door.err"
 exit $RC
