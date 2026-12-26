@@ -39,6 +39,20 @@ sh scripts/set-phone-locale.sh >> "$OUT/device-locale.txt" 2>&1
 cat "$OUT/device-locale.txt"
 # The locale the sweep is about to assert against. Exported so scripts/emu-hub.mjs compares the app's
 # rendered language with the device's own, instead of accepting either language as a pass.
+# The locale change restarts the framework (set-phone-locale.sh runs adb stop/start), so whatever was
+# running before it is not what we are about to drive: on run 51955061827 the app came back as a process
+# with no WebView and the sweep waited 60s for a devtools socket that could not appear. Wait until the
+# activity manager answers, then start the app from a known state.
+i=1
+while [ "$i" -le 40 ]; do
+  AM=$(adb shell service check activity 2>/dev/null | tr -d '\r')
+  echo "framework wait $i: ${AM:-no answer}" >> "$OUT/framework-wait.txt"
+  case "$AM" in *found*) break;; esac
+  sleep 3
+  i=$((i + 1))
+done
+adb shell am force-stop com.yaqeen.app >/dev/null 2>&1 || true
+sleep 3
 HUB_LOCALE=$(adb shell getprop persist.sys.locale 2>/dev/null | tr -d '\r')
 export HUB_LOCALE
 # The locale this sweep is for. The driver fails its own language row when the phone did not take it,
@@ -55,7 +69,7 @@ fi
 
 S=""
 i=1
-while [ "$i" -le 30 ]; do
+while [ "$i" -le 45 ]; do
   S=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r')
   P=$(adb shell pidof com.yaqeen.app | tr -d '\r')
   echo "try $i: pid=${P:-none} socket=${S:-none}" >> "$OUT/cdp.txt"
@@ -64,12 +78,25 @@ while [ "$i" -le 30 ]; do
     adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 >> "$OUT/cdp.txt" 2>&1
     echo "the app process was gone and had to be relaunched before the sweep could attach" > "$OUT/relaunch.txt"
   fi
+  # A process with no devtools socket is not a running app we can drive: after a framework restart the old
+  # process can survive with no WebView in it. Force-stop and launch once, rather than waiting out the loop.
+  if [ -z "$S" ] && [ "$i" = "15" ]; then
+    adb shell am force-stop com.yaqeen.app >> "$OUT/cdp.txt" 2>&1 || true
+    sleep 2
+    adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 >> "$OUT/cdp.txt" 2>&1
+    echo "no devtools socket after 30s while a process was alive: force-stopped and relaunched the app" >> "$OUT/relaunch.txt"
+  fi
   sleep 2
   i=$((i + 1))
 done
 
 if [ -z "$S" ]; then
-  echo "FAIL row hub:setup no WebView devtools socket appeared within 60s" >> "$OUT/hub-flow.txt"
+  # Say what the device was doing, not only that the socket was missing: a FAIL with no state beside it is
+  # the kind of row that costs another run to explain.
+  adb shell dumpsys activity activities 2>/dev/null | head -30 > "$OUT/no-socket-activities.txt" || true
+  adb shell dumpsys activity exit-info com.yaqeen.app 2>/dev/null | head -40 > "$OUT/no-socket-exit-info.txt" || true
+  adb shell cat /proc/net/unix 2>/dev/null | grep -c . > "$OUT/no-socket-unix-count.txt" || true
+  echo "FAIL row hub:setup no WebView devtools socket appeared within 90s, after a framework wait, a force-stop and one relaunch | see no-socket-activities.txt, no-socket-exit-info.txt, framework-wait.txt" >> "$OUT/hub-flow.txt"
   timeout 25 adb logcat -d -t 40 > "$OUT/hub-logcat.txt" 2>&1 || true
   exit 0
 fi
