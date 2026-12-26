@@ -104,27 +104,42 @@ if (!(await waitFor(['أهلاً بك في يقين', 'Welcome to Yaqeen']))) {
   console.error('not on the first-run welcome screen: ' + (await body()).slice(0, 160));
   process.exit(4);
 }
+// The real order, from src/screens/Onboarding.tsx: step 0 welcome, step 1 language, step 2 city, step 3
+// method. «تخطي» exists on steps 0 and 2 only; «ابدأ» exists on step 3 only. The first version pressed a city
+// and THEN looked for تخطي, and looked for ابدأ without ever reaching step 3 - both faults, both mine.
 const welcomePress = await press(['التالي', 'Next']);
-log.push('welcome: ' + welcomePress);
+log.push('step0: ' + welcomePress);
 const appLang = String(welcomePress).includes('التالي') ? 'ar' : String(welcomePress).includes('Next') ? 'en' : 'unknown';
 // The device's locale comes from adb (doors-run.sh sets and prints it). If the app came up in the other
-// language, that is a disagreement between the app and the phone and the row must say so by name.
+// language, that is a disagreement between the app and the phone and the row says so by name.
 const wantLang = deviceLocale.toLowerCase().startsWith('ar') ? 'ar' : deviceLocale.toLowerCase().startsWith('en') ? 'en' : null;
 console.log('device locale: ' + deviceLocale + ' | app language: ' + appLang + ' | expected: ' + (wantLang || 'unknown'));
 if (wantLang && appLang !== wantLang) { console.error('LANGUAGE MISMATCH: the device is ' + deviceLocale + ' and the app came up in ' + appLang); process.exit(11); }
-await waitFor(['اختر اللغة', 'Choose your language', 'Language']);
-log.push('language: ' + (await press(['التالي', 'Next'])));
-await waitFor(['اختر مدينتك', 'Choose your city', 'your city']);
-const city = await press(['القاهرة', 'Cairo']);
-log.push('city: ' + city);
-if (!String(city).startsWith('pressed')) { console.error('could not pick a city: ' + city); process.exit(5); }
-await waitFor(['طريقة الحساب', 'calculation method', 'Method']);
-
-// The fork. Everything above is identical in both runs; only this press differs.
+if (!(await waitFor(['اختر اللغة', 'Choose your language', 'Language'], 40))) {
+  console.error('step 1 (language) never appeared; screen: ' + (await body()).slice(0, 160));
+  process.exit(5);
+}
+log.push('step1: ' + (await press(['التالي', 'Next'])));
+if (!(await waitFor(['اختر مدينتك', 'Choose your city', 'ابحث عن مدينتك', 'Search for your city'], 40))) {
+  console.error('step 2 (city) never appeared; screen: ' + (await body()).slice(0, 160));
+  process.exit(6);
+}
 const door = mode === 'start' ? ['ابدأ', 'Start'] : ['تخطي', 'Skip'];
-const pressed = await press(door);
+let pressed;
+if (mode === 'skip') {
+  pressed = await press(door);
+} else {
+  const city = await press(['القاهرة', 'Cairo']);
+  log.push('step2 city: ' + city);
+  if (!String(city).startsWith('pressed')) { console.error('could not pick a city: ' + city); process.exit(7); }
+  if (!(await waitFor(['طريقة الحساب', 'calculation method', 'Method'], 40))) {
+    console.error('step 3 (method) never appeared; screen: ' + (await body()).slice(0, 160));
+    process.exit(8);
+  }
+  pressed = await press(door);
+}
 log.push('door ' + door.join('/') + ': ' + pressed);
-if (!String(pressed).startsWith('pressed')) { console.error('the door button was not on the screen: ' + pressed); process.exit(6); }
+if (!String(pressed).startsWith('pressed')) { console.error('the door button was not on the screen: ' + pressed); process.exit(9); }
 await sleep(2500);
 
 const after = await body();
