@@ -65,6 +65,40 @@ if (offendingLines(KNOWN_GOOD).length) { console.error('SELFTEST FAIL: the one-l
 if (fail) { console.error('the detector cannot be trusted, so neither can a green result'); process.exit(1); }
 console.log(`self-test: the brace block, the loop and the one-line pattern all behaved`);
 
+// ---- duplicate keys: YAML keeps the last one and GitHub may refuse the whole file ----
+// I added `paths:` to update-in-place.yml without noticing it already had one. The file parsed, GitHub rejected it,
+// and the run appeared as ".github/workflows/update-in-place.yml failed" - a workflow that could not read its own name.
+export function duplicateKeys(text) {
+  const bad = [];
+  let stack = []; // { indent, keys:Set } - one scope per mapping, and a list item starts a new one
+  text.split('\n').forEach((raw, i) => {
+    const t = raw.trim();
+    if (!t || t.startsWith('#')) return;
+    const li = /^(\s*)-\s*([A-Za-z0-9_.\-]+):/.exec(raw);
+    if (li) {
+      // a step (or any list item) is its own mapping: the keys before it belong to the list, not to this item
+      stack = stack.filter((sc) => sc.indent < li[1].length);
+      stack.push({ indent: li[1].length + 2, keys: new Set([li[2]]) });
+      return;
+    }
+    if (/^\s*-\s/.test(raw) || t === '-') {
+      // a plain list item does not end the mapping it sits in: drop only the scopes deeper than the dash
+      const ind = raw.length - raw.trimStart().length;
+      stack = stack.filter((sc) => sc.indent < ind);
+      return;
+    }
+    const m = /^(\s*)([A-Za-z0-9_.\-]+):(\s|$)/.exec(raw);
+    if (!m) return;
+    const indent = m[1].length;
+    while (stack.length && indent < stack[stack.length - 1].indent) stack.pop();
+    if (!stack.length || indent > stack[stack.length - 1].indent) stack.push({ indent, keys: new Set() });
+    const top = stack[stack.length - 1];
+    if (top.keys.has(m[2])) bad.push({ n: i + 1, key: m[2], line: t });
+    top.keys.add(m[2]);
+  });
+  return bad;
+}
+
 // ---- every workflow in the repository ----
 const files = fs.existsSync(DIR) ? fs.readdirSync(DIR).filter((f) => /\.ya?ml$/.test(f)) : [];
 let flagged = 0;
@@ -94,5 +128,18 @@ for (const f of files) {
     i = j - 1;
   }
 }
-if (flagged) { console.error(`workflow script check: ${flagged} block(s) would die on the runner's first line`); process.exit(1); }
+let dupes = 0;
+for (const f of files) {
+  const d = duplicateKeys(fs.readFileSync(path.join(DIR, f), 'utf8'));
+  if (d.length) {
+    dupes++;
+    console.error(`FAIL ${f}: the same key appears twice in one block, and YAML keeps the last one -`);
+    for (const x of d) console.error(`   line ${x.n}: ${x.key}:  ${x.line}`);
+    console.error(`   GitHub may then reject the whole file and the run shows up as "${f} failed", unable to read its own name.`);
+  }
+}
+if (flagged || dupes) {
+  console.error(`workflow script check: ${flagged} block(s) would die on the runner's first line, ${dupes} file(s) with a duplicate key`);
+  process.exit(1);
+}
 console.log(`workflow script check: ${files.length} workflows, every script: block survives being run one line at a time`);
