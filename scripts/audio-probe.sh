@@ -131,6 +131,10 @@ TTS_SPEAKING=$(grep -c '"ttsSpeaking":true' "$OUT/.press.out" 2>/dev/null | head
 TTS_SUPPORTED=$(grep -o '"ttsSupported":[a-z]*' "$OUT/.press.out" 2>/dev/null | tail -1 | cut -d: -f2)
 NOTICE=$(grep '^notice: ' "$OUT/.press.out" 2>/dev/null | tail -1 | sed 's/^notice: //')
 AGAIN=$(grep -c '^pressed again: ' "$OUT/.press.out" 2>/dev/null | head -1); AGAIN=${AGAIN:-0}
+# Whether the press we made was itself a play control. If it was, the row was asked to play and UNEXERCISED
+# would be a lie about the probe: the probe asked, and the app did not answer.
+PRESSED_LABEL=$(grep '^pressed: ' "$OUT/.press.out" 2>/dev/null | tail -1 | sed 's/^pressed: //')
+PLAY_PRESSED=$(printf '%s' "$PRESSED_LABEL" | grep -cE 'استمع|تشغيل|Play|Listen'); PLAY_PRESSED=${PLAY_PRESSED:-0}
 say "start-class-new-lines=$STARTS audioEls=${ELS:-unknown} paused=${PAUSED:-unknown} ttsSpeaking=${TTS_SPEAKING} ttsSupported=${TTS_SUPPORTED:-unknown} pressed-again=${AGAIN} notice=\"${NOTICE:-none}\""
 if [ "${TTS_SPEAKING:-0}" -gt 0 ]; then
   say "VERDICT: PLAYED - the device's speech engine is speaking (tts=1 element=$PLAYING_ELEMENT start-lines=$STARTS)"
@@ -141,7 +145,7 @@ elif printf '%s' "${NOTICE:-}" | grep -qE 'لا يقرأ|لا ينطق|لا يد
   say "VERDICT: INCONCLUSIVE - the app itself says this device cannot speak, so a text-to-speech feature"
   say "         can be neither proved nor disproved here. Not a pass, not a failure."
   say "         the app said: ${NOTICE}"
-elif [ "${AGAIN:-0}" -eq 0 ] && [ "${ELS:-0}" -eq 0 ] && [ "${STARTS:-0}" -eq 0 ]; then
+elif [ "${AGAIN:-0}" -eq 0 ] && [ "${PLAY_PRESSED:-0}" -eq 0 ] && [ "${ELS:-0}" -eq 0 ] && [ "${STARTS:-0}" -eq 0 ]; then
   say "VERDICT: UNEXERCISED - nothing was ever asked to play: the press reached a control that selects"
   say "         rather than plays, and no play control appeared afterwards. This is a claim about the"
   say "         probe, not about the app, and it is not a failure of the feature."
