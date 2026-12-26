@@ -64,12 +64,20 @@ probe() { CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(async () => { const s =
 # First run: onboarding stands between a fresh install and the sign-in wall. Walk past it the way a
 # person does, and stop only when the wall is actually on screen.
 to_signin() {
+  # The username field (AuthPanel.tsx:293, id="yq-user") is on the ACCOUNT screen, which is not a tab:
+  # App.tsx:777 has five tabs and حسابي is a row on the More screen (More.tsx:232). This function used to
+  # tap تخطي only, so it could never reach the form and failed every run - the same missing route the CDP
+  # finder had, in the shell harness. Skip dismisses onboarding; المزيد then حسابي opens the form.
   for _i in 1 2 3 4 5 6 7 8 9 10; do
-    if has_text 'id="yq-user"' || grep -q 'yq-user' artifacts/w.xml; then return 0; fi
-    tap_text 'تخطي' >/dev/null 2>&1 || tap_text 'Skip' >/dev/null 2>&1 || adb shell input swipe 500 1500 500 600
-    sleep 3
+    if grep -q 'yq-user' artifacts/w.xml 2>/dev/null; then return 0; fi
+    tap_text 'تخطي' >/dev/null 2>&1 || tap_text 'Skip' >/dev/null 2>&1 || true
+    sleep 1
+    tap_text 'المزيد' >/dev/null 2>&1 || tap_text 'More' >/dev/null 2>&1 || true
+    sleep 1
+    tap_text 'حسابي' >/dev/null 2>&1 || tap_text 'My account' >/dev/null 2>&1 || true
+    sleep 2
   done
-  grep -q 'yq-user' artifacts/w.xml
+  dump; grep -q 'yq-user' artifacts/w.xml
 }
 
 adb uninstall $PKG >/dev/null 2>&1
@@ -176,7 +184,7 @@ if probe_after_update; then :; else
 fi
 cat artifacts/verify.json
 adb exec-out screencap -p > artifacts/after-update.png
-session_probe() { CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { const ks = Object.keys(localStorage).filter(k => /auth-token|supabase/i.test(k)); const k = ks[0]; let has = false, exp = null; if (k) { try { const v = JSON.parse(localStorage.getItem(k)); const s2 = v && (v.access_token ? v : (v.currentSession || {})); has = !!(s2 && s2.access_token); exp = s2 && s2.expires_at || null; } catch (e) { has = !!localStorage.getItem(k); } } return { key: k || null, hasToken: has, expiresAt: exp }; })()"; }
+session_probe() { CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { const ks = Object.keys(localStorage).filter(k => k === 'yaqeen.auth' || /^sb-.*-auth-token/.test(k)); const k = ks[0]; let has = false, exp = null; if (k) { try { const v = JSON.parse(localStorage.getItem(k)); const s2 = v && (v.access_token ? v : (v.currentSession || {})); has = !!(s2 && s2.access_token); exp = s2 && s2.expires_at || null; } catch (e) { has = !!localStorage.getItem(k); } } return { key: k || null, hasToken: has, expiresAt: exp }; })()"; }
 # defined above its first call: it was called at line 163 and defined at 168, so every run printed
 # "session_probe: not found" and both session rows failed for a reason that was not the app.
 measured artifacts/session-after.json session_probe || true
