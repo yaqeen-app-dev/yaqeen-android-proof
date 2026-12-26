@@ -79,7 +79,8 @@ const screenNow = async () => {
   }))()`);
   if (probe.account) return 'account';
   if (probe.auth) return 'auth';
-  if (probe.hasSession) return 'session-without-account-screen';
+  // A session with neither form on screen is the HOME screen, which is where signing in is supposed to land.
+  if (probe.hasSession) return 'signed-in-elsewhere';
   return 'other';
 };
 const press = async (label) => ev(`(() => {
@@ -145,7 +146,10 @@ async function signIn(user, pass, label) {
   await press('دخول');
   // wait for the ACCOUNT screen, not for a word that is on every screen
   for (let i = 0; i < 20; i++) {
-    if ((await screenNow()) === 'account') return 'signed-in';
+    // 'signed-in-elsewhere' is a session with no form on screen: that is home, which is the right place to
+    // land. Run 51973286074 called it a failure because the probe only knew two screens.
+    const where = await screenNow();
+    if (where === 'account' || where === 'signed-in-elsewhere') return 'signed-in';
     await sleep(1000);
   }
   const where = await screenNow();
