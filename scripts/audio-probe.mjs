@@ -79,9 +79,13 @@ window.__audioProbe = (function(){
       if (!el) return 'missing';
       el.scrollIntoView({ block: 'center' }); el.click(); return 'opened';
     },
+    // Prefer a real control. A row's own div carries the button's text as part of its innerText, so a
+    // plain search found the row first and clicked a div with no handler: the stories row pressed
+    // «حكاية الفيل ... استمع» and the app never heard it, which the probe then reported as silence.
     pressLabel(label) {
-      const el = [...document.querySelectorAll('button,[role=button],a[href],div,span,li')]
-        .filter(vis).find(e => txt(e) === label);
+      const all = [...document.querySelectorAll('button,[role=button],a[href]')].filter(vis);
+      const loose = [...document.querySelectorAll('div,span,li')].filter(vis);
+      const el = all.find(e => txt(e) === label) || loose.find(e => txt(e) === label);
       if (!el) return 'missing';
       el.scrollIntoView({ block: 'center' }); el.click(); return txt(el);
     },

@@ -510,7 +510,7 @@ jobs:
             # than passing quietly, because "not driven" and "nothing played" are different facts.
             AUDIO_ENTRY='قرّاء العالم' AUDIO_CTRL='عبد الباسط عبد الصمد · مرتل' sh scripts/audio-probe.sh 9223 artifacts/audio-reciter || echo "audio probe (قرّاء العالم) did not produce a verdict" >> artifacts/harness-failed.txt
             AUDIO_ENTRY='التجويد عملياً' AUDIO_CTRL='استمع' sh scripts/audio-probe.sh 9223 artifacts/audio-tajweed || echo "audio probe (التجويد عملياً) did not produce a verdict" >> artifacts/harness-failed.txt
-            AUDIO_ENTRY='حكايات صوتية للصغار' AUDIO_CTRL='حكاية الفيل سورة الفيل ١٠٥ استمع' sh scripts/audio-probe.sh 9223 artifacts/audio-stories || echo "audio probe (حكايات صوتية للصغار) did not produce a verdict" >> artifacts/harness-failed.txt
+            AUDIO_ENTRY='حكايات صوتية للصغار' AUDIO_CTRL='استمع' sh scripts/audio-probe.sh 9223 artifacts/audio-stories || echo "audio probe (حكايات صوتية للصغار) did not produce a verdict" >> artifacts/harness-failed.txt
             adb logcat -d > artifacts/logcat.txt 2>&1 || true
             # logcat, ANR traces and the crash buffer were written to artifacts and never printed, so
             # a debugging pass had to ask for a file it could not reach. Whatever a check produces
