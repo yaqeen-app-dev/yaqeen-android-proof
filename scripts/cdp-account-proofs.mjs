@@ -165,8 +165,19 @@ const main = async () => {
 
   // 1. change the password
   const NEWP = 'Np' + Math.random().toString(36).slice(2, 10) + '!7';
-  await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(1000);
-  const at = await screenNow();
+  // REACHING THE ACCOUNT SCREEN. «المزيد» then «حسابي» left the app where it was in run 51975554394, so the
+  // driver asks the app to go there the way the app itself navigates, then falls back to the two presses.
+  await ev("(function(){ if (typeof window.__yaqeenGo === 'function') { window.__yaqeenGo({ name: 'account' }); return 'went'; } return 'no-hook'; })()");
+  await sleep(1200);
+  let at = await screenNow();
+  if (at !== 'account') {
+    await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(1000);
+    at = await screenNow();
+  }
+  if (at !== 'account') {
+    const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button],a')].map((b) => (b.innerText || b.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 30))");
+    console.log('after asking for the account screen, these are on it: ' + labels);
+  }
   let passwordChanged = false;
   if (at !== 'account') {
     // ONE row for this proof, not two: the earlier version wrote a row here and then wrote another one below,
