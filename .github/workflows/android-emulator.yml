@@ -404,14 +404,10 @@ jobs:
             sh scripts/tts-probe.sh artifacts
             echo "== cold start (read-only)"
             sh scripts/cold-start.sh artifacts
-            echo "== memory while it runs: three samples two minutes apart"
-            # A single dumpsys after launch says what the app costs when idle. These three say whether
-            # it grows while it is being used, which is the question the soak answers over hours.
-            for _m in 1 2 3; do
-              sleep 120
-              adb shell dumpsys meminfo com.yaqeen.app > "artifacts/meminfo-$_m.txt" 2>&1 || true
-              echo "sample $_m: $(grep -m1 'TOTAL' "artifacts/meminfo-$_m.txt" || echo 'no TOTAL line')"
-            done
+            # Three memory samples, two minutes apart. In a script file, not inline: the runner executes
+            # script: one line at a time, and this loop inline aborted the whole job before the sweep ran
+            # (run 51949507449 produced no hub-flow.txt for exactly that reason). Moved after the sweep too,
+            # so six minutes of sleeping cannot stand between the install and the thing being measured.
             echo "== hub sweep"
             # The sweep runs first because it is what clears onboarding: a freshly installed app sits
             # on the welcome screen, and the audio probe cannot reach the listening screen from there
@@ -434,6 +430,8 @@ jobs:
             adb shell ls -l /data/anr 2>&1 | head -40 || true
             echo "== crash buffer"
             adb logcat -b crash -d 2>&1 | tail -200 || true
+            echo "== memory while it runs: three samples two minutes apart"
+            sh scripts/mem-samples.sh artifacts 3 120
 
       - uses: actions/upload-artifact@v4
         if: always()
