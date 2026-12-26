@@ -51,3 +51,21 @@ WorldKhatma -2, HowToPray -154, HadithLib +10 are all minifier churn. None of th
 between `878cea5` and `ec1ef04` (`git diff` empty for each), and each chunk's set of string literals is
 identical on both sides; only the terser-assigned identifiers and the content-hashed filenames differ, because
 the entry chunk's export table shifted.
+
+## Who reads bundle.txt (audited 26 Dec 2026, when the prose block was removed)
+
+`bundle.txt` used to carry a hand-written block under its first line. It is now the machine line only, and its
+content lives in `PROVENANCE.txt`. Every mention of `bundle.txt` in the repository, the workflows and the
+scripts was checked, because a file that quietly lost a block breaks any reader that was parsing the part that
+went away:
+
+| Reader | What it does | Affected? |
+| --- | --- | --- |
+| `scripts/version-check.sh:30` | `sed -n 's/^app \([0-9][0-9.]*\),.*/\1/p' bundle.txt \| head -1` - the only parser | No: anchored at `^app `, takes the first match, reads nothing past line 1 |
+| `.github/workflows/android-emulator.yml:63` | `cat bundle.txt` in a "show what will be installed" step | Display only, no assertion; prints one line now instead of nineteen |
+| `.github/workflows/android-emulator.yml:308` | `head -3 bundle.txt` in the same kind of display step | Display only; used to show the app line plus two prose lines, now shows the app line |
+| `README.md:11` | a table describing the file | No |
+
+So nothing parses past line 1, and `sh scripts/version-check.sh` on the 1.1.14 deposit prints
+"expected version 1.1.14 (from bundle.txt)". One consequence worth knowing when reading old run logs: the two
+display steps above print less than they did before 1.1.14, so a shorter emulator log is expected, not a loss.
