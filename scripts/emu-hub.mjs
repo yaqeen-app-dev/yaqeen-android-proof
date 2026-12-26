@@ -34,6 +34,25 @@ export function textHash(s) {
 //   fpChanged      the fingerprint changed AND the screen had already stopped changing before the press
 //   numericCredit  the text changed without the fingerprint changing, and the change is not a clock
 const CLOCK = /[0-9\u0660-\u0669]{1,2}:[0-9\u0660-\u0669]{2}(?::[0-9\u0660-\u0669]{2})?/g;
+
+// WHAT IS NOT THE SCREEN'S OWN CONTROL.
+// Run 51957332137 came back 135 EXERCISED and 132 of them were credited by the same press on the floating
+// assistant button: its Arabic label is 39 characters, so it slipped under the 40-character control limit and
+// sat first in the list on every screen, and opening the assistant sheet changes the text by more than 20
+// characters - which the classifier read as the screen answering. Run 51951752507 had the same hole in
+// English, where 48 rows were credited by pressing the «Home» tab: the excluded-tab list held the Arabic tab
+// names only, so the English ones were swept as hub entries and the tab bar counted as a control. Both lists
+// are now in one place, in both languages, and both are tested by name below.
+export const TAB_LABELS = ['رجوع', 'Back', 'الرئيسية', 'القرآن', 'الصلاة', 'الأذكار', 'المزيد', 'More', 'إغلاق', 'Close', 'الأقسام', 'Sections', 'Home', 'Quran', 'Prayer', 'Adhkar', 'Dhikr'];
+// No \b after the Arabic alternatives: JavaScript's word boundary is ASCII, so /المساعد\b/ never matches a
+// label made of Arabic letters, and the first version of this fix passed the English case and failed the Arabic
+// one - caught by the self-test below before any run, which is the only reason it is not in a third sweep.
+export const GLOBAL_LABEL = /^(مساعد الميزات|المساعد|Assistant)/;
+export const isGlobalLabel = (t) => {
+  const s0 = String(t || '').replace(/\s+/g, ' ').trim();
+  if (!s0) return false;
+  return TAB_LABELS.includes(s0) || GLOBAL_LABEL.test(s0);
+};
 export const stripClocks = (s) => normText(s).replace(CLOCK, '⏱');
 
 export function decide(before, after) {
@@ -115,7 +134,28 @@ if (process.argv.includes('--classifier-self-test')) {
   let n = 0;
   const slow = await settle(async () => 'v' + (n++), 300, 50);
   if (slow.stable) { console.error('SELFTEST FAIL: settle called a never-settling screen stable'); fail++; }
-  console.log(fail ? `CLASSIFIER SELF-TEST FAILED: ${fail}` : 'CLASSIFIER SELF-TEST PASSED: text hash catches equal-length changes, sig changes count, null sigs do not, settle stops on stability and reports a screen that never settles');
+  // The two strings that hollowed two sweeps, plus the ones that must still count as real controls.
+  const globalCases = [
+    ['المساعد: اكتب ما تريد وسأدلك على الشاشة', true, 'the Arabic assistant button that credited 132 rows'],
+    ['Assistant: type what you want and I will take you there', true, 'the English assistant button'],
+    ['Home', true, 'the English home tab that credited 48 rows'],
+    ['الرئيسية', true, 'the Arabic home tab'],
+    ['قرّاء العالم', false, 'a real hub entry'],
+    ['العمل دون إنترنت', false, 'a real hub entry'],
+    ['Abdul Basit Murattal', false, 'a real control on a screen'],
+  ];
+  for (const [label, want, why] of globalCases) {
+    if (isGlobalLabel(label) !== want) { console.error('SELFTEST FAIL: ' + why + ' should be global=' + want + ' but isGlobalLabel said ' + isGlobalLabel(label)); fail++; }
+  }
+  if (fail === 0) console.log('classifier self-test: ' + globalCases.length + ' global/tab cases behaved');
+  console.log(fail ? `CLASSIFIER SELF-TEST FAILED: ${fail}` : 'CLASSIFIER SELF-TEST PASSED: text hash catches equal-length changes, sig changes count, null sigs do not, settle stops on stability and reports a screen that never settles, and the assistant button and the tab bar are not controls in either language');
+  // The arithmetic behind the defect, so the next person can check it without an emulator: the Arabic
+  // assistant label is 39 characters and the English one 54, against a control limit of 40.
+  const arFab = 'المساعد: اكتب ما تريد وسأدلك على الشاشة';
+  const enFab = 'Assistant: type what you want and I will take you there';
+  console.log('assistant label lengths: ar=' + arFab.length + ' en=' + enFab.length + ' (the old 40-character control limit is why only the Arabic one became a control)');
+  if (arFab.length > 40) { console.error('SELFTEST FAIL: the Arabic assistant label is no longer the 39-character string this defect was diagnosed on'); fail++; }
+  if (!(isGlobalLabel(arFab) && isGlobalLabel(enFab))) { console.error('SELFTEST FAIL: a global control would still be pressable'); fail++; }
   process.exit(fail ? 1 : 0);
 }
 
@@ -215,7 +255,10 @@ async function backToHub(label) {
         await evaluate("(function(){location.href='https://localhost/';return 'reload';})()");
         await new Promise((r) => setTimeout(r, 6000));
         // A reload throws away the injected helper, so put it back before anything else uses it.
-        await evaluate(HELPER);
+        const HELPER_JS = HELPER
+  .replace('__TAB_LABELS__', JSON.stringify(TAB_LABELS))
+  .replace('__GLOBAL_RE__', GLOBAL_LABEL.toString());
+await evaluate(HELPER_JS);
         await new Promise((r) => setTimeout(r, 1500));
         took.push('reload');
         console.log('helper re-injected after reload at ' + label);
@@ -271,6 +314,9 @@ console.log('bridge available: ' + bridge);
 
 const HELPER = `
 window.__hubSweep = (function () {
+  const TAB_LABELS_JS = __TAB_LABELS__;
+  const GLOBAL_RE_JS = __GLOBAL_RE__;
+  const isGlobalLabelJS = (t) => { const s0 = String(t || '').replace(/\\s+/g, ' ').trim(); return !!s0 && (TAB_LABELS_JS.includes(s0) || GLOBAL_RE_JS.test(s0)); };
   const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
     return r.width > 8 && r.height > 8 && s.display !== 'none' && s.visibility !== 'hidden'; };
   // Anything that would leave the app: a control inside a link to another origin. Pressing one hands
@@ -287,11 +333,19 @@ window.__hubSweep = (function () {
   };
   const txt = (el) => (el.innerText || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
   const DANGER = /حذف|مسح|خروج|إلغاء الاشتراك|إعادة تعيين|تسجيل الخروج/;
-  const TABS = ['رجوع','Back','الرئيسية','القرآن','الصلاة','الأذكار','المزيد','More','إغلاق','Close','الأقسام','Sections'];
+  const TABS = __TAB_LABELS__;
+  // A global control is not this screen's control: the assistant button is on every screen, and pressing it
+  // opens a sheet whose text change the classifier used to read as the screen answering (run 51957332137:
+  // 132 of 135 rows). The tab bar is navigation. Neither may be pressed or credited.
+  const isGlobal = (el) => {
+    if (el.closest && el.closest('[data-testid="bot-fab"]')) return true;
+    if (el.closest && el.closest('nav')) return true;
+    return isGlobalLabelJS(txt(el)) || isGlobalLabelJS(el.getAttribute('aria-label') || '');
+  };
   return {
     entries() {
-      const els = [...document.querySelectorAll('button,[role=button],a[href]')].filter(el => vis(el) && !offOrigin(el));
-      return els.map(txt).filter(t => t && !TABS.includes(t) && !t.startsWith('مساعد الميزات'));
+      const els = [...document.querySelectorAll('button,[role=button],a[href]')].filter(el => vis(el) && !offOrigin(el) && !isGlobal(el));
+      return els.map(txt).filter(t => t && !isGlobalLabelJS(t));
     },
     open(label) {
       const el = [...document.querySelectorAll('button,[role=button],a[href]')].filter(vis).find(e => txt(e) === label);
@@ -327,20 +381,24 @@ window.__hubSweep = (function () {
     state() {
       const body = (document.body.innerText || '').replace(/\\s+/g, ' ').trim();
       const ctrls = [...document.querySelectorAll('button,[role=button],input,select,textarea,div,span,li,a')]
-        .filter(el => vis(el) && getComputedStyle(el).cursor === 'pointer' && !offOrigin(el))
+        .filter(el => vis(el) && getComputedStyle(el).cursor === 'pointer' && !offOrigin(el) && !isGlobal(el))
         // The elements are turned into {el, t} here: without this the filter below reads .t on an
         // Element, every control is dropped, and the whole run reports zero controls on every screen.
         .map(el => ({ el, t: txt(el) }))
-        .filter(o => o.t && o.t.length <= 40 && !DANGER.test(o.t) && !TABS.includes(o.t) && !o.t.startsWith('مساعد الميزات'))
+        // Identity, not label length: the assistant button's Arabic label is 39 characters and its English one
+        // is 54, which is the only reason the same defect appeared in one language and not the other.
+        .filter(o => o.t && o.t.length <= 60 && !DANGER.test(o.t) && !isGlobalLabelJS(o.t) && !isGlobal(o.el))
         .slice(0, 6)
         .map(o => o.t);
       return { body, ctrls };
     },
     press(label) {
+      if (isGlobalLabelJS(label)) return 'global';
       const el = [...document.querySelectorAll('button,[role=button],input,select,textarea,div,span,li,a')]
         .filter(el => vis(el) && getComputedStyle(el).cursor === 'pointer')
         .find(e => txt(e) === label);
       if (!el) return 'missing';
+      if (isGlobal(el)) return 'global';
       if (offOrigin(el)) return 'external';
       el.scrollIntoView({ block: 'center' }); el.click(); return 'pressed';
     },
@@ -497,6 +555,17 @@ for (const name of names) {
       const settled = await settle(async () => (await evaluate('(document.body.innerText||"").replace(/\\s+/g," ").trim()')).result?.result?.value || '');
       const post = await readState();
       const after = { ...post, text: settled.text, hash: textHash(settled.text), len: normText(settled.text).length, sig: await sigOf(), stableBefore: pre.stable };
+      // NAVIGATION IS NOT A FEATURE ANSWERING. A press that lands back on the hub moved the app somewhere else;
+      // it did not exercise the screen. Counting it is how 48 rows in run 51951752507 were credited by pressing
+      // the Home tab, and how a sweep can look green while proving nothing about the screen it named.
+      const hubAfter = (await evaluate(HUB_JS)).result?.result?.value?.hub === true;
+      if (hubAfter) {
+        rec.pressed.push({ c, credited: [], navigated: 'hub', settleMs: settled.ms, settled: settled.stable, stableBefore: pre.stable });
+        console.log('press navigated to the hub, no credit: ' + c);
+        await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`);
+        await new Promise((r) => setTimeout(r, 800));
+        continue;
+      }
       const d = decide(before, after);
       rec.pressed.push({ c, credited: d.credited, settleMs: settled.ms, settled: settled.stable, stableBefore: pre.stable });
       if (d.exercised) { changed++; rec.credited = d.credited; break; }
@@ -576,8 +645,12 @@ for (const name of names) {
 
   rows.push(rec);
   const tried = (rec.pressed || []).map((q) => `${q.c}(${(q.credited || []).join('+') || 'no-credit'}; settle=${q.settleMs}ms${q.settled === false ? ',NEVER-SETTLED' : ''}${q.stableBefore === false ? ',NOT-STABLE-BEFORE' : ''})`).join('; ');
+  // Which control earned the verdict, on every row and not only on the opened ones: 132 rows credited by one
+  // global button was invisible in the summary and obvious the moment the detail was read.
+  const creditedBy = (rec.pressed || []).filter((q) => (q.credited || []).length).map((q) => q.c);
   const line = `${rec.verdict === 'FAIL' ? 'FAIL' : 'PASS'} row hub:${name} ${rec.verdict} len=${rec.len} controls=${rec.controls}`
-    + (rec.verdict === 'OPENED' ? ` | pressed: ${tried || 'none'}` : '');
+    + (rec.verdict === 'EXERCISED' ? ` | by: ${creditedBy.join(' + ') || (rec.controlRow ? 'named-control' : 'none')}` : '')
+    + (rec.verdict === 'OPENED' || rec.verdict === 'EXERCISED' ? ` | pressed: ${tried || 'none'}` : '');
   flow.push(rec.verdict === 'FAIL'
     ? `${line} | screen: ${(state.body || '').replace(/\\s+/g, ' ').slice(0, 140)} | note: ${rec.note || ''}`
     : line);

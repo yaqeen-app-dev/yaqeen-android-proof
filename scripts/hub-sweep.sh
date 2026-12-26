@@ -111,5 +111,15 @@ while [ "$j" -le 30 ]; do
   j=$((j + 1))
 done
 
+# The classifier is proved before it is trusted with 136 screens: the assistant button and the tab bar must not
+# be controls in either language, and a screen that never settles must not be called stable. If this fails the
+# sweep does not run at all, because a sweep with a broken classifier is worse than no sweep - run 51957332137
+# came back 135 of 136 exercised on the strength of one global button.
+if ! node scripts/emu-hub.mjs --classifier-self-test > "$OUT/classifier-selftest.txt" 2>&1; then
+  cat "$OUT/classifier-selftest.txt"
+  echo "FAIL row hub:selftest the classifier self-test failed, so the sweep was not run | see classifier-selftest.txt" >> "$OUT/hub-flow.txt"
+  exit 0
+fi
+cat "$OUT/classifier-selftest.txt"
 timeout 1500 node scripts/emu-hub.mjs "$PORT" "$OUT" 2>&1 | tee "$OUT/hub.log"
 exit 0
