@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import { loadExpectations, checkScreen } from './reading-check.mjs';
 import { languageVerdict, localeVerdict } from './lang-match.mjs';
+import { fillHelper } from './helper-inject.mjs';
 
 // ---- the classifier, as pure functions so they can be proved without an emulator -------------------
 // The old rule compared the LENGTH of the body text before and after a press, after a fixed 800ms, and
@@ -255,9 +256,16 @@ async function backToHub(label) {
         await evaluate("(function(){location.href='https://localhost/';return 'reload';})()");
         await new Promise((r) => setTimeout(r, 6000));
         // A reload throws away the injected helper, so put it back before anything else uses it.
-        const HELPER_JS = HELPER
-  .replace('__TAB_LABELS__', JSON.stringify(TAB_LABELS))
-  .replace('__GLOBAL_RE__', GLOBAL_LABEL.toString());
+        const filled = fillHelper(HELPER, TAB_LABELS, GLOBAL_LABEL);
+if (!filled.ok) {
+  // A helper that never loaded is not a hub with no entries. Say which it was, in the artifact and in the row.
+  fs.writeFileSync(outDir + '/helper-inject.txt', filled.why + '\n');
+  fs.writeFileSync(outDir + '/hub-flow.txt', 'FAIL row hub:helper ' + filled.why + '\n');
+  console.error('helper injection failed: ' + filled.why);
+  ws.close();
+  process.exit(1);
+}
+const HELPER_JS = filled.code;
 await evaluate(HELPER_JS);
         await new Promise((r) => setTimeout(r, 1500));
         took.push('reload');
