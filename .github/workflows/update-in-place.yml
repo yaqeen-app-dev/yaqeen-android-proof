@@ -2,7 +2,11 @@ name: update-in-place
 
 # Proves the one thing a family phone needs and no browser test can show: a new build installs over
 # the installed app instead of demanding an uninstall, and the account and its data are still there
-# afterwards. update-A.apk and update-B.apk are the same app at two different commits, both signed
+# afterwards. update-A.apk is the IMMEDIATE PREDECESSOR of app-release.apk, not an ancient build:
+# until 26 Dec it was 1.0.1 (versionCode 2), which cannot sign in at all, so sign_in_on_A could never
+# pass and the run measured nothing while looking like it measured the update. 1.1.14 (124) is a build
+# whose sign-in path the gate has driven, so the journey is the one a user actually takes.
+# Both are signed with the same upload key, which is what makes an install-over possible at all.
 # with the project's one stable key (docs/signing.md). Android refuses `install -r` when the signers
 # differ, so the install itself is the signature proof.
 on:

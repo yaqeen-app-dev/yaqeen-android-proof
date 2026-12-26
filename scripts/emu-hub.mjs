@@ -161,6 +161,17 @@ const sendCdp = (method, params) => new Promise((ok) => {
 // «الأقسام» was true on the offline-mode screen too, which stranded two runs: the sweep believed it
 // was home, open() then failed, and every later row was "entry not found". The hub's own subtitle is
 // unique to it, and the control count is something no feature screen can fake.
+// The five rows where "it opened" tells you nothing (passes/emulator-requirements-1.1.15.md section 2).
+// Each names the control that has to be driven and what has to be recorded; the browser answers on 1.1.15 are
+// in the requirements file and are not repeated here, because a device number must not be seeded with them.
+const CONTROL_ROWS = {
+  'خطوات الصلاة بالصوت': { kind: 'next', control: 'التالي' },
+  'بطاقات الوضوء والصلاة للأطفال': { kind: 'next', control: 'التالي' },
+  'الوضوء (خطوات مصورة)': { kind: 'next', control: 'التالي' },
+  'المصحف ثلاثي الأبعاد': { kind: 'select', value: '106' },
+  'دفتر الدروس': { kind: 'type', fields: [['العنوان', 'درس من الرحلة'], ['الملاحظة', 'ملاحظة عن الصبر']], save: 'حفظ', reload: true },
+};
+
 const EXPECT = (() => {
   try { return loadExpectations(new URL('../passes/reading-expectations.json', import.meta.url)); } catch { return {}; }
 })();
@@ -331,6 +342,30 @@ window.__hubSweep = (function () {
       if (offOrigin(el)) return 'external';
       el.scrollIntoView({ block: 'center' }); el.click(); return 'pressed';
     },
+    // §2 primitives: the two rows that "opened" tells you nothing about need a way to pick an option and a
+    // way to type. Both read their own work back, because a fill that never reached the field looks exactly
+    // like a dead screen (the browser's own near-miss on the notebook row).
+    setSelect(label, value) {
+      const sels = [...document.querySelectorAll('select')].filter(vis);
+      const el = sels.find(e => (e.getAttribute('aria-label') || e.name || '').includes(label)) || sels[0];
+      if (!el) return { ok: false, why: 'no select on screen' };
+      el.value = String(value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return { ok: el.value === String(value), value: el.value, options: el.options ? el.options.length : 0 };
+    },
+    typeInto(label, text) {
+      const fields = [...document.querySelectorAll('input,textarea')].filter(vis)
+        .filter(e => !/^(checkbox|radio|hidden)$/.test(e.type || ''));
+      const el = fields.find(e => ((e.getAttribute('aria-label') || e.placeholder || e.name || '') + ' ' + (e.labels && e.labels[0] ? e.labels[0].innerText : '')).includes(label)) || fields[0];
+      if (!el) return { ok: false, why: 'no field on screen' };
+      const setter = Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value')?.set;
+      if (setter) setter.call(el, text); else el.value = text;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      el.focus();
+      return { ok: el.value === text, readBack: el.value, chars: el.value.length };
+    },
     go() {
       if (typeof window.__yaqeenGo === 'function') { try { window.__yaqeenGo({ name: 'more' }); return 'bridge'; } catch (e) {} }
       const el = [...document.querySelectorAll('button,[role=button],a,div,span')].filter(vis).find(e => /^(المزيد|More)$/.test(txt(e)) || /^(المزيد|More)$/.test(e.getAttribute('aria-label') || ''));
@@ -457,6 +492,60 @@ for (const name of names) {
   if (content.known && content.missing.length) {
     rec.verdict = 'BROKEN';
     rec.note = `content missing: ${content.missing.length} of ${content.checked} frozen string(s) absent, first: ${String(content.missing[0]).slice(0, 90)}`;
+  }
+
+  // A row with a named control is driven by that control, not by whatever happens to be pressed first.
+  const spec = CONTROL_ROWS[name];
+  if (spec) {
+    const beforeText = normText(state.body);
+    const detail = { kind: spec.kind, steps: [] };
+    if (spec.kind === 'next') {
+      const r = (await evaluate(`window.__hubSweep.press(${JSON.stringify(spec.control)})`)).result?.result?.value || 'missing';
+      detail.steps.push({ press: spec.control, result: r });
+      await new Promise((res) => setTimeout(res, 1200));
+    } else if (spec.kind === 'select') {
+      const r = (await evaluate(`window.__hubSweep.setSelect('', ${JSON.stringify(spec.value)})`)).result?.result?.value;
+      detail.steps.push({ setSelect: spec.value, result: r });
+      if (!r || r.ok !== true) { rec.verdict = 'HOLLOW'; rec.note = 'the surah select did not take the value: ' + JSON.stringify(r); }
+      await new Promise((res) => setTimeout(res, 1200));
+    } else if (spec.kind === 'type') {
+      let typed = 0;
+      for (const [label, text] of spec.fields) {
+        const r = (await evaluate(`window.__hubSweep.typeInto(${JSON.stringify(label)}, ${JSON.stringify(text)})`)).result?.result?.value;
+        detail.steps.push({ typeInto: label, result: r });
+        if (r && r.ok === true) typed++;
+      }
+      // The browser's own near-miss: a fill that never reached the field looks exactly like a dead screen.
+      // If the fields did not take the text, this is a harness failure (HOLLOW), not a broken screen.
+      if (typed !== spec.fields.length) {
+        rec.verdict = 'HOLLOW';
+        rec.note = `the fill did not reach ${spec.fields.length - typed} of ${spec.fields.length} field(s) - not pressing ${spec.save} on an empty form`;
+      } else {
+        const r = (await evaluate(`window.__hubSweep.press(${JSON.stringify(spec.save)})`)).result?.result?.value || 'missing';
+        detail.steps.push({ press: spec.save, result: r });
+        await new Promise((res) => setTimeout(res, 1500));
+        if (spec.reload) {
+          await evaluate("(function(){location.href='https://localhost/';return 'reload';})()");
+          await new Promise((res) => setTimeout(res, 6000));
+          await evaluate(HELPER);
+          await new Promise((res) => setTimeout(res, 1500));
+          await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`);
+          await new Promise((res) => setTimeout(res, 1200));
+        }
+      }
+    }
+    const afterState = (await evaluate('JSON.stringify(window.__hubSweep.state())')).result?.result?.value;
+    const afterParsed = JSON.parse(afterState || '{"body":"","ctrls":[]}');
+    detail.before = beforeText.slice(0, 200);
+    detail.after = normText(afterParsed.body).slice(0, 200);
+    detail.beforeLen = beforeText.length;
+    detail.afterLen = normText(afterParsed.body).length;
+    rec.controlRow = detail;
+    if (rec.verdict !== 'HOLLOW') {
+      rec.verdict = detail.before !== detail.after ? 'EXERCISED' : 'HOLLOW';
+      if (rec.verdict === 'HOLLOW') rec.note = 'the screen text is identical before and after the named control was driven';
+      else rec.credited = ['named-control'];
+    }
   }
 
   rows.push(rec);
