@@ -108,6 +108,20 @@ STARTS=$(cnt -iE 'createTrack_l|AudioTrack.*(start|create)|MediaCodec.*(configur
 # saying paused:[false].
 ELS=$(grep -o '"audioEls":[0-9]*' "$OUT/.press.out" 2>/dev/null | tail -1 | cut -d: -f2)
 PAUSED=$(grep -o '"paused":\[[^]]*\]' "$OUT/.press.out" 2>/dev/null | tail -1 | sed 's/^"paused"://')
+# The same rule as the counter, for every derived value: if the app's own state did not parse, PLAYED and
+# SILENT are equally meaningless, so no verdict is written. An empty paused array is not [false] - it means
+# there is no audio element to ask about, and reading it as "not playing" would turn a missing fact into a
+# quiet SILENT.
+if [ -z "${ELS:-}" ]; then
+  rm -f "$V"
+  echo "HARNESS: audioEls did not parse out of the app state - no verdict written" >&2
+  exit 5
+fi
+if [ -z "${PAUSED:-}" ] && [ "${ELS:-0}" -gt 0 ]; then
+  rm -f "$V"
+  echo "HARNESS: audioEls=$ELS but no paused state was read - no verdict written" >&2
+  exit 5
+fi
 PLAYING_ELEMENT=0
 case "${ELS:-0}" in ''|0) ;; *) case "$PAUSED" in *false*) PLAYING_ELEMENT=1 ;; esac ;; esac
 say "start-class-new-lines=$STARTS audioEls=${ELS:-unknown} paused=${PAUSED:-unknown}"
