@@ -48,6 +48,12 @@ const press = async (labels) => (await evaluate(`(() => {
 const body = async () => (await evaluate("document.body.innerText.replace(/\\s+/g,' ')")).value || '';
 
 const log = [];
+const fail = async (why, code) => {
+  const screen = (await body()).slice(0, 200);
+  console.log(JSON.stringify({ mode, deviceLocale, ok: false, why, screen, steps: log }));
+  console.error(why + ' | screen: ' + screen);
+  process.exit(code);
+};
 
 // PREFLIGHT, before the app is touched. Every fault this row has produced so far would have died here in
 // four seconds instead of costing a twenty-minute emulator round: press() returning an envelope instead of
@@ -101,8 +107,7 @@ const waitFor = async (needles, tries = 24) => {
 const pf = await preflight();
 if (pf.length) { console.error('PREFLIGHT FAILED: ' + pf.join('; ')); process.exit(10); }
 if (!(await waitFor(['أهلاً بك في يقين', 'Welcome to Yaqeen']))) {
-  console.error('not on the first-run welcome screen: ' + (await body()).slice(0, 160));
-  process.exit(4);
+  await fail('not on the first-run welcome screen', 4);
 }
 // The real order, from src/screens/Onboarding.tsx: step 0 welcome, step 1 language, step 2 city, step 3
 // method. «تخطي» exists on steps 0 and 2 only; «ابدأ» exists on step 3 only. The first version pressed a city
@@ -116,13 +121,11 @@ const wantLang = deviceLocale.toLowerCase().startsWith('ar') ? 'ar' : deviceLoca
 console.log('device locale: ' + deviceLocale + ' | app language: ' + appLang + ' | expected: ' + (wantLang || 'unknown'));
 if (wantLang && appLang !== wantLang) { console.error('LANGUAGE MISMATCH: the device is ' + deviceLocale + ' and the app came up in ' + appLang); process.exit(11); }
 if (!(await waitFor(['اختر اللغة', 'Choose your language', 'Language'], 40))) {
-  console.error('step 1 (language) never appeared; screen: ' + (await body()).slice(0, 160));
-  process.exit(5);
+  await fail('step 1 (language) never appeared', 5);
 }
 log.push('step1: ' + (await press(['التالي', 'Next'])));
-if (!(await waitFor(['اختر مدينتك', 'Choose your city', 'ابحث عن مدينتك', 'Search for your city'], 40))) {
-  console.error('step 2 (city) never appeared; screen: ' + (await body()).slice(0, 160));
-  process.exit(6);
+if (!(await waitFor(['حدد موقعك', 'Set your location', 'أو اختر مدينة', 'Or pick a city'], 40))) {
+  await fail('step 2 (city) never appeared', 6);
 }
 const door = mode === 'start' ? ['ابدأ', 'Start'] : ['تخطي', 'Skip'];
 let pressed;
@@ -131,15 +134,14 @@ if (mode === 'skip') {
 } else {
   const city = await press(['القاهرة', 'Cairo']);
   log.push('step2 city: ' + city);
-  if (!String(city).startsWith('pressed')) { console.error('could not pick a city: ' + city); process.exit(7); }
-  if (!(await waitFor(['طريقة الحساب', 'calculation method', 'Method'], 40))) {
-    console.error('step 3 (method) never appeared; screen: ' + (await body()).slice(0, 160));
-    process.exit(8);
+  if (!String(city).startsWith('pressed')) { await fail('could not pick a city: ' + city, 7); }
+  if (!(await waitFor(['طريقة حساب المواقيت', 'Calculation method'], 40))) {
+    await fail('step 3 (method) never appeared', 8);
   }
   pressed = await press(door);
 }
 log.push('door ' + door.join('/') + ': ' + pressed);
-if (!String(pressed).startsWith('pressed')) { console.error('the door button was not on the screen: ' + pressed); process.exit(9); }
+if (!String(pressed).startsWith('pressed')) { await fail('the door button was not on the screen: ' + pressed, 9); }
 await sleep(2500);
 
 const after = await body();
@@ -161,6 +163,6 @@ const result = {
   bodyStart: after.slice(0, 200),
   steps: log,
 };
-console.log(JSON.stringify(result));
+console.log(JSON.stringify(Object.assign({ ok: true }, result)));
 ws.close();
 process.exit(wall ? 7 : (home && tabs.length >= 5 && result.tab_click_changed_screen ? 0 : 8));
