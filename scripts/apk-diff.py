@@ -22,6 +22,7 @@ Exit codes: 0 = compared (and, with --fail-on-removed, nothing removed), 1 = rem
 import hashlib
 import io
 import json
+import re
 import sys
 import zipfile
 
@@ -147,6 +148,25 @@ def known_removals(argv):
     return out
 
 
+def file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for block in iter(lambda: f.read(1 << 20), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def chunk_stem(path):
+    """A Vite chunk's name without its content hash: <Stem>-<hash>.js.
+
+    Two chunks can share a stem (this repo ships two called 'web'), so a stem is NOT an identity and the
+    lost/new lists must not be read as pairs by position.
+    """
+    base = path.rsplit('/', 1)[-1]
+    m = re.match(r'(.+)-[A-Za-z0-9_-]{8}\.(js|css)$', base)
+    return m.group(1) if m else base
+
+
 def main(argv):
     if '--self-test' in argv:
         return self_test()
@@ -164,8 +184,8 @@ def main(argv):
     if '--json' in argv:
         print(json.dumps(d, indent=1))
     else:
-        print('old %s: %d entries' % (old_path, d['old_entries']))
-        print('new %s: %d entries' % (new_path, d['new_entries']))
+        print('old %s: %d entries  sha256 %s' % (old_path, d['old_entries'], file_sha256(old_path)))
+        print('new %s: %d entries  sha256 %s' % (new_path, d['new_entries'], file_sha256(new_path)))
         lost_assets = [r for r in d['lost'] if r.get('kind') == 'asset']
         lost_chunks = [r for r in d['lost'] if r.get('kind') == 'chunk']
         print('\nLOST ASSETS (%d)  <- stable bytes that vanished: the finding' % len(lost_assets))
@@ -177,6 +197,24 @@ def main(argv):
         print('\nNEW CONTENT (%d)' % len(d['new_content']))
         for r in d['new_content']:
             print('  %10d  %s' % (r['size'], r['path']))
+
+        # Sizes are only comparable between two chunks with the same stem, and only trustworthy when that
+        # stem names ONE file on each side. On the 1.1.13 -> 1.1.14 deposit the reader paired 761 with 3380
+        # because both builds carry two chunks called 'web', and read a 4.4x growth that never happened.
+        def by_stem(rows):
+            g = {}
+            for r in rows:
+                g.setdefault(chunk_stem(r['path']), []).append(r['size'])
+            return g
+        so, sn = by_stem(lost_chunks), by_stem(d['new_content'])
+        amb = sorted(k for k in set(so) | set(sn) if len(so.get(k, [])) > 1 or len(sn.get(k, [])) > 1)
+        if amb:
+            print('\nAMBIGUOUS STEMS (%d)  <- a stem naming more than one chunk; do NOT pair the lists by position'
+                  % len(amb))
+            for k in amb:
+                print('  %-20s old %s -> new %s' % (
+                    k, ', '.join(str(s) for s in sorted(so.get(k, []))) or '-',
+                    ', '.join(str(s) for s in sorted(sn.get(k, []))) or '-'))
         print('\nrenamed (%d), moved in (%d) - same bytes, new name, not losses'
               % (len(d['renamed']), len(d['moved_in'])))
         print('\nCHANGED (%d)' % len(d['changed']))

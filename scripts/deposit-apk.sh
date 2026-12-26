@@ -23,7 +23,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 if git cat-file -e "HEAD:$OLD_APK" 2>/dev/null; then
   git show "HEAD:$OLD_APK" > "$TMP/old.apk"
-  echo "old: HEAD:$OLD_APK $(wc -c < "$TMP/old.apk") bytes"
+  echo "old: HEAD:$OLD_APK $(wc -c < "$TMP/old.apk") bytes  sha256 $(sha256sum "$TMP/old.apk" | cut -d' ' -f1)"
   echo
   echo "== manifest diff (fails on a lost asset unless docs/known-removals.txt excuses it) =="
   python3 scripts/apk-diff.py "$TMP/old.apk" "$NEW" --fail-on-removed --known-removals docs/known-removals.txt \
@@ -33,7 +33,15 @@ else
 fi
 
 cp "$NEW" "$OLD_APK"
-git add "$OLD_APK"
+echo
+echo "== artifact facts, read from the APK being deposited, never from a variable =="
+# version.txt and bundle.txt describe the APK they sit next to. Before 1.1.14 they were written by hand or by
+# an earlier build, so the 1.1.14 deposit shipped version.txt saying 1.1.13 and a bundle.txt naming 1.1.13's
+# chunk and source commit while the APK inside was 1.1.14 from ec1ef04. Generating them HERE means the local
+# build route and the CI route cannot diverge: whoever deposits, the facts come from the artifact.
+sh scripts/write-artifact-facts.sh "$OLD_APK"
+sh scripts/apk-provenance.sh "$OLD_APK"
+git add "$OLD_APK" version.txt bundle.txt PROVENANCE.txt
 git commit -m "$SUBJECT"
 echo
 echo "deposited $OLD_APK as: $(git log --oneline -1)"

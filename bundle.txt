@@ -1,17 +1,1 @@
-app 1.1.13, index-bJS7cy5p.js
-
-Built from source, for the record:
-  Source repository:  yaqeen-app-dev/yaqeen  (private)
-  Branch:             build/next-after-1.1.8
-  Commit:             878cea5 (the fast-forward of feat/lottie-guides onto the delivery tip f9b002d,
-                      then the version commit c6529b4, the i18n status commit 878cea5, and the
-                      lockfile commit b1a2ac6 which touches only package-lock's version field)
-  Built:              2026-12-25 15:43 EET (Africa/Cairo)
-  Package:            com.yaqeen.app, minSdk 23, targetSdk 36
-  sha256:             124c73cf457e47792b63adb7520eaccb5410e3f654ccf629c6a44d4866b1f42f
-  Size:               28599732 bytes
-  Signer SHA-256:     31:15:6B:63:E1:2A:09:4D:C3:41:16:C4:63:D5:44:6F:3F:B6:2A:17:95:A9:82:6F:92:4F:A1:0E:C5:22:FB:93
-  How it was built:   BUILD.md
-  Web bundle:         assets/public/assets/index-bJS7cy5p.js (vite --base=/)
-  Motion runtime:     assets/public/assets/lottie_light-pPe4wqvY.js, 169045 bytes
-  Motion guides:      assets/public/guides/salah-motion.json 500116, wudu-motion.json 392241
+app 1.1.14, index-BvxlnBRk.js
