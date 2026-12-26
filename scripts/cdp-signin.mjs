@@ -81,12 +81,24 @@ const hasPassword = async () => (await formShapes()).some((f) => f.type === 'pas
 // Fill the password field and the nearest text field to it, whatever the identifiers are.
 
 let signedIn = await hasSession();
+// Guest mode: the form lives on the Account screen. Two ways there, tried in order, because the bridge
+// only exists when the page was opened with ?tour=1 and an installed app never is: run 51932960739 came
+// back with "fields on the page: []", i.e. the screen was never opened at all, not that it was the wrong shape.
 if (!signedIn && !(await hasPassword())) {
-  // Guest mode: the form lives on the Account screen, so go there and sign in for real.
-  await evaluate("(() => { if (window.__yaqeenGo) window.__yaqeenGo({ name: 'account' }); return true; })()");
-  for (let i = 0; i < 12; i++) {
-    await sleep(600);
-    if (await hasPassword()) break;
+  const viaBridge = (await evaluate("(() => { if (window.__yaqeenGo) { window.__yaqeenGo({ name: 'account' }); return 'bridge'; } return 'none'; })()")).value;
+  for (let i = 0; i < 8; i++) { await sleep(600); if (await hasPassword()) break; }
+  if (!(await hasPassword())) {
+    // Press the account tab by its label, which is what a person does.
+    const viaTab = (await evaluate(`(() => {
+      const els = [...document.querySelectorAll('button,[role=button],a,div,span,li')].filter((e) => {
+        const b = e.getBoundingClientRect(); return b.width > 8 && b.height > 8;
+      });
+      const el = els.find((e) => /^(حسابي|الحساب|Account)$/.test((e.innerText || '').trim()));
+      if (!el) return 'no-tab';
+      el.scrollIntoView({ block: 'center' }); el.click(); return 'tab';
+    })()`)).value;
+    console.log('route to the account screen: bridge=' + viaBridge + ' tab=' + viaTab);
+    for (let i = 0; i < 12; i++) { await sleep(600); if (await hasPassword()) break; }
   }
 }
 if (signedIn) {
