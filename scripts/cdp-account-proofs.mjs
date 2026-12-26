@@ -18,6 +18,22 @@ const KEY = process.env.YQ_SUPABASE_KEY || 'sb_publishable_xDPoBNzljXcavPzX6Cwxh
 const U1 = process.env.YQ_E2E_USER || '', P1 = process.env.YQ_E2E_PASS || '';
 const U2 = process.env.YQ_E2E_USER2 || '', P2 = process.env.YQ_E2E_PASS2 || '';
 
+// A THROW BEFORE THE FIRST ROW MUST STILL LEAVE A ROW. Run 51967650263 crashed on `ws.once is not a function` at the
+// top level, before main() existed to catch it, so the artifact carried no account-proofs.txt at all and the only
+// sentence about it was "at least one row failed", which was not true: no row had been attempted.
+const crashRow = (e) => {
+  const why = String((e && e.message) || e);
+  try {
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.writeFileSync(outDir + '/account-proofs.txt', `FAIL proof:driver | why: the driver threw before any verdict: ${why}\n`);
+    fs.writeFileSync(outDir + '/account-proofs.json', JSON.stringify([{ name: 'driver', ok: false, why }], null, 1));
+  } catch { /* nothing left to write to */ }
+  console.error('the driver threw before any row: ' + ((e && e.stack) || e));
+  process.exit(1);
+};
+process.on('uncaughtException', crashRow);
+process.on('unhandledRejection', crashRow);
+
 const rows = [];
 const row = (name, ok, why, extra = {}) => {
   rows.push({ name, ok, why, ...extra });
@@ -31,7 +47,18 @@ const row = (name, ok, why, extra = {}) => {
 const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
 const page = targets.find((t) => t.type === 'page') || targets[0];
 const ws = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((ok) => ws.once('open', ok));
+// THE GLOBAL WEBSOCKET HAS onopen, NOT once(). Every other driver here waits this way; this one did not, and the
+// TypeError killed the run at the top level. The guard below names the API it found instead of throwing an opaque
+// "not a function" 30 lines later.
+if (typeof ws.onopen === 'undefined' && typeof ws.addEventListener !== 'function') {
+  throw new Error(`this WebSocket has neither onopen nor addEventListener (has .once: ${typeof ws.once}) - it is not the WebSocket this driver expects`);
+}
+await new Promise((ok, bad) => {
+  if (ws.readyState === 1) return ok();
+  ws.onopen = ok;
+  ws.onerror = () => bad(new Error('the devtools websocket refused to open: ' + page.webSocketDebuggerUrl));
+  setTimeout(() => bad(new Error('the devtools websocket did not open within 20s: ' + page.webSocketDebuggerUrl)), 20000);
+});
 let seq = 0; const pending = new Map();
 ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
 const send = (method, params) => new Promise((ok) => { const id = ++seq; pending.set(id, ok); ws.send(JSON.stringify({ id, method, params: params || {} })); });
@@ -172,6 +199,11 @@ const main = async () => {
   const said = /ميكروفون|الكاميرا|الميكروفون|microphone/i.test(micText);
   row('assistant_mic_refused_says_so', micBtn === 'pressed' && said, `open=${mic} mic=${micBtn} · said=${said}`, { action: 'press the assistant microphone with RECORD_AUDIO revoked', saw: micText.slice(-200) });
 
+  // SIX OR IT SAYS SO. A driver that reaches the end with four rows has not passed two of them; it has skipped them.
+  const SIX = ['change_password', 'sign_out_everywhere', 'export_data', 'delete_leaves_a_receipt', 'barcode_camera_granted', 'assistant_mic_refused_says_so'];
+  for (const name of SIX) {
+    if (!rows.some((r) => r.name === name)) row(name, false, 'the driver finished without ever reaching this proof - UNRUN, not passed');
+  }
   const failed = rows.filter((r) => !r.ok);
   console.log(`proofs: ${rows.length - failed.length} of ${rows.length} passed`);
   ws.close();

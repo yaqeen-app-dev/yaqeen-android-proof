@@ -28,6 +28,12 @@ on:
   # 10th has to arrive as a normal update, and that only holds if this stays green release by release.
   push:
     branches: [main]
+    # ONLY WHEN THE APK ITSELF CHANGES. The point is "install the new build over the previous one", and a push that
+    # touches a driver or a document does not make a new build. Without this filter every commit to main queued a full
+    # emulator run and pushed the proofs behind it.
+    paths:
+      - 'app-release.apk'
+      - '.github/workflows/update-in-place.yml'
     paths: ['app-release.apk']
 
 # THE EMULATOR IS ONE INSTRUMENT. Two device runs at once do not collide by luck, they collide by queue: this

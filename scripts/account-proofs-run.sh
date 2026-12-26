@@ -68,6 +68,17 @@ while [ "$i" -le 20 ]; do
 done
 
 echo "== the six proofs"
-node scripts/cdp-account-proofs.mjs "$PORT" "$OUT" || echo "proofs: at least one row failed - see account-proofs.txt" >> "$OUT/harness-failed.txt"
+node scripts/cdp-account-proofs.mjs "$PORT" "$OUT"
+RC=$?
+# THE EXIT CODE IS A FACT, AND IT BELONGS IN THE RECORD. "at least one row failed" was written by a crashed driver that
+# had attempted no row at all (run 51967650263). Say what happened, in the words that happened.
+if [ "$RC" -ne 0 ]; then
+  if [ -s "$OUT/account-proofs.txt" ]; then
+    echo "the driver exited $RC after writing $(wc -l < "$OUT/account-proofs.txt" | tr -d ' ') row(s); any row not listed is UNRUN" >> "$OUT/harness-failed.txt"
+  else
+    printf 'FAIL proof:driver | why: the driver exited %s and wrote no row at all - all six proofs are UNRUN\n' "$RC" >> "$OUT/account-proofs.txt"
+    echo "the driver exited $RC and wrote no row: the six proofs are UNRUN, not failed and not passed" >> "$OUT/harness-failed.txt"
+  fi
+fi
 adb logcat -d > "$OUT/logcat.txt" 2>&1 || true
 exit 0
