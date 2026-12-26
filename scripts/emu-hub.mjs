@@ -190,10 +190,47 @@ await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = () => bad(new Erro
 let seq = 0; const pending = new Map();
 ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
 if (typeof ws === 'undefined' || typeof pending === 'undefined') { console.error('the CDP state is not in scope at the helper: the file is nested wrongly'); process.exit(9); }
-const evaluate = (expression) => new Promise((ok) => {
+// THE HELPER DIES WHEN THE PAGE DOES. Run 51964814699 reached the Arabic hub and then found no
+// window.__hubSweep at all: the driver navigates with location.href to get the ?tour=1 bridge, and a page load
+// throws the whole window object away, so everything injected before it is gone. The absence read as "the hub has
+// no entries" for two runs.
+//
+// The fix is not to inject harder: every call that touches the helper checks it is an object first, re-injects if
+// it is not, and SAYS SO. An instrument that silently repairs itself is one step from an instrument that silently
+// lies, so the count and each moment are written to helper-reinjections.txt and printed.
+let reinjections = 0;
+const rawEvaluate = (expression) => new Promise((ok) => {
   const id = ++seq; pending.set(id, ok);
   ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } }));
 });
+const helperPresent = async () => {
+  const r = await rawEvaluate('typeof window.__hubSweep');
+  return r.result?.result?.value === 'object';
+};
+const reinjectHelper = async (why) => {
+  if (!globalThis.__helperJs) return false;
+  await rawEvaluate(globalThis.__helperJs);
+  const ok = await helperPresent();
+  reinjections++;
+  const line = `re-inject #${reinjections} at ${new Date().toISOString()} (${why}): helper ${ok ? 'present again' : 'STILL MISSING'}`;
+  fs.appendFileSync(process.env.HUB_OUT || 'artifacts', '');
+  try { fs.appendFileSync((globalThis.__outDir || 'artifacts') + '/helper-reinjections.txt', line + '\n'); } catch { /* the file is written later if the directory is not ready */ }
+  console.log(line);
+  return ok;
+};
+const evaluate = async (expression) => {
+  const touchesHelper = expression.includes('__hubSweep');
+  if (touchesHelper && !(await helperPresent())) await reinjectHelper('before a call that needs it');
+  const first = await rawEvaluate(expression);
+  const failed = first.result?.exceptionDetails || first.result?.result?.value === undefined;
+  if (touchesHelper && failed) {
+    // A call that fails while the helper is present is a real failure; only re-inject when it is actually gone.
+    if (!(await helperPresent())) {
+      if (await reinjectHelper('a call failed and the helper was gone')) return rawEvaluate(expression);
+    }
+  }
+  return first;
+};
 const sendCdp = (method, params) => new Promise((ok) => {
   const id = ++seq; pending.set(id, ok);
   ws.send(JSON.stringify({ id, method, params: params || {} }));
@@ -266,7 +303,10 @@ if (!filled.ok) {
   process.exit(1);
 }
 const HELPER_JS = filled.code;
+globalThis.__helperJs = HELPER_JS;
+globalThis.__outDir = outDir;
 await evaluate(HELPER_JS);
+fs.writeFileSync(outDir + '/helper-reinjections.txt', '');
         await new Promise((r) => setTimeout(r, 1500));
         took.push('reload');
         console.log('helper re-injected after reload at ' + label);
@@ -701,6 +741,8 @@ for (const name of names) {
 }
 fs.writeFileSync(`${outDir}/hub-flow.txt`, flow.join('\n') + '\n');
 fs.writeFileSync(`${outDir}/hub-rows.json`, JSON.stringify(rows, null, 1));
+fs.appendFileSync(outDir + '/hub-mode.txt', 'helper-reinjections=' + reinjections + '\n');
+console.log('helper re-injections: ' + reinjections + (reinjections ? ' (the page loaded under the driver that many times)' : ' (the helper survived the whole sweep)'));
 const c = {}; for (const r of rows) c[r.verdict] = (c[r.verdict] || 0) + 1;
 console.log('verdicts', JSON.stringify(c));
 const failed = rows.filter(r => r.verdict === 'FAIL');
