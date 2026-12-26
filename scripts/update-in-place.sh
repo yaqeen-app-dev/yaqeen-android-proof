@@ -160,15 +160,30 @@ if probe_after_update; then :; else
 fi
 cat artifacts/verify.json
 adb exec-out screencap -p > artifacts/after-update.png
+session_probe > artifacts/session-after.json 2>&1 || true
+cat artifacts/session-after.json
+# What "signed in" means has to be measured, not inferred from the absence of a wall. The wall test below
+# (shell && !wall) is a real result but it cannot tell a signed-in person from a guest, so the session is
+# probed separately: a Supabase auth token in the page's storage, before and after the update.
+session_probe() { CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { const ks = Object.keys(localStorage).filter(k => /auth-token|supabase/i.test(k)); const k = ks[0]; let has = false, exp = null; if (k) { try { const v = JSON.parse(localStorage.getItem(k)); const s2 = v && (v.access_token ? v : (v.currentSession || {})); has = !!(s2 && s2.access_token); exp = s2 && s2.expires_at || null; } catch (e) { has = !!localStorage.getItem(k); } } return { key: k || null, hasToken: has, expiresAt: exp }; })()"; }
+session_probe > artifacts/session-before.json 2>&1 || true
+cat artifacts/session-before.json
+
 python3 - <<'PY'
 import json
 def load(p):
     try: return json.load(open(p))
     except Exception: return {}
 m, v = load('artifacts/mark.json'), load('artifacts/verify.json')
+sb, sa = load('artifacts/session-before.json'), load('artifacts/session-after.json')
 checks = [
-    ('signed_in_before_update', m.get('shell') is True and m.get('wall') is False),
-    ('still_signed_in_after_update', v.get('shell') is True and v.get('wall') is False),
+    # Renamed on 26 Dec: these two test shell && !wall, which is "not walled", not "signed in". Run
+    # 51931337999 passed them while its own sign-in step had failed, which is exactly how a label that
+    # promises more than it measures turns into a false claim.
+    ('not_walled_before_update', m.get('shell') is True and m.get('wall') is False),
+    ('not_walled_after_update', v.get('shell') is True and v.get('wall') is False),
+    ('session_before_update', sb.get('hasToken') is True),
+    ('session_after_update', sa.get('hasToken') is True),
     ('marker_survived_update', v.get('probe') == 'A'),
     ('new_bundle_running', bool(v.get('bundle')) and v.get('bundle') != m.get('bundle')),
 ]
