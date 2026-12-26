@@ -10,6 +10,7 @@
 //
 // Usage: node scripts/emu-hub.mjs <port> <outDir>
 import fs from 'node:fs';
+import { loadExpectations, checkScreen } from './reading-check.mjs';
 
 const [port, outDir] = process.argv.slice(2);
 if (!port || !outDir) { console.error('usage: node scripts/emu-hub.mjs <port> <outDir>'); process.exit(1); }
@@ -55,6 +56,10 @@ const sendCdp = (method, params) => new Promise((ok) => {
 // «الأقسام» was true on the offline-mode screen too, which stranded two runs: the sweep believed it
 // was home, open() then failed, and every later row was "entry not found". The hub's own subtitle is
 // unique to it, and the control count is something no feature screen can fake.
+const EXPECT = (() => {
+  try { return loadExpectations(new URL('../passes/reading-expectations.json', import.meta.url)); } catch { return {}; }
+})();
+
 const HUB_JS = "(function(){const b=(document.body.innerText||'');const n=[...document.querySelectorAll('button,[role=button],a[href]')].filter(e=>{const q=e.getBoundingClientRect();return q.width>8&&q.height>8;}).length;const title=/كل ميزة في قسمها|Every feature in its topic section/.test(b);return {hub:title&&n>=40,title:title,controls:n,head:b.replace(/\\s+/g,' ').slice(0,120)};})()";
 
 async function backToHub(label) {
@@ -329,6 +334,15 @@ for (const name of names) {
     }
     rec.verdict = changed > 0 ? 'EXERCISED' : 'OPENED';
   }
+  // (c) a reading screen is checked for its content, not for having opened: the frozen strings from the
+  // gate are compared against what the screen actually shows. A screen that opened with no data is BROKEN.
+  const content = checkScreen(name, state.body, EXPECT);
+  rec.content = content;
+  if (content.known && content.missing.length) {
+    rec.verdict = 'BROKEN';
+    rec.note = `content missing: ${content.missing.length} of ${content.checked} frozen string(s) absent, first: ${String(content.missing[0]).slice(0, 90)}`;
+  }
+
   rows.push(rec);
   const tried = (rec.pressed || []).map((q) => `${q.c}(grew=${q.grew},moved=${q.moved ? 1 : 0})`).join('; ');
   const line = `${rec.verdict === 'FAIL' ? 'FAIL' : 'PASS'} row hub:${name} ${rec.verdict} len=${rec.len} controls=${rec.controls}`
