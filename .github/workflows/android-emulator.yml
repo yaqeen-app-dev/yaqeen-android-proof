@@ -434,12 +434,24 @@ jobs:
             echo "== crash buffer"
             adb logcat -b crash -d 2>&1 | tail -200 || true
 
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hub-sweep-artifacts
+          path: artifacts/
+          retention-days: 14
+
+      - name: Delete the throwaway account
+        if: always()
+        run: node scripts/ci-account.mjs delete --in "$RUNNER_TEMP/ci-account.json" || true
+
+
       - name: Fail the job when any hub entry failed
         if: always()
         run: |
           if [ -f artifacts/relaunch.txt ]; then echo "::warning::$(cat artifacts/relaunch.txt)"; fi
           if ! grep -q '"Browser"' artifacts/cdp.txt 2>/dev/null; then
-            adb logcat -d -t 40 2>&1 | while IFS= read -r l; do echo "::error::logcat: $l"; done || true
+            timeout 45 adb logcat -d -t 40 2>&1 | while IFS= read -r l; do echo "::error::logcat: $l"; done || true
           fi
           if [ -f artifacts/harness-failed.txt ]; then echo "::error::$(cat artifacts/harness-failed.txt) - see audio-press.txt"; exit 1; fi
           f=artifacts/hub-flow.txt
@@ -461,14 +473,3 @@ jobs:
           fi
           grep '^FAIL' "$f" | while IFS= read -r line; do echo "::error::$line"; done
           if [ "$n" != "0" ]; then echo "$n hub entries failed"; exit 1; fi
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: hub-sweep-artifacts
-          path: artifacts/
-          retention-days: 14
-
-      - name: Delete the throwaway account
-        if: always()
-        run: node scripts/ci-account.mjs delete --in "$RUNNER_TEMP/ci-account.json" || true

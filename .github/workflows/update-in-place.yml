@@ -29,8 +29,8 @@ on:
 jobs:
   # The gate for the rest of this run. "Can the harness sign in at all" and "does the session survive an
   # update" used to live in the same job, so a harness defect and a product defect arrived as the same red
-  # row: four instrument faults in this one test were each read as an app failure first. This job answers
-  # only the first question - fresh install, one route, one assertion - and if it fails the update job is
+  # row - four instrument faults in this one test were each read as an app failure first. This job answers
+  # only the first question: fresh install, one route, one assertion. If it fails, the update job is
   # skipped, so every red row after it is about the app.
   signin-gate:
     runs-on: ubuntu-latest
@@ -92,11 +92,12 @@ jobs:
             sh scripts/emu-signin.sh 2>&1 | tee artifacts/signin-gate.log
             RC=$?
             set -e
-            # Printed on pass AND fail: the route is the one line that makes the next failure diagnosable.
+            # Printed on pass AND fail: the route and the census are the lines that make the next failure diagnosable.
             echo "route: $(grep -o 'route to the account screen: .*' artifacts/signin-gate.log | tail -1 || echo NONE)"
+            echo "inputs: $(grep -o 'inputs: .*' artifacts/signin-gate.log | tail -1 || echo NONE)"
             echo "where: $(grep -o 'where I was: .*' artifacts/signin-gate.log | tail -1 || echo NONE)"
-            if [ "$RC" -ne 0 ]; then echo "::error::HARNESS CANNOT SIGN IN - the update job is skipped so no product row below is read as an app failure"; exit "$RC"; fi
-            echo "SIGN-IN GATE PASSED: the harness reached the account screen, filled the form and submitted it"
+            if [ "$RC" -ne 0 ]; then echo "::error::HARNESS CANNOT SIGN IN - the update job is skipped, so no row below is read as an app failure"; exit "$RC"; fi
+            echo "SIGN-IN GATE PASSED: reached the account screen, filled the form, submitted it"
 
       - name: Upload the gate's evidence
         if: always()
@@ -104,6 +105,7 @@ jobs:
         with:
           name: signin-gate
           path: artifacts/
+          retention-days: 14
 
       - name: Delete the throwaway account
         if: always()
@@ -188,15 +190,6 @@ jobs:
           grep '^FAIL' "$f" | while IFS= read -r line; do echo "::error::$line"; done
           if [ "$n" != "0" ]; then echo "::warning::$n hub entries failed; the update checks above decide this job, not the sweep"; fi
 
-      - name: Fail the job when any update check failed
-        if: always()
-        run: |
-          f=artifacts/update.txt
-          if [ ! -f "$f" ]; then echo "no update.txt: the check never wrote a result"; exit 1; fi
-          cat "$f"
-          n=$(grep -c '^FAIL' "$f" || true)
-          if [ "$n" != "0" ]; then echo "$n update checks failed"; exit 1; fi
-
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -207,3 +200,13 @@ jobs:
       - name: Delete the throwaway account
         if: always()
         run: node scripts/ci-account.mjs delete --in "$RUNNER_TEMP/ci-account.json" || true
+
+
+      - name: Fail the job when any update check failed
+        if: always()
+        run: |
+          f=artifacts/update.txt
+          if [ ! -f "$f" ]; then echo "no update.txt: the check never wrote a result"; exit 1; fi
+          cat "$f"
+          n=$(grep -c '^FAIL' "$f" || true)
+          if [ "$n" != "0" ]; then echo "$n update checks failed"; exit 1; fi
