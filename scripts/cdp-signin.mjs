@@ -108,6 +108,28 @@ const whereAmI = async () =>
 // Fill the password field and the nearest text field to it, whatever the identifiers are.
 
 let signedIn = await hasSession();
+
+// A FRESH INSTALL LANDS ON THE ONBOARDING WELCOME SCREEN, not on home: run 51934452162's own diagnostic
+// printed heading «Welcome to Yaqeen» with tabs ["Next","Skip"] and zero inputs. Every route below assumes
+// home, so the onboarding has to be dismissed first - which is what a person does, and what the update
+// harness already did with tap_text «تخطي» before anyone asked the sign-in finder to route.
+const onboarding = async () =>
+  (await evaluate(`(() => {
+    const t = (x) => (x || '').replace(/\\s+/g, ' ').trim();
+    const heads = [...document.querySelectorAll('h1,h2,h3')].map((e) => t(e.innerText)).filter(Boolean);
+    const els = [...document.querySelectorAll('button,[role=button],a')].filter((e) => {
+      const b = e.getBoundingClientRect(); return b.width > 8 && b.height > 8;
+    });
+    const skip = els.find((e) => /^(تخطي|تخطى|Skip|تجاوز)$/.test(t(e.innerText)));
+    if (!skip) return { present: false, heading: heads[0] || null };
+    skip.click();
+    return { present: true, pressed: t(skip.innerText), heading: heads[0] || null };
+  })()`)).value;
+const ob = await onboarding();
+if (ob?.present) {
+  console.log('onboarding: was on «' + (ob.heading || '?') + '», pressed «' + ob.pressed + '»');
+  for (let i = 0; i < 10; i++) { await sleep(500); if (await hasPassword()) break; }
+}
 // Guest mode: the form lives on the Account screen. Two ways there, tried in order, because the bridge
 // only exists when the page was opened with ?tour=1 and an installed app never is: run 51932960739 came
 // back with "fields on the page: []", i.e. the screen was never opened at all, not that it was the wrong shape.
