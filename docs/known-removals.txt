@@ -1,0 +1,8 @@
+# Assets that are ALLOWED to disappear from a deposited build.
+#
+# Format, one per line:   <path inside the APK>   # <reason>
+# Anything lost that is not listed here fails the manifest diff (scripts/apk-diff.py --fail-on-removed),
+# and the build is not deposited. That is deliberate: the first time a real removal is inconvenient, the
+# cheap move is to disable the check, and then it is not a check any more.
+#
+# This file starts empty. Nothing has been retired yet.
