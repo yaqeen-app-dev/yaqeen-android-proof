@@ -96,11 +96,16 @@ const whereAmI = async () =>
   (await evaluate(`(() => {
     const t = (x) => (x || '').replace(/\\s+/g, ' ').trim();
     const heads = [...document.querySelectorAll('h1,h2,h3')].map((e) => t(e.innerText)).filter(Boolean);
+    // Every visible control, not the first twelve: the bottom tab bar sits after all the home content in
+    // the DOM, and «الرئيسية» was the twelfth entry in run 51934452162 - so a slice(0,12) hid the five tabs
+    // the route actually presses. Named separately as well, because that is the line a human reads first.
     const tabs = [...document.querySelectorAll('button,[role=button],a')]
       .filter((e) => { const b = e.getBoundingClientRect(); return b.width > 8 && b.height > 8; })
-      .map((e) => t(e.innerText)).filter(Boolean).slice(0, 12);
+      .map((e) => t(e.innerText)).filter(Boolean);
+    const tabbar = [...document.querySelectorAll('nav.tabbar button, .tabbar-inner button')]
+      .map((e) => t(e.innerText)).filter(Boolean);
     const root = document.getElementById('root');
-    return { url: location.href, title: document.title || null, heading: heads[0] || null, tabs,
+    return { url: location.href, title: document.title || null, heading: heads[0] || null, tabbar, tabs,
              rootChildren: root ? root.childElementCount : null,
              bodyStart: t(document.body.innerText).slice(0, 140) };
   })()`)).value;
