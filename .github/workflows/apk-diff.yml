@@ -1,0 +1,36 @@
+name: apk-diff
+
+# The standing manifest diff: every deposit is compared against the one before it, and a build that lost an
+# asset fails the check instead of becoming a quiet regression. 1.1.12 lost both motion files and the Lottie
+# runtime this way, and no behavioural run could see it - a still and a paused animation are the same picture.
+on:
+  push:
+    branches: [main]
+    paths: ['app-release.apk']
+
+jobs:
+  manifest-diff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compare this deposit against the previous one
+        run: |
+          set -eu
+          PREV=$(git log --format=%H -2 -- app-release.apk | tail -1)
+          if [ "$PREV" = "$(git rev-parse HEAD)" ] || [ -z "$PREV" ]; then
+            echo "no previous deposit of app-release.apk - nothing to compare"
+            exit 0
+          fi
+          mkdir -p /tmp/diff
+          git show "$PREV:app-release.apk" > /tmp/diff/old.apk
+          echo "previous deposit: $PREV ($(wc -c < /tmp/diff/old.apk) bytes)"
+          echo "this deposit:     $(git rev-parse HEAD) ($(wc -c < app-release.apk) bytes)"
+          python3 scripts/apk-diff.py /tmp/diff/old.apk app-release.apk --fail-on-removed \
+            --known-removals docs/known-removals.txt | tee /tmp/diff/report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: manifest-diff
+          path: /tmp/diff/report.txt
