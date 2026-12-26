@@ -355,6 +355,20 @@ window.__hubSweep = (function () {
       const els = [...document.querySelectorAll('button,[role=button],a[href]')].filter(el => vis(el) && !offOrigin(el) && !isGlobal(el));
       return els.map(txt).filter(t => t && !isGlobalLabelJS(t));
     },
+    // Where the entries went. Two runs reported «hub entries: 0» and the driver could not say why, because an
+    // empty list and a list everything was filtered out of look exactly the same from outside. This counts the
+    // candidates and names the ones each rule dropped.
+    entryDiag() {
+      const all = [...document.querySelectorAll('button,[role=button],a[href]')];
+      const rows = all.map(el => ({ t: txt(el), vis: vis(el), off: offOrigin(el), glob: isGlobal(el) }));
+      return {
+        total: rows.length,
+        visible: rows.filter(r => r.vis).length,
+        droppedOffOrigin: rows.filter(r => r.vis && r.off).map(r => r.t).slice(0, 8),
+        droppedGlobal: rows.filter(r => r.vis && !r.off && r.glob).map(r => r.t).slice(0, 12),
+        kept: rows.filter(r => r.vis && !r.off && !r.glob).map(r => r.t).slice(0, 12),
+      };
+    },
     open(label) {
       const el = [...document.querySelectorAll('button,[role=button],a[href]')].filter(vis).find(e => txt(e) === label);
       if (!el) return false; el.click(); return true;
@@ -483,10 +497,30 @@ if (!onHub) {
 }
 console.log('hub reached: ' + hubScreen.slice(0, 80));
 
-const entries = (await evaluate('JSON.stringify(window.__hubSweep.entries())')).result?.result?.value;
+const diag = (await evaluate('JSON.stringify(window.__hubSweep.entryDiag())')).result?.result?.value;
+fs.writeFileSync(outDir + '/hub-entries-diag.txt', diag || 'the diagnostic itself returned nothing');
+console.log('hub entries diagnostic: ' + (diag || 'nothing'));
+const entRes = await evaluate('JSON.stringify(window.__hubSweep.entries())');
+const entErr = entRes.error || entRes.result?.error;
+if (entErr) {
+  // A throw in the entry list is not an empty hub.
+  fs.writeFileSync(outDir + '/hub-flow.txt', 'FAIL row hub:entries the entry list threw: ' + JSON.stringify(entErr).slice(0, 300) + ' | diagnostic: ' + (diag || 'none') + '\n');
+  console.error('entry list threw: ' + JSON.stringify(entErr).slice(0, 300));
+  ws.close();
+  process.exit(1);
+}
+const entries = entRes.result?.result?.value;
 const names = JSON.parse(entries || '[]');
 console.log('hub entries:', names.length);
 console.log('hub entry list: ' + JSON.stringify(names));
+if (!names.length) {
+  // The hub was reached and offered nothing to sweep. That is a harness fact, and a sweep of nothing must not
+  // read as a clean sweep: two runs reported «exercised=0 opened-only=0 failed=0» before this guard existed.
+  fs.writeFileSync(outDir + '/hub-flow.txt', 'FAIL row hub:entries the hub was reached and the entry list is empty | diagnostic: ' + (diag || 'none') + '\n');
+  console.error('hub reached but the entry list is empty; diagnostic: ' + (diag || 'none'));
+  ws.close();
+  process.exit(1);
+}
 const flow = [];
 const rows = [];
 // Written before the first entry and appended after each one, so a sweep that dies part way still
