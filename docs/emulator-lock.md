@@ -25,6 +25,16 @@ a document gets skipped, a rule that lives in the only thing that can start an e
 > second dispatch rather than racing it, and nobody reads results from a run that was dispatched while another
 > was still going.
 
+## A third dispatch cancels the second, and that is GitHub's rule not ours
+
+GitHub keeps **one running and one pending** run per concurrency group. A new dispatch while one is running and one
+is already waiting **cancels the waiting one**. Observed on 26 Dec: the Arabic hub sweep 51966773378 was pending when
+the account-proofs run 51966860131 was dispatched, and the hub sweep came back `cancelled` without starting.
+
+So the rule is not "queue as many as you like": **dispatch one device run at a time and wait for it**, or accept that
+the middle one dies. The failure is silent from the outside - a cancelled run looks like a run that was stopped, not
+like a run that was never allowed to start.
+
 ## What the group does not do
 
 - It does not stop two people editing the same workflow file. That is a git problem, not a device problem.
