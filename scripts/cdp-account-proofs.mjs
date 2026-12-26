@@ -66,6 +66,22 @@ const ev = async (expr) => (await send('Runtime.evaluate', { expression: expr, a
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const text = async () => (await ev("(document.body.innerText||'').replace(/\\s+/g,' ').trim()")) || '';
+
+// WHICH SCREEN AM I ON. A TEST THAT MATCHES SOMETHING PRESENT EVERYWHERE HAS TESTED NOTHING: the driver used
+// to call the sign-in done when it saw «الرئيسية», which is the home TAB and sits on every screen including
+// the sign-in panel. Run 51971967320 reported `signed_in: signed-in` and then found the sign-in panel where
+// the account screen should have been. These three conditions can each be true of only one state.
+const screenNow = async () => {
+  const probe = await ev(`(() => ({
+    account: Boolean(document.querySelector('#yq-pw-cur')) || [...document.querySelectorAll('button')].some((b) => (b.innerText||'').includes('خروج')),
+    auth: Boolean(document.querySelector('#yq-user')),
+    hasSession: Boolean(localStorage.getItem('yaqeen.auth')),
+  }))()`);
+  if (probe.account) return 'account';
+  if (probe.auth) return 'auth';
+  if (probe.hasSession) return 'session-without-account-screen';
+  return 'other';
+};
 const press = async (label) => ev(`(() => {
   const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 8 && r.height > 8 && s.display !== 'none' && s.visibility !== 'hidden'; };
   const t = (el) => (el.innerText || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
@@ -127,8 +143,13 @@ async function signIn(user, pass, label) {
   await fill('#yq-user', user);
   await fill('#yq-pw', pass);
   await press('دخول');
-  const ok = await waitFor('الرئيسية', 20000) || (await text()).includes('خروج');
-  return ok ? 'signed-in' : 'refused: ' + (await text()).slice(0, 120);
+  // wait for the ACCOUNT screen, not for a word that is on every screen
+  for (let i = 0; i < 20; i++) {
+    if ((await screenNow()) === 'account') return 'signed-in';
+    await sleep(1000);
+  }
+  const where = await screenNow();
+  return `refused on the ${where} screen: ` + (await text()).slice(0, 120);
 }
 
 // ---- the six proofs --------------------------------------------------------------------------------
@@ -141,17 +162,26 @@ const main = async () => {
   // 1. change the password
   const NEWP = 'Np' + Math.random().toString(36).slice(2, 10) + '!7';
   await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(1000);
-  await fill('#yq-pw-cur', P1);
-  await fill('#yq-pw-new', NEWP);
-  await fill('#yq-pw-again', NEWP);
-  const changed = await press('غيّر كلمة المرور');
-  if (changed === 'missing') {
-    const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button]')].map((b) => (b.innerText || b.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 25))");
-    console.log('account screen buttons when the change-password control was not found: ' + labels);
+  const at = await screenNow();
+  let passwordChanged = false;
+  if (at !== 'account') {
+    // ONE row for this proof, not two: the earlier version wrote a row here and then wrote another one below,
+    // so the artifact carried the same name twice and the second one won.
+    row('change_password', false, `the account screen did not open: the app is on the ${at} screen, so the password form is not there`, { action: 'change the password to a new one', saw: (await text()).slice(0, 140) });
+  } else {
+    await fill('#yq-pw-cur', P1);
+    await fill('#yq-pw-new', NEWP);
+    await fill('#yq-pw-again', NEWP);
+    const changed = await press('غيّر كلمة المرور');
+    if (changed === 'missing') {
+      const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button]')].map((b) => (b.innerText || b.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 25))");
+      console.log('account screen buttons when the change-password control was not found: ' + labels);
+    }
+    await sleep(2500);
+    const changedText = await text();
+    passwordChanged = changed === 'pressed' && (changedText.includes('تم تغيير كلمة المرور') || changedText.includes('Password changed'));
+    row('change_password', passwordChanged, `press=${changed}`, { action: 'change the password to a new one', saw: changedText.slice(0, 120) });
   }
-  await sleep(2500);
-  const changedText = await text();
-  row('change_password', changed === 'pressed' && (changedText.includes('تم تغيير كلمة المرور') || changedText.includes('Password changed')), `press=${changed}`, { action: 'change the password to a new one', saw: changedText.slice(0, 120) });
 
   // sign out, then the new password must work and the old one must not
   await press('خروج'); await sleep(3000);
@@ -165,7 +195,7 @@ const main = async () => {
   // still on its welcome screen: the sign-in was "refused" because there was no form to refuse it. A pass here
   // now requires that this run signed in at least once and changed the password.
   const oldRefused = withOld.startsWith('refused') || withOld === 'refused';
-  row('old_password_fails', signedIn && withNew === 'signed-in' && oldRefused, signedIn ? withOld : 'cannot tell: this run never signed in, so a refusal proves nothing about the password', { action: 'sign in with the OLD password' });
+  row('old_password_fails', signedIn && passwordChanged && withNew === 'signed-in' && oldRefused, signedIn ? withOld : 'cannot tell: this run never signed in, so a refusal proves nothing about the password', { action: 'sign in with the OLD password' });
   // get back in with the new one for the rest
   if (!(await text()).includes('خروج')) await signIn(U1, NEWP);
   else { await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(800); }
