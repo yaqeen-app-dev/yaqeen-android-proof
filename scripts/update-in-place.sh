@@ -160,12 +160,14 @@ if probe_after_update; then :; else
 fi
 cat artifacts/verify.json
 adb exec-out screencap -p > artifacts/after-update.png
+session_probe() { CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { const ks = Object.keys(localStorage).filter(k => /auth-token|supabase/i.test(k)); const k = ks[0]; let has = false, exp = null; if (k) { try { const v = JSON.parse(localStorage.getItem(k)); const s2 = v && (v.access_token ? v : (v.currentSession || {})); has = !!(s2 && s2.access_token); exp = s2 && s2.expires_at || null; } catch (e) { has = !!localStorage.getItem(k); } } return { key: k || null, hasToken: has, expiresAt: exp }; })()"; }
+# defined above its first call: it was called at line 163 and defined at 168, so every run printed
+# "session_probe: not found" and both session rows failed for a reason that was not the app.
 session_probe > artifacts/session-after.json 2>&1 || true
 cat artifacts/session-after.json
 # What "signed in" means has to be measured, not inferred from the absence of a wall. The wall test below
 # (shell && !wall) is a real result but it cannot tell a signed-in person from a guest, so the session is
 # probed separately: a Supabase auth token in the page's storage, before and after the update.
-session_probe() { CDP_NO_SEAM=1 node scripts/cdp-eval.mjs 9223 "(() => { const ks = Object.keys(localStorage).filter(k => /auth-token|supabase/i.test(k)); const k = ks[0]; let has = false, exp = null; if (k) { try { const v = JSON.parse(localStorage.getItem(k)); const s2 = v && (v.access_token ? v : (v.currentSession || {})); has = !!(s2 && s2.access_token); exp = s2 && s2.expires_at || null; } catch (e) { has = !!localStorage.getItem(k); } } return { key: k || null, hasToken: has, expiresAt: exp }; })()"; }
 session_probe > artifacts/session-before.json 2>&1 || true
 cat artifacts/session-before.json
 

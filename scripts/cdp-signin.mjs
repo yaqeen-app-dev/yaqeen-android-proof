@@ -115,19 +115,24 @@ if (!signedIn && !(await hasPassword())) {
   const viaBridge = (await evaluate("(() => { if (window.__yaqeenGo) { window.__yaqeenGo({ name: 'account' }); return 'bridge'; } return 'none'; })()")).value;
   for (let i = 0; i < 8; i++) { await sleep(600); if (await hasPassword()) break; }
   if (!(await hasPassword())) {
-    // Press the account tab by its label, which is what a person does.
-    const viaTab = (await evaluate(`(() => {
+    // The account screen is NOT on the tab bar. src/App.tsx line 777: the five tabs are home, quran,
+    // prayer, adhkar, more - and حسابي lives one level in, on the More screen (src/screens/More.tsx:232).
+    // A finder that presses a حسابي tab is looking for something the app does not have, which is why
+    // run 51933835004 printed tab=no-tab on a home screen that was rendering perfectly well.
+    const press = async (pattern) => (await evaluate(`(() => {
+      const norm = (x) => (x || '').replace(/[\\u0640\\s\\d\\u0660-\\u0669]/g, '').trim();
+      const re = new RegExp(${JSON.stringify(pattern)});
       const els = [...document.querySelectorAll('button,[role=button],a,div,span,li')].filter((e) => {
         const b = e.getBoundingClientRect(); return b.width > 8 && b.height > 8;
       });
-      // Labels are the app's own: src/lib/navmap.ts line 116, { ar: 'حسابي', en: 'My account', route: account }.
-      // The old regex had 'Account' where the English label is 'My account', so it could not match in English.
-      const norm = (x) => (x || '').replace(/[\u0640\s\d\u0660-\u0669]/g, '').trim();
-      const el = els.find((e) => /^(حسابي|الحساب|Myaccount|Account)$/.test(norm(e.innerText)));
-      if (!el) return 'no-tab';
-      el.scrollIntoView({ block: 'center' }); el.click(); return 'tab';
+      const el = els.find((e) => re.test(norm(e.innerText)));
+      if (!el) return 'no-match';
+      el.scrollIntoView({ block: 'center' }); el.click(); return 'pressed';
     })()`)).value;
-    console.log('route to the account screen: bridge=' + viaBridge + ' tab=' + viaTab);
+    const viaTab = await press('^(المزيد|More)$');
+    for (let i = 0; i < 6; i++) { await sleep(400); if ((await press('^(حسابي|Myaccount)$')) === 'pressed') break; }
+    const viaMore = (await hasPassword()) ? 'account-row' : 'not-found';
+    console.log('route to the account screen: bridge=' + viaBridge + ' tab=' + viaTab + ' more=' + viaMore);
     for (let i = 0; i < 12; i++) { await sleep(600); if (await hasPassword()) break; }
   }
 }
