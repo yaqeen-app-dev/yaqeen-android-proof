@@ -100,6 +100,22 @@ const fill = async (sel, value) => ev(`(() => {
   el.dispatchEvent(new Event('change', { bubbles: true }));
   return el.value === ${JSON.stringify(value)} ? 'filled' : 'refused';
 })()`);
+// POLL, DO NOT READ ONCE. The password change and the export both answer with a toast, and a toast that has
+// gone looks exactly like nothing having happened: run 5198468468339 read `press=pressed` and no sentence, then
+// found the app on home. This returns as soon as the sentence appears and keeps what it saw if it never does.
+const waitForText = async (needles, ms = 8000) => {
+  const list = Array.isArray(needles) ? needles : [needles];
+  const seen = [];
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const t = await text();
+    for (const n of list) if (t.includes(n) && !seen.includes(n)) seen.push(n);
+    if (seen.length) return { ok: true, seen, text: t };
+    await sleep(250);
+  }
+  return { ok: false, seen, text: await text() };
+};
+
 const waitFor = async (needle, ms = 12000) => {
   const t0 = Date.now();
   while (Date.now() - t0 < ms) { if ((await text()).includes(needle)) return true; await sleep(400); }
@@ -192,10 +208,9 @@ const main = async () => {
       const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button]')].map((b) => (b.innerText || b.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 25))");
       console.log('account screen buttons when the change-password control was not found: ' + labels);
     }
-    await sleep(2500);
-    const changedText = await text();
-    passwordChanged = changed === 'pressed' && (changedText.includes('تم تغيير كلمة المرور') || changedText.includes('Password changed'));
-    row('change_password', passwordChanged, `press=${changed}`, { action: 'change the password to a new one', saw: changedText.slice(0, 120) });
+    const toastSeen = await waitForText(['تم تغيير كلمة المرور', 'Password changed'], 9000);
+    passwordChanged = changed === 'pressed' && toastSeen.ok;
+    row('change_password', passwordChanged, `press=${changed} · sentence seen: ${toastSeen.ok ? 'yes' : 'no'}`, { action: 'change the password to a new one', saw: toastSeen.text.slice(0, 140) });
   }
 
   // sign out, then the new password must work and the old one must not
@@ -224,10 +239,8 @@ const main = async () => {
   // still on its welcome screen: the sign-in was "refused" because there was no form to refuse it. A pass here
   // now requires that this run signed in at least once and changed the password.
   const oldRefused = withOld.startsWith('refused') || withOld === 'refused';
-  if (!signedOut) {
-    row('old_password_fails', false, `cannot tell: the app never left the account screen, so no password was tested`);
-  }
-  row('old_password_fails', signedOut && signedIn && passwordChanged && withNew === 'signed-in' && oldRefused, signedIn ? withOld : 'cannot tell: this run never signed in, so a refusal proves nothing about the password', { action: 'sign in with the OLD password' });
+  if (signedOut) row('old_password_fails', signedIn && passwordChanged && withNew === 'signed-in' && oldRefused, signedIn ? withOld : 'cannot tell: this run never signed in, so a refusal proves nothing about the password', { action: 'sign in with the OLD password' });
+  else row('old_password_fails', false, 'cannot tell: the app never left the account screen, so no password was tested');
   // get back in with the new one for the rest
   if (!(await text()).includes('خروج')) await signIn(U1, NEWP);
   else { await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(800); }
