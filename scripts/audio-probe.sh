@@ -10,6 +10,15 @@ PORT="${1:-9223}"
 OUT="${2:-artifacts}"
 mkdir -p "$OUT"
 V="$OUT/audio-verdict.txt"
+
+# One integer, always. `grep -c ... || echo 0` prints "0\n0" when grep finds nothing, and `[ "0\n0" -gt 0 ]`
+# then fails with an integer-expression error and the verdict falls to SILENT - a check that cannot run
+# looking exactly like a check that found nothing.
+# /bin/sh, not bash: ${v//[^0-9]/} is a bash-ism and dash answers "Bad substitution", which left the
+# counter empty and the verdict reading SILENT on a row whose own evidence said the audio was playing.
+cnt() { local v; v=$(grep -c "$@" 2>/dev/null | head -1); v=$(printf '%s' "$v" | tr -dc '0-9'); printf '%s\n' "${v:-0}"; }
+# Prove the counter can run before it decides anything. A substitution that cannot run must never read as zero.
+case "$(cnt -iE 'x' /dev/null)" in ''|*[!0-9]*) echo "HARNESS: cnt() is broken in this shell - no verdict written" >&2; exit 4 ;; esac
 : > "$V"
 say() { echo "$@" | tee -a "$V"; }
 
@@ -94,14 +103,6 @@ say "active-playback-state-3-after=$ACTIVE_AFTER"
 # "PLAYED" for قرّاء العالم and حكايات صوتية للصغار while both rows showed `audioEls: 0` and their only
 # new line was a stop. PLAYED now needs one of: a line that says a stream STARTED, the app's own audio
 # element in a playing state, or an active playback session - and the verdict says which one decided it.
-# One integer, always. `grep -c ... || echo 0` prints "0\n0" when grep finds nothing, and `[ "0\n0" -gt 0 ]`
-# then fails with an integer-expression error and the verdict falls to SILENT - a check that cannot run
-# looking exactly like a check that found nothing.
-# /bin/sh, not bash: ${v//[^0-9]/} is a bash-ism and dash answers "Bad substitution", which left the
-# counter empty and the verdict reading SILENT on a row whose own evidence said the audio was playing.
-cnt() { local v; v=$(grep -c "$@" 2>/dev/null | head -1); v=$(printf '%s' "$v" | tr -dc '0-9'); printf '%s\n' "${v:-0}"; }
-# Prove the counter can run before it decides anything. A substitution that cannot run must never read as zero.
-case "$(cnt -iE 'x' /dev/null)" in ''|*[!0-9]*) echo "HARNESS: cnt() is broken in this shell - no verdict written" >&2; exit 4 ;; esac
 STARTS=$(cnt -iE 'createTrack_l|AudioTrack.*(start|create)|MediaCodec.*(configure|start)|ExoPlayer.*(Preparing|playWhenReady)|audioserver.*(start|create)' "$OUT/logcat-audio-new.txt")
 # tail, not head: .press.out carries "app state before press" and "app state after press", and head read
 # the state before the press - which is how the listening row printed paused:[true] beside its own line
