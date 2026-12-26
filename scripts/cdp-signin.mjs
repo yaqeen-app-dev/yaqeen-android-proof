@@ -63,13 +63,30 @@ const hasSession = async () =>
 const onWall = async () =>
   (await evaluate("(() => !!document.querySelector('#yq-user'))()")).value === true;
 
+// This app authenticates by USERNAME. A finder that looks for input[type=email] or a «بريد» placeholder
+// walks straight past a text field labelled «مثال: ahmed.88» and then reports "no form here" - which is
+// what run 51931337999 did, on a screen where the form was present and in the viewport. So the anchor is
+// the PASSWORD field, which exists on any auth form whatever the identifier is, and the username is the
+// nearest text input to it. When neither exists the diagnostic lists every field on the page, so the next
+// failure says which shapes were there instead of only which shape was expected.
+const formShapes = async () =>
+  (await evaluate(`(() => {
+    const els = [...document.querySelectorAll('input,textarea')];
+    return els.map((e) => ({ type: e.type || 'text', id: e.id || null, name: e.name || null,
+      placeholder: e.placeholder || null, aria: e.getAttribute('aria-label') || null,
+      vis: !!(e.getBoundingClientRect().width > 0) }));
+  })()`)).value || [];
+const hasPassword = async () => (await formShapes()).some((f) => f.type === 'password' && f.vis);
+
+// Fill the password field and the nearest text field to it, whatever the identifiers are.
+
 let signedIn = await hasSession();
-if (!signedIn && !(await onWall())) {
+if (!signedIn && !(await hasPassword())) {
   // Guest mode: the form lives on the Account screen, so go there and sign in for real.
   await evaluate("(() => { if (window.__yaqeenGo) window.__yaqeenGo({ name: 'account' }); return true; })()");
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 12; i++) {
     await sleep(600);
-    if (await onWall()) break;
+    if (await hasPassword()) break;
   }
 }
 if (signedIn) {
@@ -77,16 +94,28 @@ if (signedIn) {
   ws.close();
   process.exit(0);
 }
-if (!(await onWall())) {
-  console.error('no sign-in form on the wall or on the account screen; cannot sign in');
+if (!(await hasPassword())) {
+  const shapes = await formShapes();
+  console.error('no password field on the wall or on the account screen; cannot sign in');
+  console.error('fields on the page: ' + JSON.stringify(shapes));
   ws.close();
   process.exit(3);
 }
 
-const filled = await evaluate(setValue('#yq-user', user));
-const filled2 = await evaluate(setValue('#yq-pw', pass));
-if (filled.value !== true || filled2.value !== true) {
-  console.error('could not fill the sign-in form', JSON.stringify({ filled, filled2 }));
+const filled = await evaluate(`(() => {
+  const vis = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
+  const fields = [...document.querySelectorAll('input')].filter(vis);
+  const pw = fields.find((e) => e.type === 'password');
+  const user = fields.find((e) => e !== pw && !/^(password|hidden|checkbox|radio)$/.test(e.type || 'text'));
+  const set = (el, v) => { const d = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    d.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+  if (!pw || !user) return { ok: false, why: 'no password field, or no text field beside it', count: fields.length };
+  set(user, ${JSON.stringify(user)}); set(pw, ${JSON.stringify(pass)});
+  return { ok: user.value === ${JSON.stringify(user)} && pw.value === ${JSON.stringify(pass)},
+           userChars: user.value.length, pwChars: pw.value.length };
+})()`);
+if (filled.value?.ok !== true) {
+  console.error('could not fill the sign-in form', JSON.stringify(filled.value ?? filled));
   process.exit(4);
 }
 await sleep(400);
