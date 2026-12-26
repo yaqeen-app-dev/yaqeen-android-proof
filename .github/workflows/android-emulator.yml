@@ -468,10 +468,15 @@ jobs:
           if [ -f artifacts/hub-mode.txt ]; then
             tr '\n' ' ' < artifacts/hub-mode.txt > artifacts/hub-mode-line.txt
             echo "::notice::hub way-in and version: $(cat artifacts/hub-mode-line.txt)"
+            # Two sources, and a loop over an empty list is not a check: on run 51951752507 the screen source
+            # was [] and this loop iterated zero times while printing a green step. Take whichever source
+            # actually carried a version, and fail when neither did.
             APP=$(sed -n 's/.*app-version=\(\[[^]]*\]\).*/\1/p' artifacts/hub-mode.txt | tr -d '[]"')
-            echo "app screen says: $APP"
+            [ -n "$APP" ] || APP=$(sed -n 's/.*app-version-from-settings=\(\[[^]]*\]\).*/\1/p' artifacts/hub-mode.txt | tr -d '[]"')
+            if [ -z "$APP" ]; then echo "::error::no version from the app's own screens: neither the hub header nor Settings printed one, so nothing was compared to the manifest's $MANIFEST"; exit 1; fi
+            echo "app screens say: $APP (manifest $MANIFEST)"
             for v in $APP; do
-              if [ "$v" != "$MANIFEST" ]; then echo "::error::version disagreement: the app's own screen says $v, its manifest says $MANIFEST"; fi
+              if [ "$v" != "$MANIFEST" ]; then echo "::error::version disagreement: the app's own screen says $v, its manifest says $MANIFEST"; exit 1; fi
             done
           fi
           grep '^FAIL' "$f" | while IFS= read -r line; do echo "::error::$line"; done
