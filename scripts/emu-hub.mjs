@@ -11,6 +11,7 @@
 // Usage: node scripts/emu-hub.mjs <port> <outDir>
 import fs from 'node:fs';
 import { loadExpectations, checkScreen } from './reading-check.mjs';
+import { languageVerdict, localeVerdict } from './lang-match.mjs';
 
 // ---- the classifier, as pure functions so they can be proved without an emulator -------------------
 // The old rule compared the LENGTH of the body text before and after a press, after a fixed 800ms, and
@@ -427,6 +428,30 @@ const rows = [];
 // different fact from a sweep that stopped early.
 fs.writeFileSync(`${outDir}/hub-flow.txt`, '');
 fs.writeFileSync(`${outDir}/hub-rows.json`, '[]');
+
+// THE LANGUAGE IS ASSERTED, NOT ASSUMED. The entries are read out of the app's own rendered hub, so a
+// sweep on an Arabic phone must produce an Arabic hub - and on run 51951752507 it produced an English one
+// because the emulator had quietly refused the locale properties and nobody compared the two. HUB_LOCALE
+// is the device's own locale, read by scripts/hub-sweep.sh before the app was touched; scripts/lang-match.mjs
+// decides the app's rendered language from its own text. A third language, an unreadable locale or a
+// rendered screen with no letters all FAIL here rather than passing quietly.
+const DEVICE_LOCALE = String(process.env.HUB_LOCALE || '').trim();
+const hubBody = (await evaluate('(document.body.innerText||"").slice(0,4000)')).result?.result?.value || '';
+const lang = languageVerdict(DEVICE_LOCALE, hubBody);
+fs.appendFileSync(outDir + '/hub-mode.txt', 'device-locale=' + (DEVICE_LOCALE || 'unread') + '\napp-language=' + lang.got + '\nlanguage-matches=' + lang.ok + '\n');
+console.log('language: device=' + (DEVICE_LOCALE || 'unread') + ' app=' + lang.got + ' matches=' + lang.ok + ' (' + lang.why + ')');
+if (!lang.ok) {
+  fs.appendFileSync(outDir + '/hub-flow.txt', 'FAIL row hub:language ' + lang.why + '\n');
+}
+// And the phone must be in the locale the sweep asked for, or an English phone passes an English sweep
+// while the run is described as Arabic. Both facts are recorded before the first entry is opened.
+const WANT_LOCALE = String(process.env.HUB_WANT_LOCALE || '').trim();
+const loc = localeVerdict(WANT_LOCALE, DEVICE_LOCALE);
+fs.appendFileSync(outDir + '/hub-mode.txt', 'wanted-locale=' + (WANT_LOCALE || 'none') + '\nlocale-as-asked=' + loc.ok + '\n');
+console.log('locale: wanted=' + (WANT_LOCALE || 'none') + ' device=' + (DEVICE_LOCALE || 'unread') + ' as-asked=' + loc.ok + ' (' + loc.why + ')');
+if (!loc.ok) {
+  fs.appendFileSync(outDir + '/hub-flow.txt', 'FAIL row hub:locale ' + loc.why + '\n');
+}
 
 for (const name of names) {
   const atHub = await backToHub(name);

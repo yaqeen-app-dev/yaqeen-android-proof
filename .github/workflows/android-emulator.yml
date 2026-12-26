@@ -375,7 +375,12 @@ jobs:
           emulator-boot-timeout: 1800
           # No -noaudio here on purpose: this job runs the audio probe, and a guest with no audio
           # device cannot play anything, so every verdict would be INCONCLUSIVE rather than true.
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -camera-front none -prop persist.sys.locale=ar-EG -prop persist.sys.language=ar -prop persist.sys.country=EG
+          # No locale properties here either, and that is deliberate: this emulator refuses them and boots
+          # in en-US regardless, so asking for Arabic here was a claim the device never honoured - run
+          # 51951752507 swept all 140 entries in English with Arabic in these options. The driver
+          # (scripts/hub-sweep.sh) now sets the locale on the running device, reads it back, and the sweep
+          # fails when the app's rendered language does not match it. See artifacts/locale-why.txt.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           script: |
             mkdir -p artifacts

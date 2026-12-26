@@ -14,6 +14,39 @@ OUT="${2:-artifacts}"
 MODE="${HUB_MODE:-auto}"
 mkdir -p "$OUT"
 
+# THE LOCALE IS SET HERE, IN THE DRIVER, AND MEASURED RATHER THAN ASSUMED.
+# The emulator's own `-prop persist.sys.locale=ar-EG` does not take on the CI images: it prints a warning
+# that only qemu.* properties are supported, and the device comes up en-US anyway. Run 51951752507 is the
+# proof - its whole 140-entry sweep ran in English while the job's options said Arabic, and the only reason
+# anyone noticed is that the device locale was printed. So the properties are gone from the job and the
+# locale is set on the running device here, before the app is touched, and read back afterwards.
+# The emulator's own words are in $OUT/locale-why.txt for the next person who writes an emulator job.
+cat > "$OUT/locale-why.txt" <<'WHY'
+Why this script sets the phone's language instead of trusting the emulator's options.
+The CI emulator rejects -prop persist.sys.locale=ar-EG (and persist.sys.language / persist.sys.country with
+it) with a warning that only qemu.* properties are supported, then boots in en-US. Observed in run
+51951752507: the emulator's own output carried that warning, persist.sys.locale read empty and
+ro.product.locale read en-US, so the hub sweep ran entirely in English while the job options asked for Arabic.
+scripts/set-phone-locale.sh sets the locale on the running device and restarts the framework instead.
+WHY
+{
+  echo "before: persist.sys.locale=$(adb shell getprop persist.sys.locale 2>/dev/null | tr -d '\r') ro.product.locale=$(adb shell getprop ro.product.locale 2>/dev/null | tr -d '\r')"
+} > "$OUT/device-locale.txt"
+sh scripts/set-phone-locale.sh >> "$OUT/device-locale.txt" 2>&1
+{
+  echo "after: persist.sys.locale=$(adb shell getprop persist.sys.locale 2>/dev/null | tr -d '\r') ro.product.locale=$(adb shell getprop ro.product.locale 2>/dev/null | tr -d '\r')"
+} >> "$OUT/device-locale.txt"
+cat "$OUT/device-locale.txt"
+# The locale the sweep is about to assert against. Exported so scripts/emu-hub.mjs compares the app's
+# rendered language with the device's own, instead of accepting either language as a pass.
+HUB_LOCALE=$(adb shell getprop persist.sys.locale 2>/dev/null | tr -d '\r')
+export HUB_LOCALE
+# The locale this sweep is for. The driver fails its own language row when the phone did not take it,
+# rather than sweeping in whatever language the device happened to have.
+HUB_WANT_LOCALE="${HUB_WANT_LOCALE:-ar-EG}"
+export HUB_WANT_LOCALE
+echo "hub locale for the sweep: ${HUB_LOCALE:-unread} (asked for ${HUB_WANT_LOCALE})"
+
 if [ "$MODE" = "guest" ]; then
   adb shell pm clear com.yaqeen.app > "$OUT/hub-clear.txt" 2>&1 || true
   adb shell monkey -p com.yaqeen.app -c android.intent.category.LAUNCHER 1 >> "$OUT/hub-clear.txt" 2>&1
