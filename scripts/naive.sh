@@ -450,7 +450,12 @@ fi
 # create: the one the signup made and, if it fired, the one ci-account provisioned. Run 51528819089 was
 # marked red by a grep over a verify that ran before the delete, and a check that cannot reach the server
 # must say so rather than count as gone.
-final=$(python3 - "$USER_NAME" "$USER_PASS" "${ACCOUNT_JSON:-}" <<'FINALCHECK'
+# One unreachable moment is not proof an account is gone: the check is retried four times, five
+# seconds apart, before it is reported as unverified.
+final=""
+attempt=1
+while [ "$attempt" -le 4 ]; do
+  final=$(python3 - "$USER_NAME" "$USER_PASS" "${ACCOUNT_JSON:-}" <<'FINALCHECK'
 import json, os, sys, urllib.request
 URL = os.environ.get("YQ_SUPABASE_URL", "https://hyzpqafzqhnabddbpsuh.supabase.co")
 KEY = os.environ.get("YQ_SUPABASE_KEY", "sb_publishable_xDPoBNzljXcavPzX6Cwxhg_klUiT3uy")
@@ -474,6 +479,11 @@ for u, pw in accts:
     print(u + ": " + state(u, pw))
 FINALCHECK
 )
+  case "$final" in
+    *"UNVERIFIED"*) rec "CLEANUP final check attempt $attempt could not reach the server"; sleep 5; attempt=$((attempt + 1)) ;;
+    *) break ;;
+  esac
+done
 rec "CLEANUP final check: $(echo "$final" | tr '\n' ' ')"
 case "$final" in
   *"STILL EXISTS"*) rec "CLEANUP an account survives its own deletion"; FAILED=$((FAILED + 1)) ;;
