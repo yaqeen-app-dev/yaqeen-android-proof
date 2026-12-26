@@ -27,7 +27,15 @@ async function create() {
   // pattern list only catches up.
   // --username lets a proof mint a deliberately shaped name (fam.kid.<n>, a realistic one) instead of the
   // generated zz-ci- shape. Nothing else about the account changes.
-  const username = argOf('--username', '') || ('zz-ci-' + Date.now().toString(36) + Math.floor(Math.random() * 900 + 100));
+  // DOTS, NOT HYPHENS. The app's own username pattern is /^[a-z0-9_.]{3,20}$/ (ml() in the bundle appends
+  // @users.yaqeen.app to a bare username), so a `zz-ci-...` account can be created by the API and can never
+  // be typed into the app's sign-in form - the form rejects it at validation and the run reads that as a
+  // failed sign-in. An account has to be shaped for the thing that will use it.
+  const username = argOf('--username', '') || ('zz.ci.' + Date.now().toString(36) + Math.floor(Math.random() * 900 + 100));
+  if (!/^[a-z0-9_.]{3,20}$/.test(username)) {
+    console.error(`refusing to mint "${username}": the app's own username pattern is /^[a-z0-9_.]{3,20}$/, so this name could be created but never typed into the sign-in form`);
+    process.exit(2);
+  }
   const password = 'Ci' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + '!9';
   const r = await fetch(`${URLBASE}/auth/v1/signup`, {
     method: 'POST',

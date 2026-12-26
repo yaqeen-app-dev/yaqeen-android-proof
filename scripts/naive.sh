@@ -21,7 +21,7 @@ PORT=9223
 # Harness accounts carry the zz-ci- prefix, the same one scripts/ci-account.mjs generates and the
 # sweep keys on. Step 5 creates its account through the app's own signup form, so the harness chooses
 # this name; zz_naive_111 did not carry the prefix and the sweep would have had to guess about it.
-USER_NAME="zz-ci-$(cat /proc/sys/kernel/random/uuid 2>/dev/null || python3 -c 'import uuid;print(uuid.uuid4())')"
+USER_NAME="zz.ci.$(python3 -c 'import uuid;print(uuid.uuid4().hex[:10])')"  # dots and 10 chars: the app's pattern is [a-z0-9_.]{3,20} and refuses hyphens and 36-char uuids
 USER_PASS=NaivePass12345
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-600}"
 
