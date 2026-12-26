@@ -30,6 +30,14 @@ on:
     branches: [main]
     paths: ['app-release.apk']
 
+# THE EMULATOR IS ONE INSTRUMENT. Two device runs at once do not collide by luck, they collide by queue: this
+# group makes GitHub hold the second run until the first has finished, so a second dispatch waits instead of
+# racing. cancel-in-progress is false on purpose - a cancelled run in the middle of a sweep leaves an account
+# behind and no artifact, which is the exact failure that produced the orphan of 26 Dec.
+concurrency:
+  group: emulator-device
+  cancel-in-progress: false
+
 jobs:
   # The gate for the rest of this run. "Can the harness sign in at all" and "does the session survive an
   # update" used to live in the same job, so a harness defect and a product defect arrived as the same red
