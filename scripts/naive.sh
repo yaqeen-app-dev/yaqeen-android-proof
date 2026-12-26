@@ -45,6 +45,16 @@ if [ "$GOT" != "$EXPECT" ]; then
   exit 1
 fi
 
+# The nine moves are a written spec (passes/naive-steps-1.1.14.json) carrying its own build block.
+if [ -f passes/naive-steps-1.1.14.json ]; then
+  SPEC_SHA=$(python3 -c "import json;print(json.load(open('passes/naive-steps-1.1.14.json'))['build']['sha256'])" 2>/dev/null || echo "")
+  rec "SPEC passes/naive-steps-1.1.14.json build.sha256=$SPEC_SHA"
+  if [ -n "$SPEC_SHA" ] && [ "$SPEC_SHA" != "$GOT" ]; then
+    rec "STOP the nine-move spec describes $SPEC_SHA, not this APK"
+    exit 1
+  fi
+fi
+
 # ---------------------------------------------------------------- boot gate
 adb start-server >/dev/null 2>&1 || true
 booted=0; waited=0; last="(no answer yet)"
@@ -131,6 +141,33 @@ launch() {
 
 shot() { adb exec-out screencap -p > "$OUT/naive-$1-$2.png" 2>/dev/null; }
 
+# The gate's condition-6 rules ask for two things this script did not do: every screen captured at two
+# densities, and a HOLLOW guard that fails a step whose before and after screen text are identical.
+body() { CDP_KEEP_INTRO=1 node scripts/cdp-eval.mjs $PORT "(()=>((document.body.innerText||'').replace(/\\s+/g,' ').trim()))()" 2>/dev/null | tr -d '\r'; }
+
+shot2() { # shot2 <step> <name>: 762x1508 and 1081x2209, then the device is put back
+  adb shell wm size 762x1508 >/dev/null 2>&1 && adb shell wm density 320 >/dev/null 2>&1 && sleep 2
+  adb exec-out screencap -p > "$OUT/naive-$1-$2-762x1508.png" 2>/dev/null
+  adb shell wm size 1081x2209 >/dev/null 2>&1 && adb shell wm density 440 >/dev/null 2>&1 && sleep 2
+  adb exec-out screencap -p > "$OUT/naive-$1-$2-1081x2209.png" 2>/dev/null
+  adb shell wm size reset >/dev/null 2>&1; adb shell wm density reset >/dev/null 2>&1; sleep 1
+  if [ ! -s "$OUT/naive-$1-$2-762x1508.png" ] || [ ! -s "$OUT/naive-$1-$2-1081x2209.png" ]; then
+    rec "CAPTURE $1 $2 one of the two density captures is missing"
+  fi
+}
+
+perm_reset() { # step 4 needs the Android dialog; an already-granted app never shows it
+  adb shell pm revoke "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+  adb shell pm clear-permission-flags "$PKG" android.permission.POST_NOTIFICATIONS user-set user-fixed >/dev/null 2>&1 || true
+  rec "PERMISSION reset before step 4: $(adb shell dumpsys package "$PKG" 2>/dev/null | grep -m1 POST_NOTIFICATIONS | tr -d '\r')"
+}
+
+net_on() { # a later step must never inherit airplane mode from an earlier one
+  adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
+  adb shell settings put global airplane_mode_on 0 >/dev/null 2>&1 || true
+  rec "NETWORK forced on (airplane mode disabled) before this step"
+}
+
 dump() {
   for _i in 1 2 3; do
     rm -f "$OUT/w.xml"
@@ -177,6 +214,7 @@ slice_log() { # slice_log <n> <from-line>
 run_step() {
   name="$1"; n="$2"
   from=$(mark)
+  before=$(body)
   CDP_KEEP_INTRO=1 node scripts/cdp-eval.mjs $PORT "window.__naiveStep='$name';window.__naiveUser='${3:-$USER_NAME}';window.__naivePass='${4:-$USER_PASS}';'set'" >/dev/null 2>&1
   res=$(CDP_KEEP_INTRO=1 node scripts/cdp-eval.mjs $PORT @scripts/naive-drive.js 2>&1)
   code=$?
@@ -220,8 +258,17 @@ if not have:
     rec "STEP $n $name HOLLOW no evidence: $hollow"
     code=1
   fi
+  after=$(body)
+  if [ -n "$before" ] && [ "$before" = "$after" ]; then
+    rec "STEP $n $name HOLLOW the screen text is identical before and after (${#before} chars): the step did not change what a person would see"
+    code=1
+  fi
+  rec "STEP $n $name text before/after: ${#before} -> ${#after} chars"
   echo "$res" > "$OUT/step-$n-$name.json"
+  printf '%s' "$before" > "$OUT/text-$n-$name-before.txt"
+  printf '%s' "$after"  > "$OUT/text-$n-$name-after.txt"
   shot "$n" "$name"
+  shot2 "$n" "$name"
   slice_log "$n" "$from"
   sleep 1
   [ "$code" -ne 0 ] && FAILED=$((FAILED + 1))
@@ -272,6 +319,7 @@ grep -q 'wall-with-no-guest-exit' "$OUT/step-3b-wall.json" 2>/dev/null && { rec 
 
 # ---------------------------------------------------------------- step 4: deny notifications
 say "step 4: deny the notification permission"
+perm_reset
 run_step notify 4
 # The WebView has no Notification API, so the page cannot say whether Android granted the permission:
 # ask the device. A dialog nobody can see is not a dialog that did not appear.
@@ -316,6 +364,7 @@ run_step wall 6e
 grep -q 'wall-with-no-guest-exit' "$OUT/step-6e-wall.json" 2>/dev/null && { rec "STEP 6d the account wall offered no guest exit"; FAILED=$((FAILED + 1)); }
 
 # ---------------------------------------------------------------- step 7: sign out, then a typo
+net_on
 say "step 7: sign out and mistype the password"
 if ! grep -q '"signedIn":true' "$OUT/step-5-signup.json" 2>/dev/null; then
   rec "STEP 7 setup: the UI signup did not leave a session; provisioning a throwaway account instead"

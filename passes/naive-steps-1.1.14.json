@@ -1,0 +1,87 @@
+{
+  "build": {
+    "versionName": "1.1.14",
+    "versionCode": 124,
+    "sha256": "2324dca32e2887a593d68e84cfcd4b6dfd2051c4c25af6bca8676bed9919e79f",
+    "size": 28599732
+  },
+  "conditions_6_rules": {
+    "capture": "every screen captured at two densities, 762x1508 and 1081x2209; a row whose two captures disagree is a finding",
+    "evidence": "each step records the screen text and the controls present before and after the action, plus a screenshot",
+    "verdicts": ["PASS", "CONFUSING", "BROKEN", "NOT RUN"],
+    "hollow_guard": "a step whose before/after screen text is identical is HOLLOW and must fail the run, not pass it"
+  },
+  "steps": [
+    {
+      "id": "1",
+      "name": "tap through onboarding without reading",
+      "action": "fresh install; on the welcome screen press «التالي» at once, then «التالي» again",
+      "record": "the text of each onboarding screen, in order, and whether the app says what it needs before asking",
+      "pass": "each screen states what it wants before the user is asked to give it, and the sequence reaches a usable home screen"
+    },
+    {
+      "id": "2",
+      "name": "skip the city",
+      "action": "on «حدد موقعك» press «تخطي» instead of choosing a city",
+      "record": "whether a warning is shown, and the home screen's prayer card text",
+      "pass": "home states that times are computed for a named default city and offers «اختر مدينتك»; 1.1.11 wording was «لم نعرف مدينتك بعد، فالمواقيت محسوبة للقاهرة»",
+      "fail_if": "a silent wrong time, or empty times, with no statement of the default"
+    },
+    {
+      "id": "3",
+      "name": "take the default calculation method",
+      "action": "choose «القاهرة», read «طريقة حساب المواقيت», take the pre-selected method",
+      "record": "the recommendation sentence, the method name that is selected, and whether the screen says what the choice depends on",
+      "pass": "the method is named, marked as recommended for the chosen city, and the sentence says it can be changed later"
+    },
+    {
+      "id": "4",
+      "name": "deny the notification permission",
+      "action": "open settings, press the notification control, deny the Android permission dialog",
+      "record": "the copy shown after the denial, quoted exactly",
+      "pass": "the message blames the phone's permission and tells the user where to change it",
+      "fail_if": "the copy is «المتصفح رفض التنبيهات» — it names a browser in a native app that has none — or the screen says nothing"
+    },
+    {
+      "id": "5",
+      "name": "sign up in a hurry, then the recovery-code card",
+      "action": "register with a username and password and submit with the profile fields empty; then complete the form properly and submit; then take the escape «أكمل بلا كود (أنشئه من حسابي)»",
+      "record": "the reply to the empty-field submit; the card's contents; whether «حفظته» is disabled before the code matches; where the escape lands",
+      "pass": "the empty-field reply names what is missing; the card is up with both exits present; «حفظته» is disabled until the code matches; the escape reaches a usable account screen",
+      "fail_if": "the card can be dismissed by a stray tap or the back key (it is intentionally modal, aria-modal=true, and that is correct)"
+    },
+    {
+      "id": "6",
+      "name": "background the app mid-setup",
+      "action": "fresh install, one tap into onboarding, press Home, wait 60 s, return; then force-stop mid-setup and reopen",
+      "record": "the screen the app returns to, for both variants",
+      "pass": "setup resumes where it stopped in both variants"
+    },
+    {
+      "id": "7",
+      "name": "sign out, then sign in with a typo",
+      "action": "on a ci- account: sign out; sign in with one character wrong in the password; then sign in correctly",
+      "record": "the wrong-password message, quoted; whether it points at the recovery path",
+      "pass": "the message says the password is wrong without sending a person whose password is fine down the recovery path, and the correct sign-in then works"
+    },
+    {
+      "id": "8",
+      "name": "the recovery link with no code saved",
+      "action": "from the signed-out screen press «نسيت كلمة المرور؟ استعمل كود الاسترجاع»; read the card; submit a wrong six-digit code",
+      "record": "the card's text, the reply to the wrong code, and any route forward that does not need the code",
+      "pass": "a person who never saved a code is told so and offered a route that does not need one",
+      "fail_if": "the only route forward is a code the person cannot have"
+    },
+    {
+      "id": "9",
+      "name": "cold start with no network",
+      "action": "airplane mode on, force-stop, launch; then network back on",
+      "record": "what renders, and whether the app recovers without a reload",
+      "pass": "the shell renders with content that does not need the network, and the app recovers by itself when the network returns"
+    }
+  ],
+  "accounts": {
+    "prefix": "ci-",
+    "rule": "harness accounts are named ci-<uuid4>; no service-role key in CI; a 403 from profiles_protect_role is the guard working, not a failure"
+  }
+}
