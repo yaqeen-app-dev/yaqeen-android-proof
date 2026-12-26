@@ -158,6 +158,10 @@ if (!signedIn && !(await hasPassword())) {
     })()`)).value;
     const viaTab = await press('^(المزيد|More)$');
     for (let i = 0; i < 6; i++) { await sleep(400); if ((await press('^(حسابي|Myaccount)$')) === 'pressed') break; }
+    // Run 51936117211 signed in and still printed `more=not-found`, because this was computed in the
+    // instant after the press and before the screen re-rendered: a label that contradicted the very next
+    // line. Wait for the field, and only then say what happened.
+    for (let i = 0; i < 12; i++) { await sleep(500); if (await hasPassword()) break; }
     const viaMore = (await hasPassword()) ? 'account-row' : 'not-found';
     console.log('route to the account screen: bridge=' + viaBridge + ' tab=' + viaTab + ' more=' + viaMore);
     for (let i = 0; i < 12; i++) { await sleep(600); if (await hasPassword()) break; }
