@@ -109,6 +109,15 @@ async function signIn(user, pass, label) {
   if (t.includes('خروج') || t.includes('Sign out')) return 'already-signed-in';
   // The account screen shows the form itself when nobody is signed in; if it does not, say what IS on the
   // screen instead of typing into a form that is not there and calling the silence a refusal.
+  // The panel opens on sign-in, but after a sign-out it can be showing «حساب جديد». Filling the same two
+  // fields there creates an account instead of signing in - which is how the second account "could not sign
+  // in" in run 51971128363 while the screen was really asking it to register.
+  const panelText = await text();
+  if (panelText.includes('بالمتابعة أنت توافق على سياسة الخصوصية') || panelText.includes('By continuing you agree')) {
+    const back = await press('لدي حساب');
+    if (back !== 'pressed') await press('تسجيل الدخول');
+    await sleep(1000);
+  }
   if (!(await ev("Boolean(document.querySelector('#yq-user'))"))) {
     await press('دخول'); await sleep(1200);
     if (!(await ev("Boolean(document.querySelector('#yq-user'))"))) {
@@ -136,6 +145,10 @@ const main = async () => {
   await fill('#yq-pw-new', NEWP);
   await fill('#yq-pw-again', NEWP);
   const changed = await press('غيّر كلمة المرور');
+  if (changed === 'missing') {
+    const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button]')].map((b) => (b.innerText || b.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 25))");
+    console.log('account screen buttons when the change-password control was not found: ' + labels);
+  }
   await sleep(2500);
   const changedText = await text();
   row('change_password', changed === 'pressed' && (changedText.includes('تم تغيير كلمة المرور') || changedText.includes('Password changed')), `press=${changed}`, { action: 'change the password to a new one', saw: changedText.slice(0, 120) });
@@ -143,7 +156,9 @@ const main = async () => {
   // sign out, then the new password must work and the old one must not
   await press('خروج'); await sleep(3000);
   const withNew = await signIn(U1, NEWP);
-  row('new_password_signs_in', withNew === 'signed-in' || withNew === 'already-signed-in', withNew, { action: 'sign in with the new password' });
+  // "already-signed-in" is not proof that the new password works: it means the sign-out above did not
+  // happen. Run 51971128363 PASSED this row on 'already-signed-in' while the password had never changed.
+  row('new_password_signs_in', withNew === 'signed-in', withNew === 'already-signed-in' ? 'cannot tell: the app was still signed in, so no password was tested' : withNew, { action: 'sign in with the new password' });
   await press('خروج'); await sleep(3000);
   const withOld = await signIn(U1, P1);
   // A REFUSAL PROVES NOTHING IF WE WERE NEVER IN. Run 51969964360 reported this row as PASS while the app was
