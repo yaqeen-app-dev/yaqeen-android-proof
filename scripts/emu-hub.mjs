@@ -25,11 +25,44 @@ export function textHash(s) {
   return h.toString(16).padStart(8, '0');
 }
 
-// exercised = the control's own state changed, OR the screen's TEXT changed (content, not length).
+// The five ways a row earns EXERCISED, kept as separate flags so a row can say which one credited it.
+// Mirrors the browser sweep's rules (passes/emulator-requirements-1.1.15.md section 1):
+//   ownChanged     the pressed control's own state changed
+//   delta          the screen's text changed by 20 characters or more
+//   stateChanged   a control's label changed
+//   fpChanged      the fingerprint changed AND the screen had already stopped changing before the press
+//   numericCredit  the text changed without the fingerprint changing, and the change is not a clock
+const CLOCK = /[0-9\u0660-\u0669]{1,2}:[0-9\u0660-\u0669]{2}(?::[0-9\u0660-\u0669]{2})?/g;
+export const stripClocks = (s) => normText(s).replace(CLOCK, '⏱');
+
 export function decide(before, after) {
-  const sigChanged = before.sig !== null && after.sig !== null && before.sig !== after.sig;
-  const textChanged = before.hash !== after.hash;
-  return { exercised: sigChanged || textChanged, sigChanged, textChanged };
+  const ownChanged = before.sig !== null && after.sig !== null && before.sig !== after.sig;
+  const delta = Math.abs((after.len ?? 0) - (before.len ?? 0)) >= 20;
+  const stateChanged = before.labels !== after.labels;
+  const fpChanged = before.fp !== after.fp && before.stableBefore === true;
+  const numericCredit = before.hash !== after.hash && before.fp === after.fp
+    && stripClocks(before.text) !== stripClocks(after.text);
+  const credited = [];
+  if (ownChanged) credited.push('ownChanged');
+  if (delta) credited.push('delta>=20');
+  if (stateChanged) credited.push('stateChanged');
+  if (fpChanged) credited.push('fpChanged');
+  if (numericCredit) credited.push('numericCredit');
+  return { exercised: credited.length > 0, credited, ownChanged, delta, stateChanged, fpChanged, numericCredit };
+}
+
+// Poll until the screen stops changing BEFORE a press too: a screen still settling when the press lands must
+// not be credited as having answered it. Returns whether it was stable, and the state it settled on.
+export async function stableBefore(readState, maxMs = 3000, stepMs = 300) {
+  const t0 = Date.now();
+  let prev = await readState();
+  while (Date.now() - t0 < maxMs) {
+    await new Promise((r) => setTimeout(r, stepMs));
+    const now = await readState();
+    if (now.hash === prev.hash && now.fp === prev.fp) return { state: now, stable: true, ms: Date.now() - t0 };
+    prev = now;
+  }
+  return { state: prev, stable: false, ms: Date.now() - t0 };
 }
 
 // Poll until the screen stops changing (two identical reads), capped, so a slow render is not mistaken
@@ -52,21 +85,28 @@ export async function settle(read, maxMs = 3000, stepMs = 300) {
 if (process.argv.includes('--classifier-self-test')) {
   let fail = 0;
   const oldRule = (a, b) => Math.abs(normText(b).length - normText(a).length) >= 20;
+  const st = (text, labels = 'a|b', fp = 'F1', sig = null, stableBefore = true) =>
+    ({ text, hash: textHash(text), len: normText(text).length, labels, fp, sig, stableBefore });
   const cases = [
-    // same length, different content: the old length test cannot see it
-    { name: 'same length, different text', a: 'الظهر ١١:٥٧ ص', b: 'العصر ٠٢:١٢ م', want: true, oldSees: false },
-    { name: 'identical text', a: 'لا شيء تغيّر', b: 'لا شيء تغيّر', want: false, oldSees: false },
-    { name: 'long text appears', a: 'قصير', b: 'نص طويل جدا يظهر بعد الضغط على الزر', want: true, oldSees: true },
+    // each rule credited alone, and the clock exclusion
+    { name: 'own state changed', b: st('نفس النص', 'a|b', 'F1', 'x'), a: st('نفس النص', 'a|b', 'F1', 'y'), want: 'ownChanged' },
+    { name: 'text grew by 20+', b: st('قصير'), a: st('قصير جدا وقد ظهر نص طويل بعد الضغط'), want: 'delta>=20' },
+    { name: 'a control label changed', b: st('نفس النص', 'a|b'), a: st('نفس النص', 'a|b*'), want: 'stateChanged' },
+    { name: 'fingerprint changed after a stable screen', b: st('نفس النص', 'a|b', 'F1', null, true), a: st('نفس النص', 'a|b', 'F2', null, true), want: 'fpChanged' },
+    { name: 'fingerprint changed but the screen was still settling', b: st('نفس النص', 'a|b', 'F1', null, false), a: st('نفس النص', 'a|b', 'F2', null, false), want: null },
+    { name: 'a counter changed, not a clock', b: st('العدد ٤'), a: st('العدد ٥'), want: 'numericCredit' },
+    { name: 'only a clock changed', b: st('الظهر ١١:٥٧'), a: st('الظهر ١١:٥٨'), want: null },
+    { name: 'nothing changed', b: st('لا شيء'), a: st('لا شيء'), want: null },
   ];
   for (const c of cases) {
-    const d = decide({ hash: textHash(c.a), sig: null }, { hash: textHash(c.b), sig: null });
-    if (d.exercised !== c.want) { console.error(`SELFTEST FAIL ${c.name}: new rule said ${d.exercised}, wanted ${c.want}`); fail++; }
-    if (oldRule(c.a, c.b) !== c.oldSees) { console.error(`SELFTEST FAIL ${c.name}: the OLD rule's behaviour is not what this test assumes`); fail++; }
-    if (c.want && !c.oldSees) console.log(`  proved: "${c.name}" is invisible to the length rule and caught by the text hash`);
+    const d = decide(c.b, c.a);
+    const got = d.exercised ? d.credited.join(',') : null;
+    const ok = c.want === null ? !d.exercised : d.exercised && d.credited.includes(c.want);
+    if (!ok) { console.error(`SELFTEST FAIL ${c.name}: wanted ${c.want}, got ${got}`); fail++; }
+    else console.log(`  ${c.name}: ${got === null ? 'no credit (OPENED)' : 'credited ' + got}`);
   }
-  const sigOnly = decide({ hash: textHash('x'), sig: 'a' }, { hash: textHash('x'), sig: 'b' });
-  if (!sigOnly.exercised || !sigOnly.sigChanged) { console.error('SELFTEST FAIL: a control-state change with identical text was not EXERCISED'); fail++; }
-  const noSig = decide({ hash: textHash('x'), sig: null }, { hash: textHash('x'), sig: 'b' });
+  const noSig = decide({ text: 'x', hash: textHash('x'), len: 1, labels: 'a', fp: 'F', sig: null, stableBefore: true },
+                       { text: 'x', hash: textHash('x'), len: 1, labels: 'a', fp: 'F', sig: 'b', stableBefore: true });
   if (noSig.exercised) { console.error('SELFTEST FAIL: a null before-signature counted as a change'); fail++; }
   let reads = ['a', 'a'];
   const quick = await settle(async () => reads.shift() ?? 'a', 1000, 10);
@@ -379,15 +419,26 @@ for (const name of names) {
     let changed = 0;
     // Every control on the screen, not the first two: a row whose working control is the third one used
     // to read as OPENED no matter what a person would find.
+    const readState = async () => {
+      const st2 = (await evaluate('JSON.stringify(window.__hubSweep.state())')).result?.result?.value;
+      const s2 = JSON.parse(st2 || '{"body":"","ctrls":[]}');
+      const labels = s2.ctrls.join('|');
+      return { text: s2.body, hash: textHash(s2.body), len: normText(s2.body).length, labels, fp: textHash(labels), ctrls: s2.ctrls };
+    };
     for (const c of state.ctrls.slice(0, 6)) {
-      const before = { hash: textHash(state.body), sig: (await evaluate(`window.__hubSweep.sig(${JSON.stringify(c)})`)).result?.result?.value ?? null };
+      // The screen has to have stopped changing BEFORE the press, or a settle still in flight is credited
+      // to the control (passes/emulator-requirements-1.1.15.md, section 1).
+      const pre = await stableBefore(readState);
+      const sigOf = async () => (await evaluate(`window.__hubSweep.sig(${JSON.stringify(c)})`)).result?.result?.value ?? null;
+      const before = { ...pre.state, sig: await sigOf(), stableBefore: pre.stable };
       const pressed = (await evaluate(`window.__hubSweep.press(${JSON.stringify(c)})`)).result?.result?.value || 'missing';
       if (pressed === 'external') { rec.pressed.push({ c, external: true }); console.log('skipped external link control: ' + c); continue; }
       const settled = await settle(async () => (await evaluate('(document.body.innerText||"").replace(/\\s+/g," ").trim()')).result?.result?.value || '');
-      const after = { hash: textHash(settled.text), sig: (await evaluate(`window.__hubSweep.sig(${JSON.stringify(c)})`)).result?.result?.value ?? null };
+      const post = await readState();
+      const after = { ...post, text: settled.text, hash: textHash(settled.text), len: normText(settled.text).length, sig: await sigOf(), stableBefore: pre.stable };
       const d = decide(before, after);
-      rec.pressed.push({ c, textChanged: d.textChanged, sigChanged: d.sigChanged, settleMs: settled.ms, settled: settled.stable });
-      if (d.exercised) { changed++; break; }
+      rec.pressed.push({ c, credited: d.credited, settleMs: settled.ms, settled: settled.stable, stableBefore: pre.stable });
+      if (d.exercised) { changed++; rec.credited = d.credited; break; }
       await backToHub(name);
       await evaluate(`window.__hubSweep.open(${JSON.stringify(name)})`);
       await new Promise((r) => setTimeout(r, 700));
@@ -409,7 +460,7 @@ for (const name of names) {
   }
 
   rows.push(rec);
-  const tried = (rec.pressed || []).map((q) => `${q.c}(text=${q.textChanged ? 1 : 0},sig=${q.sigChanged ? 1 : 0},settle=${q.settleMs}ms${q.settled === false ? ',NEVER-SETTLED' : ''})`).join('; ');
+  const tried = (rec.pressed || []).map((q) => `${q.c}(${(q.credited || []).join('+') || 'no-credit'}; settle=${q.settleMs}ms${q.settled === false ? ',NEVER-SETTLED' : ''}${q.stableBefore === false ? ',NOT-STABLE-BEFORE' : ''})`).join('; ');
   const line = `${rec.verdict === 'FAIL' ? 'FAIL' : 'PASS'} row hub:${name} ${rec.verdict} len=${rec.len} controls=${rec.controls}`
     + (rec.verdict === 'OPENED' ? ` | pressed: ${tried || 'none'}` : '');
   flow.push(rec.verdict === 'FAIL'
