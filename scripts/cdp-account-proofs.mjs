@@ -274,24 +274,49 @@ const main = async () => {
   const expText = await text();
   // NAME THE PHRASE. The row passed in run 52055346995 and the `why` only kept the tail of the screen, so
   // nobody could see which sentence earned it. The matched phrase is now part of the verdict.
-  // THE SHARE PATH GETS ITS OWN ROW, because it is where the bug was: the old code fell through to the
-  // clipboard after an AbortError and told a person who cancelled that their export had been copied. The
-  // download branch working says nothing about it. If this device cannot share files, the row is UNRUN and
-  // says so - a path that cannot be exercised is not a path that passed.
-  {
-    const canShare = await ev(`(() => {
-      try {
-        const f = new File(['{}'], 'x.json', { type: 'application/json' });
-        return Boolean(navigator.canShare && navigator.canShare({ files: [f] }));
-      } catch { return false; }
-    })()`);
-    row('export_share_path', false, canShare
-      ? 'UNRUN: this device offers file sharing, so the sheet opens on a native surface the page cannot see - the cancel case needs a harness that can dismiss it, and that is not built yet'
-      : 'UNRUN: this device does not offer file sharing at all (navigator.canShare({files}) is false), so the share branch cannot be exercised here - the download branch is what export_runs proves');
-  }
-
   const expMatch = (expText.match(/copied to the clipboard|downloaded|shared|نُسخ إلى الحافظة|نُزّل الملف|تمت المشاركة|جارٍ تجهيز الملف/) || [''])[0];
   row('export_runs', exp === 'pressed' && Boolean(expMatch), `press=${exp} · matched: «${expMatch}»`, { action: 'press «أنشئ ملف نسخة»', saw: expText.slice(-160) });
+
+  // THE SHARE PATH, FED THE PLATFORM'S OWN ANSWERS. The bug was here: the old code fell through to the
+  // clipboard after an AbortError and told a person who cancelled that their export had been copied. The
+  // download branch working says nothing about it. We do NOT shim canShare to false - that routes the app
+  // away from the code under test and would pass on the old broken behaviour. We make the platform offer
+  // the share, then answer the way it answers when a person dismisses the sheet. A mock of the PLATFORM is
+  // what a mock is for; a mock of the APP's own state is the thing we have spent two nights avoiding.
+  const shimShare = async (name) => ev(`(() => {
+    if (!window.__origShare) { window.__origShare = navigator.share; window.__origCanShare = navigator.canShare; }
+    navigator.canShare = () => true;
+    navigator.share = () => Promise.reject(new DOMException('Share canceled', ${JSON.stringify(name)}));
+    return 'shimmed';
+  })()`);
+  const unshimShare = () => ev("(() => { if (window.__origShare) { navigator.share = window.__origShare; } if (window.__origCanShare) { navigator.canShare = window.__origCanShare; } else { delete navigator.canShare; } return 'restored'; })()");
+  const noteText = () => ev("(() => { const n = document.querySelector('[data-testid=export-note]'); return n ? n.innerText.replace(/\\s+/g, ' ').trim() : '(absent)'; })()");
+
+  // (a) a cancel is not a failure: nothing is said, and nothing is claimed
+  await shimShare('AbortError');
+  const cPress = await press('أنشئ ملف نسخة'); await sleep(3000);
+  const cNote = await noteText();
+  const cText = await text();
+  const cClaim = /copied|downloaded|shared|نُسخ|نُزّل|تمت المشاركة/.test(cText);
+  await unshimShare();
+  row('export_share_cancel_silent', cPress === 'pressed' && cNote === '' && !cClaim,
+    `press=${cPress} · note=«${cNote}» · any claim on screen=${cClaim} · shim: navigator.share rejects AbortError`,
+    { action: 'press the export with the platform offering a share, then dismissing it', saw: cText.slice(-160) });
+
+  // (b) a real failure is reported as a failure, in the app's own words
+  await shimShare('NotAllowedError');
+  const fPress = await press('أنشئ ملف نسخة'); await sleep(3000);
+  const fNote = await noteText();
+  await unshimShare();
+  const fSaid = /تعذر الحفظ على هذا الجهاز/.test(fNote);
+  row('export_share_fail_says_so', fPress === 'pressed' && fSaid,
+    `press=${fPress} · note=«${fNote.slice(0, 90)}» · shim: navigator.share rejects NotAllowedError`,
+    { action: 'press the export with the platform refusing the share' });
+
+  // The successful share stays UNRUN on this harness and says so - no shim can stand in for a person
+  // tapping Share, and a row that claimed it would be a pass on trust.
+  row('export_share_succeeds', false, 'UNRUN: a successful share needs a person to tap Share on the native sheet; the shims above cover the cancel and the failure, and neither of them is this');
+
 
   // 5. the barcode scanner with the camera GRANTED
   await press('المزيد'); await sleep(600);
@@ -326,7 +351,7 @@ const main = async () => {
   // SIX OR IT SAYS SO. A driver that reaches the end with four rows has not passed two of them; it has skipped them.
   const SIX = ['signed_in', 'change_password', 'new_password_signs_in', 'old_password_fails', 'session_token_captured',
     'refresh_token_replay_refused', 'end_everywhere_clears_this_device', 'account_survives_end_everywhere',
-    'export_runs', 'delete_leaves_a_receipt', 'barcode_camera_granted', 'assistant_mic_refused_says_so'];
+    'export_runs', 'export_share_cancel_silent', 'export_share_fail_says_so', 'delete_leaves_a_receipt', 'barcode_camera_granted', 'assistant_mic_refused_says_so'];
   for (const name of SIX) {
     if (!rows.some((r) => r.name === name)) row(name, false, 'the driver finished without ever reaching this proof - UNRUN, not passed');
   }
