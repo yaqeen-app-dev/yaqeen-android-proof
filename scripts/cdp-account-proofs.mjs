@@ -525,7 +525,11 @@ const main = async () => {
   }
   // THE ASSISTANT IS ITS OWN CONTROL on the home screen («المساعد: اكتب ما تريد وسأدلك على الشاشة»), not a button
   // called «اسأل». The list the driver printed for seven runs contained it every time.
-  const mic = await press('المساعد'); await sleep(1500);
+  // THE ASSISTANT IS A BUTTON WITH A TEST ID, NOT A LABEL TO MATCH. Its visible text is an aria-label on
+  // `[data-testid=bot-fab]` (BotFab.tsx:54-56), which is why a `contains` matcher found it as a candidate and then
+  // failed, and an exact-prefix matcher found nothing. Press the control itself.
+  const mic = await ev("(() => { const b = document.querySelector('[data-testid=bot-fab]'); if (!b) return 'missing'; const r = b.getBoundingClientRect(); if (!(r.width > 8 && r.height > 8)) return 'hidden:' + JSON.stringify([Math.round(r.left), Math.round(r.top)]); b.click(); return 'pressed'; })()");
+  await sleep(1500);
   // THE PANEL MUST BE OPEN BEFORE THE MIC IS PRESSED. `[data-testid=bot-mic]` exists in the DOM whether or not the
   // assistant is showing, so `mic=pressed` alone proves only that a hidden button was clicked - which is why both
   // reads showed the HOME screen and nothing about a microphone. This prints whether the sheet is actually up.
