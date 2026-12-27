@@ -395,9 +395,12 @@ const main = async () => {
 
 
   // 5. the barcode scanner with the camera GRANTED
-  await press('المزيد'); await sleep(600);
-  await press('اكتشف'); await sleep(800);
-  await press('تحقق من منتج'); await sleep(1500);
+  // THE ENTRY IS «فحص المنتجات» UNDER «المزيد» (More.tsx:214 → view halal), NOT under «اكتشف». Seven runs pressed
+  // «اكتشف» and landed on the posts feed, where no scan control exists, and every one of them reported
+  // `press=missing` as though the product lacked a scanner. The scanner was never missing; the driver walked to the
+  // wrong room.
+  await press('المزيد'); await sleep(700);
+  await press('فحص المنتجات'); await sleep(1500);
   // FIVE RUNS OF `press=missing` WITH NO IDEA WHICH SCREEN. Print what is there before pressing anything.
   {
     const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button],a,[data-testid]')].map((b) => (b.innerText || b.getAttribute('aria-label') || b.getAttribute('data-testid') || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 30))");
@@ -420,7 +423,9 @@ const main = async () => {
     const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button],a,[data-testid]')].map((b) => (b.innerText || b.getAttribute('aria-label') || b.getAttribute('data-testid') || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 30))");
     console.log('assistant step: the screen offers ' + labels);
   }
-  const mic = await press('اسأل'); await sleep(1200);
+  // THE ASSISTANT IS ITS OWN CONTROL on the home screen («المساعد: اكتب ما تريد وسأدلك على الشاشة»), not a button
+  // called «اسأل». The list the driver printed for seven runs contained it every time.
+  const mic = await press('المساعد'); await sleep(1500);
   const micBtn = await ev("(() => { const b = document.querySelector('[data-testid=bot-mic]'); if (!b) return 'missing'; b.click(); return 'pressed'; })()");
   await sleep(2500);
   const micText = await text();
