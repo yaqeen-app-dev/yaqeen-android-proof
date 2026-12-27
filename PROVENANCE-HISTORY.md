@@ -122,4 +122,12 @@ Exported 2026-12-27T07:03:42Z from the git history of the proof repository befor
 - commit: 2369444853bee8f0a2499e810e4fbf517ff4ade5
 - message: deposit paperwork comes from the APK: version.txt 1.1.14, bundle.txt index-BvxlnBRk.js, PROVENANCE.txt; diff prints the baseline sha256 and names ambiguous stem
 
-entries: 15
+## aa7183f3c46d — 2026-12-27T09:29:42+00:00
+- version: 1.1.30 (140)
+- sha256: f7303bce1891d86e17651a15e467cac93a3a2831dbf6f6fc67d365e51c86579e
+- bytes: 28612108
+- bundle: index-I3OvAJ0F.js
+- commit: aa7183f3c46d2ea6b50ee022d0767aa1587bf490
+- message: recovery code: wait for the session before set_recovery_code, retry the transient (fetch/timeout/429/5xx) three times, keep duplicate handling, record the server's own message through codeDiag so a failure reads as its cause
+
+entries: 16
