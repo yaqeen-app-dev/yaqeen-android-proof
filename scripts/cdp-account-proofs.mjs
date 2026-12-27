@@ -338,17 +338,24 @@ const main = async () => {
     const diag = await ev("localStorage.getItem('yaqeen.auth.lastRevoke') || '(none)'");
     // SETTLE FIRST: the app retries at 1.5 s / 4 s / 9 s, so a replay at +40 ms can read 200 while the revoke is
     // still owed. Wait for the recorded outcome, then replay.
+    // WAIT FOR THE LADDER TO FINISH, AND SAY SO EITHER WAY. A row that times out has told you something; a row that
+    // hangs has not. `settled` is false when all three retries fail, and the row still reports.
     let settled = '(none)';
+    let didSettle = false;
     for (let i = 0; i < 24; i++) {
       settled = await ev("localStorage.getItem('yaqeen.auth.lastRevoke') || '(none)'");
-      if (settled !== '(none)' && settled !== diag) break;
+      if (settled !== '(none)' && settled !== diag) {
+        // an accepted attempt settles it; three recorded attempts mean the ladder is done even if all failed
+        const arr = (() => { try { return JSON.parse(settled); } catch { return null; } })();
+        if (Array.isArray(arr) && (arr.some((a) => a && a.ok) || arr.length >= 4)) { didSettle = true; break; }
+      }
       await sleep(500);
     }
     const tReplay = Date.now();
     const r = await fetch(`${URLBASE}/auth/v1/token?grant_type=refresh_token`, { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ refresh_token: preToken }) });
     const body = (await r.text()).slice(0, 120);
-    console.log(`signout timing: press+0 · replay at +${tReplay - tPress}ms · lastRevoke=«${settled}»`);
-    row('signout_revokes_the_session', r.status >= 400, `replay at +${tReplay - tPress}ms after the press · lastRevoke=«${settled}» · status=${r.status} ${body}`, { action: 'sign out normally, wait for the revoke to settle, then replay the token the device held' });
+    console.log(`signout timing: press+0 · replay at +${tReplay - tPress}ms · settled=${didSettle} · lastRevoke=«${settled}»`);
+    row('signout_revokes_the_session', r.status >= 400, `replay at +${tReplay - tPress}ms · settled=${didSettle} · attempts=«${settled}» · status=${r.status} ${body}`, { action: 'sign out normally, wait for the revoke ladder to finish, then replay the token the device held' });
   } else {
     row('signout_revokes_the_session', false, 'UNRUN: no refresh token was readable before the sign-out, so the revoke could not be tested');
   }
