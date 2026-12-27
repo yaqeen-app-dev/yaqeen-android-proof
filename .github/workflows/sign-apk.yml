@@ -53,8 +53,20 @@ jobs:
           if [ "$GOT" != "$WANT" ]; then echo "signer mismatch: got $GOT want $WANT"; exit 1; fi
           "${BT}apksigner" verify "$RUNNER_TEMP/app-release.apk"
           cp "$RUNNER_TEMP/app-release.apk" app-release.apk
+          # PROVENANCE IS REGENERATED AND COMMITTED WITH THE APK, IN THE SAME COMMIT. Until 27 Dec the signing step
+          # replaced app-release.apk and left PROVENANCE.txt describing the PREVIOUS build - the repository's own
+          # record of what it held disagreed with the bytes at the same commit, and the gate rightly stopped. A
+          # deposit is the APK and its provenance together, or it is not a deposit.
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          sh scripts/apk-provenance.sh app-release.apk
+          # AND THE TWO MUST AGREE BEFORE ANYTHING IS COMMITTED. Not "the file exists" - that the sha in the file is
+          # the sha of the bytes in this commit.
+          APK_SHA=$(sha256sum app-release.apk | cut -d' ' -f1)
+          FILE_SHA=$(sed -n 's/^sha256 *//p' PROVENANCE.txt | head -1)
+          if [ "$APK_SHA" != "$FILE_SHA" ]; then echo "::error::PROVENANCE says $FILE_SHA, the APK is $APK_SHA - refusing to commit"; exit 1; fi
+          echo "provenance agrees with the artifact: $APK_SHA"
           git config user.name "Yaqeen build"
           git config user.email "build@yaqeen.app"
-          git add app-release.apk
-          git commit -m "sign: app-release.apk with the upload key ($GITHUB_REF_NAME)"
+          git add app-release.apk PROVENANCE.txt
+          git commit -m "sign: app-release.apk with the upload key ($GITHUB_REF_NAME) + provenance for $APK_SHA"
           git push
