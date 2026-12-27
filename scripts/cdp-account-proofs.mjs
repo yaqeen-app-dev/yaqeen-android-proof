@@ -285,6 +285,10 @@ const main = async () => {
   // sequence alone says WHEN the key went; this says WHO took it, which is the difference between a mystery and a
   // trace. Installed here, printed after the press.
   await ev("(() => { window.__authTrace = []; const t0 = performance.now(); const wrap = (name) => { const orig = localStorage[name].bind(localStorage); localStorage[name] = (k, v) => { if (k === 'yaqeen.auth') { const st = (new Error().stack || '').split('\\n').slice(2, 4).join(' | '); window.__authTrace.push(Math.round(performance.now() - t0) + 'ms ' + name + ' ' + (v ? 'set' : 'remove') + ' ' + st); } return orig(k, v); }; }; wrap('setItem'); wrap('removeItem'); return 'traced'; })()");
+  // DOES AN ORDINARY SIGN-OUT REVOKE THE SESSION SERVER-SIDE? `logout()` now removes `yaqeen.auth` before calling
+  // signOut(), and if the client reads its token from storage to authenticate that call, the revoke has nothing to
+  // send - the device is out and the server session stays live. Capture the token first, sign out, replay it.
+  const preToken = await ev("(() => { try { const a = JSON.parse(localStorage.getItem('yaqeen.auth') || '{}'); return a.refresh_token || ''; } catch { return ''; } })()");
   const out0 = await press('خروج');
   const seen = [];
   let outMs = 0;
@@ -292,6 +296,13 @@ const main = async () => {
   const trace = await ev("JSON.stringify(window.__authTrace || [])");
   console.log(`sign-out (first): press=${out0} · session cleared after ${outMs}ms · poll: ${seen.join(' ')}`);
   console.log('sign-out trace: ' + trace);
+  if (preToken) {
+    const r = await fetch(`${URLBASE}/auth/v1/token?grant_type=refresh_token`, { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ refresh_token: preToken }) });
+    const body = (await r.text()).slice(0, 120);
+    row('signout_revokes_the_session', r.status >= 400, `replay of the pre-sign-out token: status=${r.status} ${body}`, { action: 'sign out normally, then replay the token the device held' });
+  } else {
+    row('signout_revokes_the_session', false, 'UNRUN: no refresh token was readable before the sign-out, so the revoke could not be tested');
+  }
   const withNew = await signIn(U1, NEWP);
   // "already-signed-in" is not proof that the new password works: it means the sign-out above did not
   // happen. Run 51971128363 PASSED this row on 'already-signed-in' while the password had never changed.
@@ -501,7 +512,7 @@ const main = async () => {
   // ran is UNRUN; a row that has not run YET is neither.
   const REQUIRED = ['signed_in', 'change_password', 'new_password_signs_in', 'old_password_fails', 'session_token_captured',
     'refresh_token_replay_refused', 'end_everywhere_clears_this_device', 'account_survives_end_everywhere',
-    'export_runs', 'export_share_cancel_silent', 'export_share_fail_says_so', 'delete_leaves_a_receipt',
+    'export_runs', 'signout_revokes_the_session', 'export_share_cancel_silent', 'export_share_fail_says_so', 'delete_leaves_a_receipt',
     'notebook_signin_opens_account', 'notebook_local_entries_visible_signed_out', 'barcode_camera_granted', 'assistant_mic_refused_says_so'];
   for (const name of REQUIRED) {
     if (!rows.some((r) => r.name === name)) row(name, false, 'the driver finished without ever reaching this proof - UNRUN, not passed');
