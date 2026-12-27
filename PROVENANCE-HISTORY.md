@@ -138,4 +138,12 @@ Exported 2026-12-27T07:03:42Z from the git history of the proof repository befor
 - commit: d66b3e0c1a30debb1fe95ae2c98184e5e7cccb86
 - message: guest data notice (one line at the first thing worth losing, plus the account screen and the onboarding step), the adhan test button, a topics save control on list sections, aria-pressed on the sheet bookmark/highlight and the tajweed toggle, testids on every aria-labelled control with a build-time check at zero, and the audio repeat selection
 
-entries: 17
+## 9b9b995ae19 — 2026-12-27T10:32:31+00:00
+- version: 1.1.32 (142)
+- sha256: b30e9e6db5ccba0e7f8d4fdeff0c686ad5cea38bb44470cc59c500d6d8439b56
+- bytes: 28616204
+- bundle: index-VoO5N6uy.js
+- commit: 9b9b995ae1966f09fb520d275dfd3ed7b82c7eab
+- message: the guest notice actually appears (reactivity + the writer inside toggleSave), the TTS fallback wired so a device with no Arabic voice says so instead of playing silence, the export receipt names the keys it left out, one Arabic voice across the adhan test, and six dead exports removed with the unreachable-exports check at zero
+
+entries: 18
