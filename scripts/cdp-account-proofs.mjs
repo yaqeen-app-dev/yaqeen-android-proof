@@ -351,12 +351,18 @@ const main = async () => {
     return 'shimmed';
   })()`);
   const unshimShare = () => ev("(() => { if (window.__origShare) { navigator.share = window.__origShare; } if (window.__origCanShare) { navigator.canShare = window.__origCanShare; } else { delete navigator.canShare; } return 'restored'; })()");
-  const noteText = () => ev("(() => { const n = document.querySelector('[data-testid=export-note]'); return n ? n.innerText.replace(/\\s+/g, ' ').trim() : '(absent)'; })()");
+  // ABSENT IS THE CORRECT ANSWER. A fixed app clears the note on a cancel, so the element unmounts - which is why
+  // this returns '' rather than '(absent)': treating "the note is gone" as a missing reading is how a row ends up
+  // unable to pass on a build that behaves correctly.
+  const noteText = () => ev("(() => { const n = document.querySelector('[data-testid=export-note]'); return n ? n.innerText.replace(/\\s+/g, ' ').trim() : ''; })()");
 
   // (a) a cancel is not a failure: nothing is said, nothing is claimed, and the CARD IS UNCHANGED.
   // An empty note is not enough on its own: a cancel that left a spinner turning or a «جارٍ التجهيز» on the
   // card would pass an empty-note assertion and still be a lie to the person standing there.
-  const cardText = () => ev("(() => { const n = document.querySelector('[data-testid=export-note]'); const card = n ? n.closest('.card') : null; return card ? card.innerText.replace(/\\s+/g, ' ').trim() : '(card not found)'; })()");
+  // ANCHOR THE CARD BY ITS OWN HEADING, NOT BY THE NOTE. The note element disappears exactly when the app behaves
+  // correctly (a cancel clears it), so anchoring on the note made "card unchanged" impossible to satisfy on a fixed
+  // build - the row failed on 1.1.22 for that reason alone.
+  const cardText = () => ev("(() => { const all = [...document.querySelectorAll('.card')]; const card = all.find((c) => /نسخة من بياناتي|A copy of my data/.test(c.innerText || '')); return card ? card.innerText.replace(/\\s+/g, ' ').trim() : '(card not found)'; })()");
   const cBefore = await cardText();
   await shimShare('AbortError');
   const cPress = await press('أنشئ ملف نسخة'); await sleep(3000);
