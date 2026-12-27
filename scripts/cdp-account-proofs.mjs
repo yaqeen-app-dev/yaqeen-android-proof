@@ -213,6 +213,18 @@ const main = async () => {
     row('change_password', passwordChanged, `press=${changed} · sentence seen: ${toastSeen.ok ? 'yes' : 'no'}`, { action: 'change the password to a new one', saw: toastSeen.text.slice(0, 140) });
   }
 
+  // WALK TO THE ACCOUNT SCREEN AND PROVE WE ARRIVED. Run 52058037489 looked for the sign-out control while the app
+  // was showing the HOME cards - the app lands on home after a sign-in, and the row assumed it had stayed on
+  // Account. A row that acts on a screen it never reached is the same defect as one that presses at a signed-out
+  // gate: the target was never there.
+  const goAccount = async () => {
+    await press('المزيد'); await sleep(700);
+    await press('حسابي'); await sleep(1200);
+    const t = await text();
+    const there = /حسابي|بياناتك|نسخة من بياناتي|كلمة المرور/.test(t);
+    return there ? 'on-account' : 'not-on-account';
+  };
+
   // sign out, then the new password must work and the old one must not
   await press('خروج'); await sleep(3000);
   const withNew = await signIn(U1, NEWP);
@@ -221,7 +233,9 @@ const main = async () => {
   row('new_password_signs_in', withNew === 'signed-in', withNew === 'already-signed-in' ? 'cannot tell: the app was still signed in, so no password was tested' : withNew, { action: 'sign in with the new password' });
   // SIGN OUT, AND CHECK IT HAPPENED. `old_password_fails` came back `already-signed-in` in run 51981708028:
   // the app was still signed in, so the sign-in with the old password never happened and the row was meaningless.
+  const onAccount = await goAccount();
   const outPress = (await ev("(() => { const b = document.querySelector('[data-testid=sign-out]'); if (!b) return 'missing'; b.click(); return 'pressed'; })()")) === 'pressed' ? 'pressed' : await press('خروج');
+  if (onAccount !== 'on-account') console.log('sign-out step: could not reach the account screen; goAccount said ' + onAccount);
   await sleep(3000);
   let signedOut = (await screenNow()) === 'auth';
   if (!signedOut) {
@@ -341,8 +355,11 @@ const main = async () => {
   row('barcode_camera_granted', scan === 'pressed' && !wrongLine, `press=${scan} · wrongLine=${wrongLine} · honestLine=${honestLine}`, { action: 'press the scan control with CAMERA granted', saw: scanText.slice(0, 200) });
 
   // 6. the assistant's microphone with it REFUSED
-  await ev("(function(){ if (typeof window.__yaqeenGo === 'function') { window.__yaqeenGo({ name: 'home' }); return 'home'; } return 'none'; })()");
+  // __yaqeenGo IS BEHIND ?tour=1, so on the emulator the call did nothing and the row pressed «اسأل» on Discover.
+  // Press the tab a person would press, and say which route was used.
+  const homeRoute = (await ev("(function(){ if (typeof window.__yaqeenGo === 'function') { window.__yaqeenGo({ name: 'home' }); return 'helper'; } return 'none'; })()")) === 'helper' ? 'helper' : await press('الرئيسية');
   await sleep(1500);
+  console.log('assistant step: went home by ' + homeRoute);
   {
     const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button],a,[data-testid]')].map((b) => (b.innerText || b.getAttribute('aria-label') || b.getAttribute('data-testid') || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 30))");
     console.log('assistant step: the screen offers ' + labels);
@@ -354,13 +371,6 @@ const main = async () => {
   const said = /ميكروفون|الكاميرا|الميكروفون|microphone/i.test(micText);
   row('assistant_mic_refused_says_so', micBtn === 'pressed' && said, `open=${mic} mic=${micBtn} · said=${said}`, { action: 'press the assistant microphone with RECORD_AUDIO revoked', saw: micText.slice(-200) });
 
-  // SIX OR IT SAYS SO. A driver that reaches the end with four rows has not passed two of them; it has skipped them.
-  const SIX = ['signed_in', 'change_password', 'new_password_signs_in', 'old_password_fails', 'session_token_captured',
-    'refresh_token_replay_refused', 'end_everywhere_clears_this_device', 'account_survives_end_everywhere',
-    'export_runs', 'export_share_cancel_silent', 'export_share_fail_says_so', 'delete_leaves_a_receipt', 'barcode_camera_granted', 'assistant_mic_refused_says_so'];
-  for (const name of SIX) {
-    if (!rows.some((r) => r.name === name)) row(name, false, 'the driver finished without ever reaching this proof - UNRUN, not passed');
-  }
   // THE DELETE GOES LAST. It signs the account out, so every row after it ran on the signed-out gate with
   // the deletion receipt on screen - which is why barcode and assistant reported press=missing for five runs
   // while the app was showing «استخدم التطبيق بلا حساب».
@@ -385,6 +395,17 @@ const main = async () => {
     row('delete_leaves_a_receipt', false, 'no second account was provisioned for this run');
   }
 
+  // THE REGISTRY FILL RUNS AFTER THE LAST ROW, NOT BEFORE IT. It used to sit above the delete block, so it wrote
+  // `UNRUN: the driver finished without ever reaching this proof` for delete_leaves_a_receipt at 04:45:18 and the
+  // same row then PASSED at 04:45:33 - a claim about the future made before the future happened. A row that never
+  // ran is UNRUN; a row that has not run YET is neither.
+  const REQUIRED = ['signed_in', 'change_password', 'new_password_signs_in', 'old_password_fails', 'session_token_captured',
+    'refresh_token_replay_refused', 'end_everywhere_clears_this_device', 'account_survives_end_everywhere',
+    'export_runs', 'export_share_cancel_silent', 'export_share_fail_says_so', 'delete_leaves_a_receipt',
+    'barcode_camera_granted', 'assistant_mic_refused_says_so'];
+  for (const name of REQUIRED) {
+    if (!rows.some((r) => r.name === name)) row(name, false, 'the driver finished without ever reaching this proof - UNRUN, not passed');
+  }
 
   const failed = rows.filter((r) => !r.ok);
   console.log(`proofs: ${rows.length - failed.length} of ${rows.length} passed`);
