@@ -186,6 +186,9 @@ const main = async () => {
   // that only exists with ?tour=1. This row presses the button and asserts where it went.
   {
     await press('المزيد'); await sleep(700);
+    // PRINT WHAT «المزيد» OFFERS BEFORE NAMING A LABEL - the same lesson as the scan row, which pressed at a content
+    // feed for seven runs and reported the feature missing.
+    console.log('notebook step: «المزيد» offers ' + await ev("JSON.stringify([...document.querySelectorAll('button,[role=button],a')].map((b) => (b.innerText || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 40))"));
     let opened = 'missing';
     for (const label of ['مذكرتي', 'سجل الصدقات', 'دفتر الديون والوصية', 'دفتر الدروس والملاحظات']) {
       const r = await press(label); await sleep(1200);
