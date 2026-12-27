@@ -64,12 +64,21 @@ for (const b of BOOKS) {
   let opened = 'missing';
   for (const step of b.open) { const r = await press(step); await sleep(1200); if (r === 'pressed') opened = step; }
   if (opened === 'missing') { row(`${b.key}-open`, false, 'no control opened this notebook from «المزيد»'); continue; }
+  // THE ENTRY'S OWN DATE, NOT «A DATE SOMEWHERE». Counting date-shaped strings on the page passes on a header, a
+  // neighbouring entry or the card's own timestamp - a pattern that matches something present everywhere has tested
+  // nothing. This finds the date element INSIDE THE SAME CARD as the copy line and records its text and rect, so the
+  // assertion is about that element and cannot be satisfied by a different one.
   const probe = await ev(`(() => {
     const cards = [...document.querySelectorAll('.card')];
-    const withCopy = document.querySelector('[data-testid=other-copy]');
+    const copyLine = document.querySelector('[data-testid=other-copy]');
     const signedOutCard = document.querySelector('[data-testid=notebook-signed-out]');
-    const dates = (document.body.innerText.match(/\\d{4}-\\d{2}-\\d{2}|\\d{1,2}\\/\\d{1,2}/g) || []).length;
-    return JSON.stringify({ cards: cards.length, copyLine: Boolean(withCopy), signedOutCard: Boolean(signedOutCard), dateish: dates, view: (document.body.innerText||'').slice(0, 80) });
+    let date = null;
+    if (copyLine) {
+      const card = copyLine.closest('.card');
+      const el = card ? [...card.querySelectorAll('*')].find((n) => n.children.length === 0 && /\\d{4}-\\d{2}-\\d{2}|\\d{1,2}\\/\\d{1,2}/.test((n.textContent || '').trim())) : null;
+      if (el) { const r = el.getBoundingClientRect(); date = { text: (el.textContent || '').trim().slice(0, 20), rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], visible: r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight }; }
+    }
+    return JSON.stringify({ cards: cards.length, copyLine: Boolean(copyLine), signedOutCard: Boolean(signedOutCard), date, view: (document.body.innerText||'').slice(0, 80) });
   })()`);
   const p = JSON.parse(probe || '{}');
   if (p.signedOutCard) {
@@ -78,7 +87,9 @@ for (const b of BOOKS) {
     row(`${b.key}-without-copy`, ok && p.copyLine === false, `signed-out card present=${p.signedOutCard} · copy line present=${p.copyLine} (must be false) · cards=${p.cards}`);
   } else if (wantCopy) {
     const ok = await shot(`${b.key}-with-copy`);
-    row(`${b.key}-with-copy`, ok && p.copyLine === true, `copy line present=${p.copyLine} (must be true) · cards=${p.cards} · date-ish strings=${p.dateish} (must be > 0, the line must not push the date off)`);
+    const d = p.date || {};
+    row(`${b.key}-with-copy`, ok && p.copyLine === true && d.visible === true,
+      `copy line present=${p.copyLine} (must be true) · cards=${p.cards} · the entry's OWN date element: text=«${d.text ?? 'not found'}» rect=${JSON.stringify(d.rect ?? null)} visible=${d.visible} (must be true - the line must not push the date off the card)`);
   } else {
     row(`${b.key}-with-copy`, false, 'UNRUN: no entry carries copyOf on this device, and a real merge is the only honest way to produce one - run with YQ_SHOT_COPY=1 after the merge harness has made a conflict');
   }
