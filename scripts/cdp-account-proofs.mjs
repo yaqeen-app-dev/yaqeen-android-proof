@@ -229,6 +229,10 @@ const main = async () => {
   // SIGN OUT IS ASYNCHRONOUS: the handler awaits `pushSettings(s)` before `logout()` (Account.tsx:309-318), so on a
   // slow push the session survives a fixed 3-second wait and the row reports «still signed in» when nothing is wrong.
   // POLL FOR THE SESSION TO GO, and say how long it took.
+  // LEAVE THE SCREEN WHERE THE NOTEBOOK ROWS FOUND IT. Those rows navigate to «المزيد» and into a notebook, and the
+  // sign-in below looks for the form on whatever screen is showing - so on 1.1.24 the whole run happened signed out
+  // and every later row reported press=missing. Go home before signing in.
+  await press('الرئيسية'); await sleep(800);
   const si = await signIn(U1, P1);
   const signedIn = si === 'signed-in' || si === 'already-signed-in';
   row('signed_in', signedIn, si, { action: 'username + password through the app form' });
