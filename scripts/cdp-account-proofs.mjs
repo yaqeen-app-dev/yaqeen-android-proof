@@ -273,10 +273,13 @@ const main = async () => {
     return there ? 'on-account' : 'not-on-account';
   };
 
+  // THE NUMBER ON THE RECORD, POLLED THE WAY THE GATE POLLED IT. 1.1.21 cleared at ~414ms because the handler
+  // awaited the push; the bar after the fix is the first poll interval (~100ms). Print the sequence, not a verdict.
   const out0 = await press('خروج');
+  const seen = [];
   let outMs = 0;
-  while (outMs < 15000) { if (!(await ev("Boolean(localStorage.getItem('yaqeen.auth'))"))) break; await sleep(500); outMs += 500; }
-  console.log(`sign-out (first): press=${out0} · session gone after ${outMs}ms`);
+  while (outMs < 15000) { const has = await ev("Boolean(localStorage.getItem('yaqeen.auth'))"); seen.push(`${outMs}ms:${has ? 'present' : 'gone'}`); if (!has) break; await sleep(100); outMs += 100; }
+  console.log(`sign-out (first): press=${out0} · session cleared after ${outMs}ms · poll: ${seen.join(' ')}`);
   const withNew = await signIn(U1, NEWP);
   // "already-signed-in" is not proof that the new password works: it means the sign-out above did not
   // happen. Run 51971128363 PASSED this row on 'already-signed-in' while the password had never changed.
