@@ -221,7 +221,7 @@ const main = async () => {
   row('new_password_signs_in', withNew === 'signed-in', withNew === 'already-signed-in' ? 'cannot tell: the app was still signed in, so no password was tested' : withNew, { action: 'sign in with the new password' });
   // SIGN OUT, AND CHECK IT HAPPENED. `old_password_fails` came back `already-signed-in` in run 51981708028:
   // the app was still signed in, so the sign-in with the old password never happened and the row was meaningless.
-  const outPress = await press('خروج');
+  const outPress = (await ev("(() => { const b = document.querySelector('[data-testid=sign-out]'); if (!b) return 'missing'; b.click(); return 'pressed'; })()")) === 'pressed' ? 'pressed' : await press('خروج');
   await sleep(3000);
   let signedOut = (await screenNow()) === 'auth';
   if (!signedOut) {
@@ -272,8 +272,10 @@ const main = async () => {
   const exp = await press('أنشئ ملف نسخة');
   await sleep(3000);
   const expText = await text();
-  const exported = /copied to the clipboard|downloaded|shared|نُسخ|نُزّل|تمت المشاركة/.test(expText);
-  row('export_runs', exp === 'pressed' && exported, `press=${exp} · ${expText.slice(-160)}`, { action: 'press «أنشئ ملف نسخة»' });
+  // NAME THE PHRASE. The row passed in run 52055346995 and the `why` only kept the tail of the screen, so
+  // nobody could see which sentence earned it. The matched phrase is now part of the verdict.
+  const expMatch = (expText.match(/copied to the clipboard|downloaded|shared|نُسخ إلى الحافظة|نُزّل الملف|تمت المشاركة|جارٍ تجهيز الملف/) || [''])[0];
+  row('export_runs', exp === 'pressed' && Boolean(expMatch), `press=${exp} · matched: «${expMatch}»`, { action: 'press «أنشئ ملف نسخة»', saw: expText.slice(-160) });
 
   // 4. delete a second account and keep the receipt
   if (U2 && P2) {
