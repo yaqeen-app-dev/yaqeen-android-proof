@@ -277,27 +277,6 @@ const main = async () => {
   const expMatch = (expText.match(/copied to the clipboard|downloaded|shared|نُسخ إلى الحافظة|نُزّل الملف|تمت المشاركة|جارٍ تجهيز الملف/) || [''])[0];
   row('export_runs', exp === 'pressed' && Boolean(expMatch), `press=${exp} · matched: «${expMatch}»`, { action: 'press «أنشئ ملف نسخة»', saw: expText.slice(-160) });
 
-  // 4. delete a second account and keep the receipt
-  if (U2 && P2) {
-    await press('خروج'); await sleep(3000);
-    const si2 = await signIn(U2, P2);
-    if (si2 === 'signed-in' || si2 === 'already-signed-in') {
-      await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(1000);
-      await press('حذف الحساب'); await sleep(800);
-      await fill('input[placeholder="DELETE"]', 'DELETE');
-      await sleep(400);
-      await press('احذف نهائياً');
-      await sleep(4000);
-      const receipt = await ev("Boolean(document.querySelector('[data-testid=delete-receipt]'))");
-      const rt = await text();
-      row('delete_leaves_a_receipt', receipt === true, `receipt card present: ${receipt}`, { action: 'delete the account and read what the screen says afterwards', saw: rt.slice(-200) });
-    } else {
-      row('delete_leaves_a_receipt', false, 'the second account could not sign in: ' + si2);
-    }
-  } else {
-    row('delete_leaves_a_receipt', false, 'no second account was provisioned for this run');
-  }
-
   // 5. the barcode scanner with the camera GRANTED
   await press('المزيد'); await sleep(600);
   await press('اكتشف'); await sleep(800);
@@ -335,6 +314,31 @@ const main = async () => {
   for (const name of SIX) {
     if (!rows.some((r) => r.name === name)) row(name, false, 'the driver finished without ever reaching this proof - UNRUN, not passed');
   }
+  // THE DELETE GOES LAST. It signs the account out, so every row after it ran on the signed-out gate with
+  // the deletion receipt on screen - which is why barcode and assistant reported press=missing for five runs
+  // while the app was showing «استخدم التطبيق بلا حساب».
+  // 4. delete a second account and keep the receipt
+  if (U2 && P2) {
+    await press('خروج'); await sleep(3000);
+    const si2 = await signIn(U2, P2);
+    if (si2 === 'signed-in' || si2 === 'already-signed-in') {
+      await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(1000);
+      await press('حذف الحساب'); await sleep(800);
+      await fill('input[placeholder="DELETE"]', 'DELETE');
+      await sleep(400);
+      await press('احذف نهائياً');
+      await sleep(4000);
+      const receipt = await ev("Boolean(document.querySelector('[data-testid=delete-receipt]'))");
+      const rt = await text();
+      row('delete_leaves_a_receipt', receipt === true, `receipt card present: ${receipt}`, { action: 'delete the account and read what the screen says afterwards', saw: rt.slice(-200) });
+    } else {
+      row('delete_leaves_a_receipt', false, 'the second account could not sign in: ' + si2);
+    }
+  } else {
+    row('delete_leaves_a_receipt', false, 'no second account was provisioned for this run');
+  }
+
+
   const failed = rows.filter((r) => !r.ok);
   console.log(`proofs: ${rows.length - failed.length} of ${rows.length} passed`);
   ws.close();
