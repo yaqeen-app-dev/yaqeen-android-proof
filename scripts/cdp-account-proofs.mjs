@@ -442,6 +442,11 @@ const main = async () => {
   // THE ASSISTANT IS ITS OWN CONTROL on the home screen («المساعد: اكتب ما تريد وسأدلك على الشاشة»), not a button
   // called «اسأل». The list the driver printed for seven runs contained it every time.
   const mic = await press('المساعد'); await sleep(1500);
+  // THE PANEL MUST BE OPEN BEFORE THE MIC IS PRESSED. `[data-testid=bot-mic]` exists in the DOM whether or not the
+  // assistant is showing, so `mic=pressed` alone proves only that a hidden button was clicked - which is why both
+  // reads showed the HOME screen and nothing about a microphone. This prints whether the sheet is actually up.
+  const panel = await ev(`(() => { const b = document.querySelector('[data-testid=bot-mic]'); if (!b) return 'missing'; const r = b.getBoundingClientRect(); const s = getComputedStyle(b); const vis = r.width > 8 && r.height > 8 && s.display !== 'none' && s.visibility !== 'hidden'; return JSON.stringify({ visible: vis, rect: [Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height)] }); })()`);
+  console.log('assistant panel: ' + panel);
   const micBtn = await ev("(() => { const b = document.querySelector('[data-testid=bot-mic]'); if (!b) return 'missing'; b.click(); return 'pressed'; })()");
   // TWO READS. A toast that appears and vanishes inside the wait is indistinguishable from no message at all, so the
   // screen is read immediately after the press AND again at 2.5s, and both are printed.
