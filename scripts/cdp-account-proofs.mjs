@@ -179,52 +179,6 @@ const main = async () => {
   const signedIn = si === 'signed-in' || si === 'already-signed-in';
   row('signed_in', signedIn, si, { action: 'username + password through the app form' });
 
-  // 1. change the password
-  const NEWP = 'Np' + Math.random().toString(36).slice(2, 10) + '!7';
-  // REACHING THE ACCOUNT SCREEN. «المزيد» then «حسابي» left the app where it was in run 51975554394, so the
-  // driver asks the app to go there the way the app itself navigates, then falls back to the two presses.
-  await ev("(function(){ if (typeof window.__yaqeenGo === 'function') { window.__yaqeenGo({ name: 'account' }); return 'went'; } return 'no-hook'; })()");
-  await sleep(1200);
-  let at = await screenNow();
-  if (at !== 'account') {
-    await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(1000);
-    at = await screenNow();
-  }
-  if (at !== 'account') {
-    const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button],a')].map((b) => (b.innerText || b.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 30))");
-    console.log('after asking for the account screen, these are on it: ' + labels);
-  }
-  let passwordChanged = false;
-  if (at !== 'account') {
-    // ONE row for this proof, not two: the earlier version wrote a row here and then wrote another one below,
-    // so the artifact carried the same name twice and the second one won.
-    row('change_password', false, `the account screen did not open: the app is on the ${at} screen, so the password form is not there`, { action: 'change the password to a new one', saw: (await text()).slice(0, 140) });
-  } else {
-    await fill('#yq-pw-cur', P1);
-    await fill('#yq-pw-new', NEWP);
-    await fill('#yq-pw-again', NEWP);
-    const changed = await press('غيّر كلمة المرور');
-    if (changed === 'missing') {
-      const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button]')].map((b) => (b.innerText || b.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 25))");
-      console.log('account screen buttons when the change-password control was not found: ' + labels);
-    }
-    const toastSeen = await waitForText(['تم تغيير كلمة المرور', 'Password changed'], 9000);
-    passwordChanged = changed === 'pressed' && toastSeen.ok;
-    row('change_password', passwordChanged, `press=${changed} · sentence seen: ${toastSeen.ok ? 'yes' : 'no'}`, { action: 'change the password to a new one', saw: toastSeen.text.slice(0, 140) });
-  }
-
-  // WALK TO THE ACCOUNT SCREEN AND PROVE WE ARRIVED. Run 52058037489 looked for the sign-out control while the app
-  // was showing the HOME cards - the app lands on home after a sign-in, and the row assumed it had stayed on
-  // Account. A row that acts on a screen it never reached is the same defect as one that presses at a signed-out
-  // gate: the target was never there.
-  const goAccount = async () => {
-    await press('المزيد'); await sleep(700);
-    await press('حسابي'); await sleep(1200);
-    const t = await text();
-    const there = /حسابي|بياناتك|نسخة من بياناتي|كلمة المرور/.test(t);
-    return there ? 'on-account' : 'not-on-account';
-  };
-
   // A SURFACE IS NOT PROVED BY ITS TEXT. The gate proved the signed-out notebook card renders on four screens
   // and moved N090 to PROVEN - while the card's only control was dead, because it navigated through a test seam
   // that only exists with ?tour=1. This row presses the button and asserts where it went.
@@ -273,6 +227,52 @@ const main = async () => {
   // SIGN OUT IS ASYNCHRONOUS: the handler awaits `pushSettings(s)` before `logout()` (Account.tsx:309-318), so on a
   // slow push the session survives a fixed 3-second wait and the row reports «still signed in» when nothing is wrong.
   // POLL FOR THE SESSION TO GO, and say how long it took.
+  // 1. change the password
+  const NEWP = 'Np' + Math.random().toString(36).slice(2, 10) + '!7';
+  // REACHING THE ACCOUNT SCREEN. «المزيد» then «حسابي» left the app where it was in run 51975554394, so the
+  // driver asks the app to go there the way the app itself navigates, then falls back to the two presses.
+  await ev("(function(){ if (typeof window.__yaqeenGo === 'function') { window.__yaqeenGo({ name: 'account' }); return 'went'; } return 'no-hook'; })()");
+  await sleep(1200);
+  let at = await screenNow();
+  if (at !== 'account') {
+    await press('المزيد'); await sleep(600); await press('حسابي'); await sleep(1000);
+    at = await screenNow();
+  }
+  if (at !== 'account') {
+    const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button],a')].map((b) => (b.innerText || b.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 30))");
+    console.log('after asking for the account screen, these are on it: ' + labels);
+  }
+  let passwordChanged = false;
+  if (at !== 'account') {
+    // ONE row for this proof, not two: the earlier version wrote a row here and then wrote another one below,
+    // so the artifact carried the same name twice and the second one won.
+    row('change_password', false, `the account screen did not open: the app is on the ${at} screen, so the password form is not there`, { action: 'change the password to a new one', saw: (await text()).slice(0, 140) });
+  } else {
+    await fill('#yq-pw-cur', P1);
+    await fill('#yq-pw-new', NEWP);
+    await fill('#yq-pw-again', NEWP);
+    const changed = await press('غيّر كلمة المرور');
+    if (changed === 'missing') {
+      const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button]')].map((b) => (b.innerText || b.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 25))");
+      console.log('account screen buttons when the change-password control was not found: ' + labels);
+    }
+    const toastSeen = await waitForText(['تم تغيير كلمة المرور', 'Password changed'], 9000);
+    passwordChanged = changed === 'pressed' && toastSeen.ok;
+    row('change_password', passwordChanged, `press=${changed} · sentence seen: ${toastSeen.ok ? 'yes' : 'no'}`, { action: 'change the password to a new one', saw: toastSeen.text.slice(0, 140) });
+  }
+
+  // WALK TO THE ACCOUNT SCREEN AND PROVE WE ARRIVED. Run 52058037489 looked for the sign-out control while the app
+  // was showing the HOME cards - the app lands on home after a sign-in, and the row assumed it had stayed on
+  // Account. A row that acts on a screen it never reached is the same defect as one that presses at a signed-out
+  // gate: the target was never there.
+  const goAccount = async () => {
+    await press('المزيد'); await sleep(700);
+    await press('حسابي'); await sleep(1200);
+    const t = await text();
+    const there = /حسابي|بياناتك|نسخة من بياناتي|كلمة المرور/.test(t);
+    return there ? 'on-account' : 'not-on-account';
+  };
+
   const out0 = await press('خروج');
   let outMs = 0;
   while (outMs < 15000) { if (!(await ev("Boolean(localStorage.getItem('yaqeen.auth'))"))) break; await sleep(500); outMs += 500; }
@@ -417,8 +417,14 @@ const main = async () => {
   await sleep(2500);
   const scanText = await text();
   const wrongLine = /الكاميرا أو الماسح غير متاح/.test(scanText);
-  const honestLine = /قراءة الباركود غير مدعومة|الكاميرا تعمل/.test(scanText) || /camera works|not supported/.test(scanText);
-  row('barcode_camera_granted', scan === 'pressed' && !wrongLine, `press=${scan} · wrongLine=${wrongLine} · honestLine=${honestLine}`, { action: 'press the scan control with CAMERA granted', saw: scanText.slice(0, 200) });
+  // ABSENCE OF A BAD SENTENCE IS NOT PRESENCE OF A GOOD ONE. This row used to pass on `!wrongLine` alone, which a
+  // blank screen would satisfy. It now requires the scanner screen's own words and the source line under them.
+  const onScanner = /امسح الباركود أو أدخله/.test(scanText);
+  const sourceLine = /Open Food Facts/.test(scanText);
+  const cameraControl = /مسح بالكاميرا/.test(scanText);
+  row('barcode_camera_granted', scan === 'pressed' && !wrongLine && onScanner && sourceLine && cameraControl,
+    `press=${scan} · scanner screen=${onScanner} · source line=${sourceLine} · camera control=${cameraControl} · wrongLine=${wrongLine}`,
+    { action: 'press the scan control with CAMERA granted', saw: scanText.slice(0, 200) });
 
   // 6. the assistant's microphone with it REFUSED
   // __yaqeenGo IS BEHIND ?tour=1, so on the emulator the call did nothing and the row pressed «اسأل» on Discover.
@@ -434,10 +440,16 @@ const main = async () => {
   // called «اسأل». The list the driver printed for seven runs contained it every time.
   const mic = await press('المساعد'); await sleep(1500);
   const micBtn = await ev("(() => { const b = document.querySelector('[data-testid=bot-mic]'); if (!b) return 'missing'; b.click(); return 'pressed'; })()");
+  // TWO READS. A toast that appears and vanishes inside the wait is indistinguishable from no message at all, so the
+  // screen is read immediately after the press AND again at 2.5s, and both are printed.
+  const micNow = await text();
   await sleep(2500);
-  const micText = await text();
-  const said = /ميكروفون|الكاميرا|الميكروفون|microphone/i.test(micText);
-  row('assistant_mic_refused_says_so', micBtn === 'pressed' && said, `open=${mic} mic=${micBtn} · said=${said}`, { action: 'press the assistant microphone with RECORD_AUDIO revoked', saw: micText.slice(-200) });
+  const micLater = await text();
+  const saidNow = /تعذر تشغيل الميكروفون|ميكروفون|microphone/i.test(micNow);
+  const saidLater = /تعذر تشغيل الميكروفون|ميكروفون|microphone/i.test(micLater);
+  console.log('assistant mic: immediately after press: ' + micNow.slice(-160));
+  console.log('assistant mic: 2.5s after press: ' + micLater.slice(-160));
+  row('assistant_mic_refused_says_so', micBtn === 'pressed' && (saidNow || saidLater), `open=${mic} mic=${micBtn} · said now=${saidNow} · said at 2.5s=${saidLater}`, { action: 'press the assistant microphone with RECORD_AUDIO revoked', saw: micLater.slice(-200) });
 
   // THE DELETE GOES LAST. It signs the account out, so every row after it ran on the signed-out gate with
   // the deletion receipt on screen - which is why barcode and assistant reported press=missing for five runs
