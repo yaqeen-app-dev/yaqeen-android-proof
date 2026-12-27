@@ -270,8 +270,13 @@ const main = async () => {
       { action: 'open a notebook signed out with entries already kept on this device', saw: bodyText.slice(0, 200) });
   }
 
-  // sign out, then the new password must work and the old one must not
-  await press('خروج'); await sleep(3000);
+  // SIGN OUT IS ASYNCHRONOUS: the handler awaits `pushSettings(s)` before `logout()` (Account.tsx:309-318), so on a
+  // slow push the session survives a fixed 3-second wait and the row reports «still signed in» when nothing is wrong.
+  // POLL FOR THE SESSION TO GO, and say how long it took.
+  const out0 = await press('خروج');
+  let outMs = 0;
+  while (outMs < 15000) { if (!(await ev("Boolean(localStorage.getItem('yaqeen.auth'))"))) break; await sleep(500); outMs += 500; }
+  console.log(`sign-out (first): press=${out0} · session gone after ${outMs}ms`);
   const withNew = await signIn(U1, NEWP);
   // "already-signed-in" is not proof that the new password works: it means the sign-out above did not
   // happen. Run 51971128363 PASSED this row on 'already-signed-in' while the password had never changed.
@@ -362,7 +367,9 @@ const main = async () => {
   // ANCHOR THE CARD BY ITS OWN HEADING, NOT BY THE NOTE. The note element disappears exactly when the app behaves
   // correctly (a cancel clears it), so anchoring on the note made "card unchanged" impossible to satisfy on a fixed
   // build - the row failed on 1.1.22 for that reason alone.
-  const cardText = () => ev("(() => { const all = [...document.querySelectorAll('.card')]; const card = all.find((c) => /نسخة من بياناتي|A copy of my data/.test(c.innerText || '')); return card ? card.innerText.replace(/\\s+/g, ' ').trim() : '(card not found)'; })()");
+  // THE NOTE IS NOT PART OF THE CARD'S LAYOUT. A cancel CLEARS the note, which changes the card's text without
+  // changing anything a person would see move - so the comparison excludes the note subtree and measures the rest.
+  const cardText = () => ev("(() => { const all = [...document.querySelectorAll('.card')]; const card = all.find((c) => /نسخة من بياناتي|A copy of my data/.test(c.innerText || '')); if (!card) return '(card not found)'; const clone = card.cloneNode(true); clone.querySelectorAll('[data-testid=export-note]').forEach((n) => n.remove()); return clone.innerText.replace(/\\s+/g, ' ').trim(); })()");
   const cBefore = await cardText();
   await shimShare('AbortError');
   const cPress = await press('أنشئ ملف نسخة'); await sleep(3000);
