@@ -279,7 +279,9 @@ const main = async () => {
   // SIGN OUT, AND CHECK IT HAPPENED. `old_password_fails` came back `already-signed-in` in run 51981708028:
   // the app was still signed in, so the sign-in with the old password never happened and the row was meaningless.
   const onAccount = await goAccount();
-  const outPress = (await ev("(() => { const b = document.querySelector('[data-testid=sign-out]'); if (!b) return 'missing'; b.click(); return 'pressed'; })()")) === 'pressed' ? 'pressed' : await press('خروج');
+  const outInfo = await ev("(() => { const b = document.querySelector('[data-testid=sign-out]'); if (!b) return 'missing'; const r = b.getBoundingClientRect(); const cx = r.left + r.width/2, cy = r.top + r.height/2; const at = document.elementFromPoint(cx, cy); const inView = r.top >= 0 && r.bottom <= innerHeight; const covered = at !== b && !b.contains(at); const info = { text: (b.innerText||'').trim().slice(0,40), rect: [Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height)], viewport: innerHeight, inView, covered, coveredBy: covered ? (at && (at.tagName + '.' + (at.className||'')).slice(0,40)) : null }; b.click(); return JSON.stringify(info); })()");
+  console.log('sign-out press: ' + outInfo);
+  const outPress = outInfo !== 'missing' ? 'pressed' : await press('خروج');
   if (onAccount !== 'on-account') console.log('sign-out step: could not reach the account screen; goAccount said ' + onAccount);
   await sleep(3000);
   let signedOut = (await screenNow()) === 'auth';
@@ -373,7 +375,10 @@ const main = async () => {
   const fPress = await press('أنشئ ملف نسخة'); await sleep(3000);
   const fNote = await noteText();
   await unshimShare();
-  const fSaid = /تعذر الحفظ على هذا الجهاز/.test(fNote);
+  // THE SENTENCE MUST CARRY BOTH FACTS: the share failed AND the file was still saved. «تعذر الحفظ» alone is
+  // unreachable on a device (clipboard and download both have to fail), and «نُزّل الملف» alone is what the app
+  // said before this fix - it reports what the app did and never mentions that the request failed.
+  const fSaid = /تعذرت المشاركة/.test(fNote) && /(نُزّل الملف|نُسخ إلى الحافظة)/.test(fNote);
   row('export_share_fail_says_so', fPress === 'pressed' && fSaid,
     `press=${fPress} · note=«${fNote.slice(0, 90)}» · shim: navigator.share rejects NotAllowedError`,
     { action: 'press the export with the platform refusing the share' });
