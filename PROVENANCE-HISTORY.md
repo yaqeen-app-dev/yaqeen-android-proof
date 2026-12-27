@@ -130,4 +130,12 @@ Exported 2026-12-27T07:03:42Z from the git history of the proof repository befor
 - commit: aa7183f3c46d2ea6b50ee022d0767aa1587bf490
 - message: recovery code: wait for the session before set_recovery_code, retry the transient (fetch/timeout/429/5xx) three times, keep duplicate handling, record the server's own message through codeDiag so a failure reads as its cause
 
-entries: 16
+## d66b3e0c1a3 — 2026-12-27T10:19:48+00:00
+- version: 1.1.31 (141)
+- sha256: 25acdc72a52fa1ad435aa1632fd57b3c7550f5cf45c2c256e97cefdcb322a227
+- bytes: 28612108
+- bundle: index-qLdR-Pnr.js
+- commit: d66b3e0c1a30debb1fe95ae2c98184e5e7cccb86
+- message: guest data notice (one line at the first thing worth losing, plus the account screen and the onboarding step), the adhan test button, a topics save control on list sections, aria-pressed on the sheet bookmark/highlight and the tajweed toggle, testids on every aria-labelled control with a build-time check at zero, and the audio repeat selection
+
+entries: 17
