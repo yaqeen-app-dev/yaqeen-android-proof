@@ -240,12 +240,18 @@ const main = async () => {
       console.log('notebook step: no notebook reached from «المزيد»; the screen offers ' + labels);
       row('notebook_signin_opens_account', false, 'UNRUN: no notebook screen could be opened from «المزيد», so the card was never on screen - the driver prints what «المزيد» offers');
     } else {
+      // THE ROW ESTABLISHES ITS OWN PRECONDITION, per docs/proof-sequence.md: signed out, and the card actually
+      // on screen. Without both, a `missing` button proves nothing and nobody later remembers why.
+      const pre = await ev("(() => ({ signedOut: !localStorage.getItem('yaqeen.auth'), card: Boolean(document.querySelector('[data-testid=notebook-signed-out]')), button: Boolean(document.querySelector('[data-testid=notebook-signin]')) }))()");
+      console.log('notebook step: precondition ' + JSON.stringify(pre));
       const press2 = await ev("(() => { const b = document.querySelector('[data-testid=notebook-signin]'); if (!b) return 'missing'; b.click(); return 'pressed'; })()");
       await sleep(1500);
       const t = await text();
       const onAccount = /حسابي|نسخة من بياناتي|كلمة المرور/.test(t) && !/هذه الصفحات تخص حسابك/.test(t);
-      row('notebook_signin_opens_account', press2 === 'pressed' && onAccount,
-        `opened=${opened} · press=${press2} · on the account screen=${onAccount}`,
+      const preOk = /"signedOut":true/.test(JSON.stringify(pre)) && /"card":true/.test(JSON.stringify(pre));
+      row('notebook_signin_opens_account', preOk && press2 === 'pressed' && onAccount,
+        preOk ? `opened=${opened} · press=${press2} · on the account screen=${onAccount}`
+              : `UNRUN: the precondition failed (signed out and the card on screen) - ${JSON.stringify(pre)} · press=${press2}`,
         { action: 'press «سجّل الدخول» under a signed-out notebook', saw: t.slice(-200) });
     }
   }
