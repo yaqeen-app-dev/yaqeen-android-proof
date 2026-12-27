@@ -236,6 +236,16 @@ const main = async () => {
   const si = await signIn(U1, P1);
   const signedIn = si === 'signed-in' || si === 'already-signed-in';
   row('signed_in', signedIn, si, { action: 'username + password through the app form' });
+  // A RUN THAT CANNOT SIGN IN MUST STOP. On 1.1.24 the sign-in found no form, the run carried on for eleven more rows
+  // and produced a report that looked like a broken build - nine `press=missing` from one cause. Abort loudly with the
+  // screen it was on, so a reordering costs one red line instead of eleven fake ones.
+  if (!signedIn) {
+    const screen = (await text()).slice(0, 240);
+    row('ABORT', false, `sign-in did not establish a session (${si}); the screen was: ${screen}`);
+    console.error('ABORT: sign-in did not establish a session - stopping before any later row can report a fake failure');
+    ws.close();
+    process.exit(1);
+  }
 
   // 1. change the password
   const NEWP = 'Np' + Math.random().toString(36).slice(2, 10) + '!7';
