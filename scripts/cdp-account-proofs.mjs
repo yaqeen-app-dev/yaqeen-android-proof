@@ -292,16 +292,22 @@ const main = async () => {
   const unshimShare = () => ev("(() => { if (window.__origShare) { navigator.share = window.__origShare; } if (window.__origCanShare) { navigator.canShare = window.__origCanShare; } else { delete navigator.canShare; } return 'restored'; })()");
   const noteText = () => ev("(() => { const n = document.querySelector('[data-testid=export-note]'); return n ? n.innerText.replace(/\\s+/g, ' ').trim() : '(absent)'; })()");
 
-  // (a) a cancel is not a failure: nothing is said, and nothing is claimed
+  // (a) a cancel is not a failure: nothing is said, nothing is claimed, and the CARD IS UNCHANGED.
+  // An empty note is not enough on its own: a cancel that left a spinner turning or a «جارٍ التجهيز» on the
+  // card would pass an empty-note assertion and still be a lie to the person standing there.
+  const cardText = () => ev("(() => { const n = document.querySelector('[data-testid=export-note]'); const card = n ? n.closest('.card') : null; return card ? card.innerText.replace(/\\s+/g, ' ').trim() : '(card not found)'; })()");
+  const cBefore = await cardText();
   await shimShare('AbortError');
   const cPress = await press('أنشئ ملف نسخة'); await sleep(3000);
   const cNote = await noteText();
+  const cAfter = await cardText();
   const cText = await text();
   const cClaim = /copied|downloaded|shared|نُسخ|نُزّل|تمت المشاركة/.test(cText);
+  const cSame = cBefore === cAfter && cBefore !== '(card not found)';
   await unshimShare();
-  row('export_share_cancel_silent', cPress === 'pressed' && cNote === '' && !cClaim,
-    `press=${cPress} · note=«${cNote}» · any claim on screen=${cClaim} · shim: navigator.share rejects AbortError`,
-    { action: 'press the export with the platform offering a share, then dismissing it', saw: cText.slice(-160) });
+  row('export_share_cancel_silent', cPress === 'pressed' && cNote === '' && !cClaim && cSame,
+    `press=${cPress} · note=«${cNote}» · any claim on screen=${cClaim} · card unchanged=${cSame} · shim: navigator.share rejects AbortError`,
+    { action: 'press the export with the platform offering a share, then dismissing it', saw: cAfter.slice(-160), before: cBefore.slice(-160) });
 
   // (b) a real failure is reported as a failure, in the app's own words
   await shimShare('NotAllowedError');
