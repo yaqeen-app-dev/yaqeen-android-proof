@@ -322,6 +322,11 @@ const main = async () => {
   // signOut(), and if the client reads its token from storage to authenticate that call, the revoke has nothing to
   // send - the device is out and the server session stays live. Capture the token first, sign out, replay it.
   const preToken = await ev("(() => { try { const a = JSON.parse(localStorage.getItem('yaqeen.auth') || '{}'); return a.refresh_token || ''; } catch { return ''; } })()");
+  // WHICH TOKEN, AND FROM WHERE. A 200 means nothing if the token replayed did not belong to the session the press
+  // revoked. Print a short non-reversible fingerprint of the token and the account it came from - never the token.
+  const fp = (() => { let h = 2166136261; for (let i = 0; i < preToken.length; i++) { h ^= preToken.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16).padStart(8, '0'); })();
+  const who = await ev("(() => { try { const a = JSON.parse(localStorage.getItem('yaqeen.auth') || '{}'); return (a.user && (a.user.email || a.user.id)) || '(no user)'; } catch { return '(unreadable)'; } })()");
+  console.log(`sign-out token: fingerprint=${fp} len=${preToken.length} account=${who}`);
   const out0 = await press('خروج');
   const seen = [];
   let outMs = 0;
