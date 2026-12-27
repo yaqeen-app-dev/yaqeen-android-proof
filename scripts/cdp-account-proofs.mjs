@@ -256,6 +256,20 @@ const main = async () => {
     }
   }
 
+  // N093, THE GATE'S NAME: signed out WITH device-local entries, the entries must be visible and the card must NOT
+  // be. This is the inverse of the row above and it broke independently - Notebook and Sadaqah rendered the card on
+  // `!signedInNow()` alone until app commit 3538337, covering a person's own notes while telling them to sign in.
+  {
+    const pre = await ev("(() => ({ signedOut: !localStorage.getItem('yaqeen.auth'), card: Boolean(document.querySelector('[data-testid=notebook-signed-out]')) }))()");
+    const bodyText = await text();
+    const cardGone = !/"card":true/.test(JSON.stringify(pre));
+    const seesSomething = /مذكرتي|دفتر|سجل الصدقات|صدقة|ملاحظة/.test(bodyText);
+    row('notebook_local_entries_visible_signed_out', cardGone && seesSomething,
+      cardGone ? `signed out · the card is absent · the screen shows its own content=${seesSomething}`
+               : `UNRUN: the card is on screen, so this notebook has no local entries to show - precondition not met (${JSON.stringify(pre)})`,
+      { action: 'open a notebook signed out with entries already kept on this device', saw: bodyText.slice(0, 200) });
+  }
+
   // sign out, then the new password must work and the old one must not
   await press('خروج'); await sleep(3000);
   const withNew = await signIn(U1, NEWP);
@@ -433,7 +447,7 @@ const main = async () => {
   const REQUIRED = ['signed_in', 'change_password', 'new_password_signs_in', 'old_password_fails', 'session_token_captured',
     'refresh_token_replay_refused', 'end_everywhere_clears_this_device', 'account_survives_end_everywhere',
     'export_runs', 'export_share_cancel_silent', 'export_share_fail_says_so', 'delete_leaves_a_receipt',
-    'notebook_signin_opens_account', 'barcode_camera_granted', 'assistant_mic_refused_says_so'];
+    'notebook_signin_opens_account', 'notebook_local_entries_visible_signed_out', 'barcode_camera_granted', 'assistant_mic_refused_says_so'];
   for (const name of REQUIRED) {
     if (!rows.some((r) => r.name === name)) row(name, false, 'the driver finished without ever reaching this proof - UNRUN, not passed');
   }
