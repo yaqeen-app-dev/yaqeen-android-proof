@@ -274,6 +274,22 @@ const main = async () => {
   const expText = await text();
   // NAME THE PHRASE. The row passed in run 52055346995 and the `why` only kept the tail of the screen, so
   // nobody could see which sentence earned it. The matched phrase is now part of the verdict.
+  // THE SHARE PATH GETS ITS OWN ROW, because it is where the bug was: the old code fell through to the
+  // clipboard after an AbortError and told a person who cancelled that their export had been copied. The
+  // download branch working says nothing about it. If this device cannot share files, the row is UNRUN and
+  // says so - a path that cannot be exercised is not a path that passed.
+  {
+    const canShare = await ev(`(() => {
+      try {
+        const f = new File(['{}'], 'x.json', { type: 'application/json' });
+        return Boolean(navigator.canShare && navigator.canShare({ files: [f] }));
+      } catch { return false; }
+    })()`);
+    row('export_share_path', false, canShare
+      ? 'UNRUN: this device offers file sharing, so the sheet opens on a native surface the page cannot see - the cancel case needs a harness that can dismiss it, and that is not built yet'
+      : 'UNRUN: this device does not offer file sharing at all (navigator.canShare({files}) is false), so the share branch cannot be exercised here - the download branch is what export_runs proves');
+  }
+
   const expMatch = (expText.match(/copied to the clipboard|downloaded|shared|نُسخ إلى الحافظة|نُزّل الملف|تمت المشاركة|جارٍ تجهيز الملف/) || [''])[0];
   row('export_runs', exp === 'pressed' && Boolean(expMatch), `press=${exp} · matched: «${expMatch}»`, { action: 'press «أنشئ ملف نسخة»', saw: expText.slice(-160) });
 
