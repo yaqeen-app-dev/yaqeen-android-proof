@@ -69,4 +69,9 @@ jobs:
           git config user.email "build@yaqeen.app"
           git add app-release.apk PROVENANCE.txt
           git commit -m "sign: app-release.apk with the upload key ($GITHUB_REF_NAME) + provenance for $APK_SHA"
+          # THE BRANCH MOVES UNDER THIS JOB - drivers, notes and other runs push to main while it signs. A bare push
+          # lost the commit-back twice today (`! [rejected] main -> main (fetch first)`), leaving a signed APK with no
+          # commit. Rebase onto whatever arrived, then push; the signed bytes and their provenance are one commit and
+          # nothing else in this job touches them.
+          git pull --rebase origin "$GITHUB_REF_NAME"
           git push
