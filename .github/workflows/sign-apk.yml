@@ -73,5 +73,8 @@ jobs:
           # lost the commit-back twice today (`! [rejected] main -> main (fetch first)`), leaving a signed APK with no
           # commit. Rebase onto whatever arrived, then push; the signed bytes and their provenance are one commit and
           # nothing else in this job touches them.
+          # THE REBASE IS LOAD-BEARING. Drivers, notes and other runs push to main while this job signs; a bare push
+          # was rejected twice on 27 Dec (`! [rejected] main -> main (fetch first)`) and each time the signed APK was
+          # produced and thrown away. It looks redundant right up until it is not - do not delete it.
           git pull --rebase origin "$GITHUB_REF_NAME"
           git push
