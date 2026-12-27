@@ -233,6 +233,22 @@ const main = async () => {
   // sign-in below looks for the form on whatever screen is showing - so on 1.1.24 the whole run happened signed out
   // and every later row reported press=missing. Go home before signing in.
   await press('الرئيسية'); await sleep(800);
+  // THREE TIMESTAMPS FOR THE SIGNUP PANEL, measured from here rather than eyeballed: when the resolving card first
+  // appears, when the delete row first appears, and whether the card ever clears inside the window. A row that printed
+  // only the delete row would pass on a build where the card never appears because the panel never mounts.
+  const panelTrace = async (ms) => {
+    const t0 = Date.now(); const seen = [];
+    while (Date.now() - t0 < ms) {
+      const st = await ev("(() => ({ card: Boolean(document.querySelector('[data-testid=account-resolving]')), del: /حذف حسابي|Delete my account/.test(document.body.innerText || '') }))()");
+      seen.push(`${Date.now() - t0}ms:${st && st.card ? 'card' : '-'}${st && st.del ? '/delete' : ''}`);
+      if (st && st.del && !st.card) break;
+      await sleep(500);
+    }
+    console.log('signup panel trace: ' + seen.join(' '));
+    const firstCard = seen.findIndex((x) => x.includes('card'));
+    const firstDel = seen.findIndex((x) => x.includes('/delete'));
+    console.log(`signup panel: card first at ${firstCard < 0 ? 'never' : seen[firstCard]} · delete row first at ${firstDel < 0 ? 'never' : seen[firstDel]}`);
+  };
   const si = await signIn(U1, P1);
   const signedIn = si === 'signed-in' || si === 'already-signed-in';
   row('signed_in', signedIn, si, { action: 'username + password through the app form' });
