@@ -89,7 +89,13 @@ const press = async (label) => ev(`(() => {
   const all = [...document.querySelectorAll('button,[role=button],a,div,span')].filter(vis);
   const el = all.find((e) => t(e) === ${JSON.stringify(label)}) || all.find((e) => t(e).includes(${JSON.stringify(label)}));
   if (!el) return 'missing';
-  el.scrollIntoView({ block: 'center' }); el.click(); return 'pressed';
+  // A PRESS ON A HIDDEN ELEMENT IS A DRIVER FAILURE. press used to return 'pressed' for any click that landed,
+  // including on a button inside a closed sheet - which is how a row reported "the app said nothing" about a panel
+  // that was never open. Now it says so and names the rect.
+  el.scrollIntoView({ block: 'center' });
+  const r = el.getBoundingClientRect();
+  if (!(r.width > 8 && r.height > 8)) return 'hidden:' + JSON.stringify([Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]);
+  el.click(); return 'pressed';
 })()`);
 const fill = async (sel, value) => ev(`(() => {
   const el = document.querySelector(${JSON.stringify(sel)});
@@ -175,10 +181,6 @@ async function signIn(user, pass, label) {
 // ---- the six proofs --------------------------------------------------------------------------------
 const main = async () => {
   // 0. sign in
-  const si = await signIn(U1, P1);
-  const signedIn = si === 'signed-in' || si === 'already-signed-in';
-  row('signed_in', signedIn, si, { action: 'username + password through the app form' });
-
   // A SURFACE IS NOT PROVED BY ITS TEXT. The gate proved the signed-out notebook card renders on four screens
   // and moved N090 to PROVEN - while the card's only control was dead, because it navigated through a test seam
   // that only exists with ?tour=1. This row presses the button and asserts where it went.
@@ -227,6 +229,10 @@ const main = async () => {
   // SIGN OUT IS ASYNCHRONOUS: the handler awaits `pushSettings(s)` before `logout()` (Account.tsx:309-318), so on a
   // slow push the session survives a fixed 3-second wait and the row reports «still signed in» when nothing is wrong.
   // POLL FOR THE SESSION TO GO, and say how long it took.
+  const si = await signIn(U1, P1);
+  const signedIn = si === 'signed-in' || si === 'already-signed-in';
+  row('signed_in', signedIn, si, { action: 'username + password through the app form' });
+
   // 1. change the password
   const NEWP = 'Np' + Math.random().toString(36).slice(2, 10) + '!7';
   // REACHING THE ACCOUNT SCREEN. «المزيد» then «حسابي» left the app where it was in run 51975554394, so the
