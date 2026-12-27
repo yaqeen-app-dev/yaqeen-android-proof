@@ -281,11 +281,17 @@ const main = async () => {
 
   // THE NUMBER ON THE RECORD, POLLED THE WAY THE GATE POLLED IT. 1.1.21 cleared at ~414ms because the handler
   // awaited the push; the bar after the fix is the first poll interval (~100ms). Print the sequence, not a verdict.
+  // TRACE EVERY WRITE AND REMOVAL OF THE AUTH KEY, with a timestamp and a stack, BEFORE pressing anything. The poll
+  // sequence alone says WHEN the key went; this says WHO took it, which is the difference between a mystery and a
+  // trace. Installed here, printed after the press.
+  await ev("(() => { window.__authTrace = []; const t0 = performance.now(); const wrap = (name) => { const orig = localStorage[name].bind(localStorage); localStorage[name] = (k, v) => { if (k === 'yaqeen.auth') { const st = (new Error().stack || '').split('\\n').slice(2, 4).join(' | '); window.__authTrace.push(Math.round(performance.now() - t0) + 'ms ' + name + ' ' + (v ? 'set' : 'remove') + ' ' + st); } return orig(k, v); }; }; wrap('setItem'); wrap('removeItem'); return 'traced'; })()");
   const out0 = await press('خروج');
   const seen = [];
   let outMs = 0;
   while (outMs < 15000) { const has = await ev("Boolean(localStorage.getItem('yaqeen.auth'))"); seen.push(`${outMs}ms:${has ? 'present' : 'gone'}`); if (!has) break; await sleep(100); outMs += 100; }
+  const trace = await ev("JSON.stringify(window.__authTrace || [])");
   console.log(`sign-out (first): press=${out0} · session cleared after ${outMs}ms · poll: ${seen.join(' ')}`);
+  console.log('sign-out trace: ' + trace);
   const withNew = await signIn(U1, NEWP);
   // "already-signed-in" is not proof that the new password works: it means the sign-out above did not
   // happen. Run 51971128363 PASSED this row on 'already-signed-in' while the password had never changed.
