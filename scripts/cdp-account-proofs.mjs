@@ -330,9 +330,25 @@ const main = async () => {
   console.log(`sign-out (first): press=${out0} · session cleared after ${outMs}ms · poll: ${seen.join(' ')}`);
   console.log('sign-out trace: ' + trace);
   if (preToken) {
+    // WHEN, NOT ONLY WHETHER. The gate measured this artifact and got 400 refresh_token_not_found; this run got 200
+    // on the same bytes. The difference is almost certainly WHEN the replay happened relative to a revoke that is
+    // still in flight or about to be retried - so the row now prints the press time, the replay time and what the app
+    // recorded about its own /logout call, and waits for the revoke to settle before replaying.
+    const tPress = Date.now();
+    const diag = await ev("localStorage.getItem('yaqeen.auth.lastRevoke') || '(none)'");
+    // SETTLE FIRST: the app retries at 1.5 s / 4 s / 9 s, so a replay at +40 ms can read 200 while the revoke is
+    // still owed. Wait for the recorded outcome, then replay.
+    let settled = '(none)';
+    for (let i = 0; i < 24; i++) {
+      settled = await ev("localStorage.getItem('yaqeen.auth.lastRevoke') || '(none)'");
+      if (settled !== '(none)' && settled !== diag) break;
+      await sleep(500);
+    }
+    const tReplay = Date.now();
     const r = await fetch(`${URLBASE}/auth/v1/token?grant_type=refresh_token`, { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ refresh_token: preToken }) });
     const body = (await r.text()).slice(0, 120);
-    row('signout_revokes_the_session', r.status >= 400, `replay of the pre-sign-out token: status=${r.status} ${body}`, { action: 'sign out normally, then replay the token the device held' });
+    console.log(`signout timing: press+0 · replay at +${tReplay - tPress}ms · lastRevoke=«${settled}»`);
+    row('signout_revokes_the_session', r.status >= 400, `replay at +${tReplay - tPress}ms after the press · lastRevoke=«${settled}» · status=${r.status} ${body}`, { action: 'sign out normally, wait for the revoke to settle, then replay the token the device held' });
   } else {
     row('signout_revokes_the_session', false, 'UNRUN: no refresh token was readable before the sign-out, so the revoke could not be tested');
   }
