@@ -225,6 +225,31 @@ const main = async () => {
     return there ? 'on-account' : 'not-on-account';
   };
 
+  // A SURFACE IS NOT PROVED BY ITS TEXT. The gate proved the signed-out notebook card renders on four screens
+  // and moved N090 to PROVEN - while the card's only control was dead, because it navigated through a test seam
+  // that only exists with ?tour=1. This row presses the button and asserts where it went.
+  {
+    await press('المزيد'); await sleep(700);
+    let opened = 'missing';
+    for (const label of ['مذكرتي', 'سجل الصدقات', 'دفتر الديون والوصية', 'دفتر الدروس والملاحظات']) {
+      const r = await press(label); await sleep(1200);
+      if (r === 'pressed') { opened = label; break; }
+    }
+    if (opened === 'missing') {
+      const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button],a')].map((b) => (b.innerText || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 30))");
+      console.log('notebook step: no notebook reached from «المزيد»; the screen offers ' + labels);
+      row('notebook_signin_opens_account', false, 'UNRUN: no notebook screen could be opened from «المزيد», so the card was never on screen - the driver prints what «المزيد» offers');
+    } else {
+      const press2 = await ev("(() => { const b = document.querySelector('[data-testid=notebook-signin]'); if (!b) return 'missing'; b.click(); return 'pressed'; })()");
+      await sleep(1500);
+      const t = await text();
+      const onAccount = /حسابي|نسخة من بياناتي|كلمة المرور/.test(t) && !/هذه الصفحات تخص حسابك/.test(t);
+      row('notebook_signin_opens_account', press2 === 'pressed' && onAccount,
+        `opened=${opened} · press=${press2} · on the account screen=${onAccount}`,
+        { action: 'press «سجّل الدخول» under a signed-out notebook', saw: t.slice(-200) });
+    }
+  }
+
   // sign out, then the new password must work and the old one must not
   await press('خروج'); await sleep(3000);
   const withNew = await signIn(U1, NEWP);
@@ -402,7 +427,7 @@ const main = async () => {
   const REQUIRED = ['signed_in', 'change_password', 'new_password_signs_in', 'old_password_fails', 'session_token_captured',
     'refresh_token_replay_refused', 'end_everywhere_clears_this_device', 'account_survives_end_everywhere',
     'export_runs', 'export_share_cancel_silent', 'export_share_fail_says_so', 'delete_leaves_a_receipt',
-    'barcode_camera_granted', 'assistant_mic_refused_says_so'];
+    'notebook_signin_opens_account', 'barcode_camera_granted', 'assistant_mic_refused_says_so'];
   for (const name of REQUIRED) {
     if (!rows.some((r) => r.name === name)) row(name, false, 'the driver finished without ever reaching this proof - UNRUN, not passed');
   }
