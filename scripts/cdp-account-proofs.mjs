@@ -302,6 +302,11 @@ const main = async () => {
   await press('المزيد'); await sleep(600);
   await press('اكتشف'); await sleep(800);
   await press('تحقق من منتج'); await sleep(1500);
+  // FIVE RUNS OF `press=missing` WITH NO IDEA WHICH SCREEN. Print what is there before pressing anything.
+  {
+    const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button],a,[data-testid]')].map((b) => (b.innerText || b.getAttribute('aria-label') || b.getAttribute('data-testid') || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 30))");
+    console.log('barcode step: the screen offers ' + labels);
+  }
   const scan = await press('امسح');
   await sleep(2500);
   const scanText = await text();
@@ -312,6 +317,10 @@ const main = async () => {
   // 6. the assistant's microphone with it REFUSED
   await ev("(function(){ if (typeof window.__yaqeenGo === 'function') { window.__yaqeenGo({ name: 'home' }); return 'home'; } return 'none'; })()");
   await sleep(1500);
+  {
+    const labels = await ev("JSON.stringify([...document.querySelectorAll('button,[role=button],a,[data-testid]')].map((b) => (b.innerText || b.getAttribute('aria-label') || b.getAttribute('data-testid') || '').replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 30))");
+    console.log('assistant step: the screen offers ' + labels);
+  }
   const mic = await press('اسأل'); await sleep(1200);
   const micBtn = await ev("(() => { const b = document.querySelector('[data-testid=bot-mic]'); if (!b) return 'missing'; b.click(); return 'pressed'; })()");
   await sleep(2500);
